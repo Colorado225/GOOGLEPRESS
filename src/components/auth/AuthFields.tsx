@@ -185,7 +185,7 @@ export const AuthPasswordField: React.FC<AuthPasswordFieldProps> = ({
           disabled={disabled}
           aria-label={visible ? `Masquer ${label.toLowerCase()}` : `Afficher ${label.toLowerCase()}`}
           title={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-          className="absolute right-1.5 top-1/2 inline-flex h-8.5 w-8.5 -translate-y-1/2 items-center justify-center rounded-lg text-[#7A8290] transition hover:bg-[#F2EEE7] hover:text-[#111827] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#1D4ED8]/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-zinc-100"
+          className="absolute right-1.5 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/30 disabled:cursor-not-allowed disabled:opacity-50 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
         >
           {visible ? (
             <EyeOff className="h-4.5 w-4.5" aria-hidden="true" />

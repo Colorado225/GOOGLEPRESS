@@ -31,8 +31,8 @@ export const TicketPreviewModal: React.FC = () => {
     printDocument('receipt');
     showToast(
       variant === 'client'
-        ? '🖨️ Reçu client envoyé à l’impression'
-        : '🖨️ Fiche atelier envoyée à l’impression'
+        ? 'Reçu client envoyé à l’impression'
+        : 'Fiche atelier envoyée à l’impression'
     );
   };
 
@@ -66,23 +66,33 @@ export const TicketPreviewModal: React.FC = () => {
   };
 
   const variantButtonClass = (active: boolean) =>
-    `flex-1 inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-[12.5px] font-bold transition-colors focus:outline-none focus:ring-2 focus:ring-zinc-900 ${
-      active ? 'bg-[#09090b] text-white shadow-sm' : 'text-zinc-600 hover:text-black'
+    `flex-1 min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-blue-600/30 ${
+      active
+        ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-50 shadow-2xs'
+        : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100'
     }`;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-zinc-200 shadow-2xl max-w-md w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[92vh]">
+    <div
+      className="fixed inset-0 z-50 bg-zinc-950/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Reçu du ticket ${order.ticketNumber}`}
+    >
+      <div className="bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-lg max-w-md w-full overflow-hidden animate-sheet-up flex flex-col max-h-[92vh] pb-safe">
+        <div className="flex justify-center pt-2.5 pb-1 sm:hidden shrink-0 print:hidden" aria-hidden="true">
+          <div className="h-1 w-10 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+        </div>
         {/* Barre de titre */}
-        <div className="bg-[#09090b] text-white px-5 py-3.5 flex items-center justify-between shrink-0 print:hidden">
-          <p className="font-bold text-[14.5px] flex items-center gap-2">
-            <ReceiptText className="w-4.5 h-4.5 text-blue-400" aria-hidden="true" />
-            Reçu du ticket {order.ticketNumber}
+        <div className="px-5 py-3.5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0 print:hidden">
+          <p className="font-display font-bold text-[16px] text-zinc-950 dark:text-zinc-50 flex items-center gap-2 min-w-0 truncate">
+            <ReceiptText className="w-4.5 h-4.5 text-blue-600 dark:text-blue-400 shrink-0" aria-hidden="true" />
+            <span>Ticket <span className="font-mono">{order.ticketNumber}</span></span>
           </p>
           <button
             type="button"
             onClick={() => setPreviewTicket(null)}
-            className="text-zinc-400 hover:text-white transition-colors focus:outline-none focus:ring-2 focus:ring-zinc-500 rounded"
+            className="flex h-9 w-9 items-center justify-center rounded-xl text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
             aria-label="Fermer l’aperçu du reçu"
           >
             <X className="w-5 h-5" />
@@ -92,7 +102,7 @@ export const TicketPreviewModal: React.FC = () => {
         {/* Choix de l'exemplaire */}
         <div className="px-4 pt-3 shrink-0 print:hidden">
           <div
-            className="flex gap-1 bg-zinc-100 border border-zinc-200 rounded-lg p-1"
+            className="flex gap-1 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700 rounded-xl p-1"
             role="tablist"
             aria-label="Exemplaire du reçu"
           >
@@ -118,30 +128,30 @@ export const TicketPreviewModal: React.FC = () => {
         </div>
 
         {/* Papier thermique (zone imprimable) */}
-        <div className="flex-1 overflow-y-auto bg-zinc-200/70 px-4 py-5 mt-3 print:overflow-visible print:bg-transparent print:p-0 print:m-0">
+        <div className="flex-1 overflow-y-auto bg-zinc-100 dark:bg-zinc-950/60 px-4 py-5 mt-3 print:overflow-visible print:bg-transparent print:p-0 print:m-0">
           <div id="receipt-print-area">
             <ReceiptTicket order={order} variant={variant} customer={customer} />
           </div>
         </div>
 
         {/* Actions */}
-        <div className="bg-zinc-100 p-3 flex gap-2 border-t border-zinc-200 shrink-0 print:hidden">
+        <div className="bg-white dark:bg-zinc-900 p-3.5 flex gap-2.5 border-t border-zinc-100 dark:border-zinc-800 shrink-0 print:hidden">
           <button
             type="button"
             onClick={handlePrint}
-            className="flex-1 bg-white hover:bg-zinc-50 border border-zinc-300 text-zinc-800 font-bold py-2 rounded-lg text-[13px] transition-colors flex items-center justify-center gap-1.5 shadow-2xs focus:outline-none focus:ring-2 focus:ring-zinc-900"
+            className="flex-1 min-h-[46px] bg-white dark:bg-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 font-semibold rounded-xl text-[13px] transition-colors flex items-center justify-center gap-1.5"
           >
-            <Printer className="w-3.5 h-3.5" aria-hidden="true" />
-            {variant === 'client' ? 'Imprimer le reçu' : 'Imprimer la fiche'}
+            <Printer className="w-4 h-4" aria-hidden="true" />
+            {variant === 'client' ? 'Imprimer' : 'Imprimer la fiche'}
           </button>
           {variant === 'client' && (
             <button
               type="button"
               onClick={handleCopyMessage}
               title="Copie un message à envoyer manuellement au client. Aucun SMS externe n’est envoyé."
-              className="flex-1 bg-[#09090b] hover:bg-zinc-800 text-white font-bold py-2 rounded-lg text-[13px] transition-colors flex items-center justify-center gap-1.5 shadow-sm focus:outline-none focus:ring-2 focus:ring-zinc-900"
+              className="flex-1 min-h-[46px] bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-[13px] transition-colors flex items-center justify-center gap-1.5"
             >
-              <Copy className="w-3.5 h-3.5 text-blue-400" aria-hidden="true" /> Copier le message
+              <Copy className="w-4 h-4" aria-hidden="true" /> Copier message
             </button>
           )}
         </div>

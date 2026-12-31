@@ -400,10 +400,10 @@ export const AppSidebar: React.FC = () => {
 
   return (
     <aside
-      className={`bg-[#09090b] text-white flex flex-col rounded-2xl md:rounded-r-2xl select-none z-20 transition-all duration-300 ease-in-out transform origin-left relative flex-1 min-h-[calc(100vh-5.5rem)] h-[calc(100%-1.5rem)] overflow-hidden ${
+      className={`bg-zinc-950 text-white flex flex-col select-none z-20 transition-[transform,opacity,width] duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] origin-left relative flex-1 min-h-full md:min-h-[calc(100vh-3.75rem)] overflow-hidden ${
         collapsed
-          ? '-translate-x-full w-0 opacity-0 pointer-events-none overflow-hidden border-0 my-3 ml-0 p-0 shadow-none'
-          : 'translate-x-0 w-[255px] opacity-100 shadow-pop border border-zinc-700 my-3 ml-0 md:ml-3 p-4 md:p-5'
+          ? '-translate-x-4 w-0 opacity-0 pointer-events-none border-0 p-0'
+          : 'translate-x-0 w-full md:w-[252px] opacity-100 border-r border-zinc-800/80 p-4 pt-safe pb-safe'
       }`}
     >
       {/* Brand Header with Collapse Sliding Button */}
@@ -451,7 +451,7 @@ export const AppSidebar: React.FC = () => {
           }}
           title={isMobileMenuOpen ? 'Fermer le menu de navigation' : 'Masquer le volet latéral (Alt+S)'}
           aria-label={isMobileMenuOpen ? 'Fermer le menu de navigation' : 'Masquer le volet latéral'}
-          className="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 hover:border-zinc-700 text-zinc-400 hover:text-white transition-colors"
+          className="flex h-10 w-10 md:h-8 md:w-8 items-center justify-center rounded-xl bg-zinc-900 border border-zinc-800 hover:border-zinc-700 text-zinc-400 hover:text-white transition-colors shrink-0"
         >
           <PanelLeftClose className="w-4 h-4" />
         </button>
@@ -511,22 +511,14 @@ export const AppSidebar: React.FC = () => {
                 {/* Une seule pastille : le libellé et le chevron partagent le
                     même fond, sans imbriquer de boutons. */}
                 <div
-                  className={`group relative flex items-center rounded-xl transition-[background-color,color,box-shadow,transform] duration-200 ease-out hover:translate-x-0.5 ${
+                  className={`group relative flex items-center rounded-xl transition-[background-color,color] duration-150 ${
                     isActive
                       ? isGroup
-                        ? 'bg-zinc-800/80 text-white shadow-sm ring-1 ring-inset ring-zinc-700/70'
-                        : 'bg-white text-black shadow-sm'
-                      : 'text-zinc-300 hover:bg-zinc-800/80 hover:text-white'
+                        ? 'bg-zinc-800/90 text-white'
+                        : 'bg-blue-600 text-white'
+                      : 'text-zinc-300 hover:bg-zinc-800/70 hover:text-white'
                   }`}
                 >
-                  {/* Repère d'onglet actif : la barre bleue se déploie en largeur */}
-                  <span
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute left-0 top-1/2 z-10 -translate-y-1/2 rounded-full bg-blue-500 transition-all duration-300 ease-out ${
-                      isActive && !collapsed ? 'h-6 w-[3px] opacity-100' : 'h-2 w-0 opacity-0'
-                    }`}
-                  />
-
                   <button
                     type="button"
                     onClick={() => activateEntry(item)}
@@ -537,13 +529,13 @@ export const AppSidebar: React.FC = () => {
                         ? `${item.label} ${item.shortcut ? `(${item.shortcut})` : ''}`
                         : `${item.label} — Alt+↑/↓ pour changer de position`
                     }
-                    className={`flex min-w-0 flex-1 items-center text-left ${
-                      collapsed ? 'justify-center p-2.5 my-1 rounded-xl' : 'gap-3 px-3 py-2.5 rounded-l-xl'
-                    } ${isActive ? 'font-semibold' : 'font-normal'}`}
+                    className={`flex min-w-0 flex-1 items-center text-left min-h-[44px] md:min-h-[40px] ${
+                      collapsed ? 'justify-center p-2.5 my-1 rounded-xl' : 'gap-3 px-3 py-2 rounded-l-xl'
+                    } ${isActive ? 'font-semibold' : 'font-medium'}`}
                   >
                     <span
-                      className={`transition-transform duration-200 group-hover:scale-110 ${
-                        isActive ? (isGroup ? 'text-blue-400' : 'text-black') : 'text-zinc-400'
+                      className={`shrink-0 ${
+                        isActive ? 'text-white' : 'text-zinc-400 group-hover:text-zinc-200'
                       }`}
                     >
                       {item.icon}
@@ -553,7 +545,9 @@ export const AppSidebar: React.FC = () => {
 
                     {item.badge !== undefined && !collapsed && (
                       <span
-                        className="text-[11px] px-2 py-0.5 rounded-full font-bold tabular-nums bg-blue-600 text-white"
+                        className={`text-[11px] font-mono font-semibold tabular-nums ${
+                          isActive ? 'text-white/90' : 'text-teal-300'
+                        }`}
                         title={item.badgeTitle}
                       >
                         {item.badge}
@@ -562,10 +556,8 @@ export const AppSidebar: React.FC = () => {
 
                     {item.shortcut && !collapsed && (
                       <span
-                        className={`text-[10px] px-1.5 py-0.5 rounded font-mono tabular-nums transition-colors ${
-                          isActive
-                            ? 'bg-zinc-200 text-zinc-800'
-                            : 'bg-zinc-900 text-zinc-400 group-hover:text-zinc-300'
+                        className={`hidden md:inline text-[10px] font-mono tabular-nums ${
+                          isActive ? 'text-white/70' : 'text-zinc-500'
                         }`}
                       >
                         {item.shortcut}
@@ -645,26 +637,20 @@ export const AppSidebar: React.FC = () => {
                                 onClick={() => activateSubItem(subItem)}
                                 aria-current={subActive ? 'page' : undefined}
                                 tabIndex={groupOpen ? 0 : -1}
-                                className={`group/sub flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12.5px] transition-[background-color,color,transform] duration-200 ease-out hover:translate-x-0.5 ${
+                                className={`group/sub flex w-full min-h-[42px] md:min-h-[36px] items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors ${
                                   subActive
-                                    ? 'bg-blue-600/15 font-semibold text-white ring-1 ring-inset ring-blue-500/40'
+                                    ? 'bg-blue-600/20 font-semibold text-teal-200'
                                     : 'text-zinc-400 hover:bg-zinc-800/70 hover:text-white'
                                 }`}
                               >
-                                <span
-                                  className={`transition-transform duration-200 group-hover/sub:scale-110 ${
-                                    subActive ? 'text-blue-400' : 'text-zinc-500'
-                                  }`}
-                                >
+                                <span className={subActive ? 'text-teal-300' : 'text-zinc-500'}>
                                   {subItem.icon}
                                 </span>
                                 <span className="truncate flex-1">{subItem.label}</span>
                                 {subItem.badge !== undefined && (
                                   <span
-                                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
-                                      subActive
-                                        ? 'bg-blue-500 text-white'
-                                        : 'bg-zinc-800 text-zinc-300 group-hover/sub:bg-zinc-700'
+                                    className={`text-[11px] font-mono font-semibold tabular-nums ${
+                                      subActive ? 'text-teal-200' : 'text-zinc-400'
                                     }`}
                                     title={subItem.badgeTitle}
                                   >
@@ -703,17 +689,12 @@ export const AppSidebar: React.FC = () => {
           Abonnement actif » sur un compte réel serait une affirmation fausse.
           La carte ne subsiste donc qu'en démonstration locale. */}
       {!isLiveWorkspace(workspace) && (
-        <div className="mt-4 p-3 rounded-xl bg-gradient-to-r from-zinc-900 to-zinc-900/90 border border-amber-500/20 text-white">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-6 h-6 rounded-md bg-amber-500/20 text-amber-400 flex items-center justify-center">
-                <Crown className="w-3.5 h-3.5" />
-              </div>
-              <div>
-                <p className="text-[12px] font-bold text-amber-300 leading-tight">Mode démonstration</p>
-                <p className="text-[10px] text-zinc-400">Données d’exemple</p>
-              </div>
-            </div>
+        <div className="mt-3 px-3 py-2 rounded-xl border border-zinc-800 bg-zinc-900/60 text-white">
+          <div className="flex items-center gap-2">
+            <Crown className="w-3.5 h-3.5 text-teal-300 shrink-0" />
+            <p className="text-[12px] font-medium text-zinc-300 truncate">
+              Démo locale · données d’exemple
+            </p>
           </div>
         </div>
       )}

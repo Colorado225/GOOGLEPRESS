@@ -5,6 +5,7 @@ import type {
   CashRegisterData,
   ClothingItem,
   Customer,
+  DailyClosingReport,
   Employee,
   EmployeeFormData,
   EmployeeStatus,
@@ -116,6 +117,8 @@ export interface AppContextType {
   orders: LaundryOrder[];
   customers: Customer[];
   cashRegister: CashRegisterData;
+  closedZReports: DailyClosingReport[];
+  closeCashRegisterZ: (countedCash: number, note?: string) => DailyClosingReport;
   activeHandoverOrder: LaundryOrder | null;
   setActiveHandoverOrder: (order: LaundryOrder | null) => void;
   /** Client actif du POS ; `null` tant qu'aucun client n'existe (espace réel vide). */
@@ -267,6 +270,8 @@ export interface AppContextType {
   retryWorkspaceSync: () => void;
   /** Attend la dernière sauvegarde avant une déconnexion explicite. */
   flushWorkspaceSync: () => Promise<boolean>;
+  /** Efface le journal local des files d'attente et synchronisations. */
+  clearWorkspaceSyncLog: () => void;
   /**
    * Abonnement de l'agence. En espace réel, la formule et la date d'essai
    * viennent de la base (`shop_subscriptions`) ; en démonstration, elles

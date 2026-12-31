@@ -8,7 +8,7 @@
  *  - Modules du serveur de dev Vite (/src/, /@…, node_modules) : jamais interceptés.
  * Incrémenter VERSION à chaque évolution de ce fichier pour purger l'ancien cache.
  */
-const VERSION = 'pressingpro-v2';
+const VERSION = 'pressingpro-v3';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -35,13 +35,19 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+function isCacheableResponse(response) {
+  return Boolean(response && response.ok && (response.type === 'basic' || response.type === 'cors'));
+}
+
 function cacheFirst(request) {
   return caches.match(request).then(
     (cached) =>
       cached ||
       fetch(request).then((response) => {
-        const copy = response.clone();
-        caches.open(VERSION).then((cache) => cache.put(request, copy));
+        if (isCacheableResponse(response)) {
+          const copy = response.clone();
+          caches.open(VERSION).then((cache) => cache.put(request, copy));
+        }
         return response;
       }),
   );
@@ -82,8 +88,10 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(request)
       .then((response) => {
-        const copy = response.clone();
-        caches.open(VERSION).then((cache) => cache.put(request, copy));
+        if (isCacheableResponse(response)) {
+          const copy = response.clone();
+          caches.open(VERSION).then((cache) => cache.put(request, copy));
+        }
         return response;
       })
       .catch(() => caches.match(request)),

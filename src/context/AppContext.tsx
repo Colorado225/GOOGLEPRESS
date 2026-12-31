@@ -135,6 +135,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setNextTicketNumber,
     cashRegister,
     setCashRegister,
+    closedZReports,
+    closeCashRegisterZ,
   } = useOrdersStore({ storageKey, seedList, liveWorkspace });
   const { logisticsTasks, setLogisticsTasks, courierPositions, setCourierPositions } =
     useLogisticsStore({ storageKey, liveWorkspace });
@@ -205,7 +207,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   } = useModals({ orders });
 
   // --- 4 bis. Persistance durable des données métier ------------------------
-  const { workspaceSync, retryWorkspaceSync, flushWorkspaceSync } = useWorkspaceSyncStore({
+  const {
+    workspaceSync,
+    retryWorkspaceSync,
+    flushWorkspaceSync,
+    clearWorkspaceSyncLog,
+  } = useWorkspaceSyncStore({
     enabled: liveWorkspace && Boolean(workspace.shopId),
     shopId: workspace.shopId,
     role: workspace.userRole ?? null,
@@ -255,6 +262,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       notify,
     });
   const { addNewCustomer, markReadyOrdersAsNotifiedLocally } = createCustomerActions({
+    customers,
     orders,
     setOrders,
     setCustomers,
@@ -401,6 +409,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     orders,
     customers,
     cashRegister,
+    closedZReports,
+    closeCashRegisterZ,
     activeHandoverOrder,
     setActiveHandoverOrder,
     selectedCustomer,
@@ -515,6 +525,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     workspaceSync,
     retryWorkspaceSync,
     flushWorkspaceSync,
+    clearWorkspaceSyncLog,
     subscription,
     subscriptionSource,
     effectivePlanId,

@@ -25,14 +25,14 @@ const addDays = (date: Date, days: number): Date => {
 };
 
 const formatCompactXof = (value: number): string => {
-  if (value >= 1000) return `${Math.round(value / 1000)} k`;
+  if (value >= 1000) return `${Math.round(value / 1000)}k`;
   return String(value);
 };
 
 export const RevenueChart: React.FC = () => {
   const { orders } = useApp();
   const [viewMode, setViewMode] = useState<'week' | 'month'>('week');
-  const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+  const [activeKey, setActiveKey] = useState<string | null>(null);
 
   const totalsByDay = useMemo(() => {
     const map = new Map<string, { value: number; ordersCount: number }>();
@@ -59,7 +59,7 @@ export const RevenueChart: React.FC = () => {
         const total = totalsByDay.get(key) ?? { value: 0, ordersCount: 0 };
         return {
           key,
-          label: new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric' }).format(date),
+          label: new Intl.DateTimeFormat('fr-FR', { weekday: 'short' }).format(date).replace('.', ''),
           tooltip: new Intl.DateTimeFormat('fr-FR', {
             weekday: 'long',
             day: 'numeric',
@@ -104,38 +104,45 @@ export const RevenueChart: React.FC = () => {
   const maxValue = Math.max(0, ...buckets.map((bucket) => bucket.value));
   const periodTotal = buckets.reduce((sum, bucket) => sum + bucket.value, 0);
   const periodOrdersCount = buckets.reduce((sum, bucket) => sum + bucket.ordersCount, 0);
+  const selectedBucket = buckets.find((b) => b.key === activeKey) ?? null;
 
   return (
-    <div className="bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-700/90 rounded-xl p-4 shadow-2xs flex flex-col justify-between">
-      {/* Chart Header */}
-      <div className="flex items-center justify-between mb-2">
+    <section className="card-3d w-full rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
         <div>
-          <h2 className="font-bold text-[14.5px] text-zinc-900 dark:text-zinc-100 tracking-tight">
-            Chiffre d'affaires — {viewMode === 'week' ? '7 derniers jours' : 'Mois en cours'}
+          <h2 className="font-display text-[17px] font-bold text-zinc-950 dark:text-zinc-50 tracking-tight">
+            Chiffre d’affaires
           </h2>
-          <p className="text-[12px] text-zinc-500 dark:text-zinc-400">
-            Calculé depuis les commandes reçues • en FCFA
+          <p className="text-[12.5px] text-zinc-500 dark:text-zinc-400">
+            {viewMode === 'week' ? '7 derniers jours' : 'Mois en cours'} · en FCFA
           </p>
         </div>
-        <div className="flex gap-1.5 text-[11.5px]">
+
+        <div className="inline-flex self-start sm:self-auto p-1 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700/80">
           <button
             type="button"
-            onClick={() => setViewMode('week')}
-            className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
+            onClick={() => {
+              setViewMode('week');
+              setActiveKey(null);
+            }}
+            className={`px-3.5 py-1.5 min-h-[34px] rounded-lg text-[12.5px] font-semibold transition-colors whitespace-nowrap ${
               viewMode === 'week'
-                ? 'bg-black text-white shadow-2xs'
-                : 'border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-50 shadow-2xs'
+                : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
             }`}
           >
             Semaine
           </button>
           <button
             type="button"
-            onClick={() => setViewMode('month')}
-            className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+            onClick={() => {
+              setViewMode('month');
+              setActiveKey(null);
+            }}
+            className={`px-3.5 py-1.5 min-h-[34px] rounded-lg text-[12.5px] font-semibold transition-colors whitespace-nowrap ${
               viewMode === 'month'
-                ? 'bg-black text-white shadow-2xs'
-                : 'border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-50 shadow-2xs'
+                : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
             }`}
           >
             Mois
@@ -143,78 +150,79 @@ export const RevenueChart: React.FC = () => {
         </div>
       </div>
 
-      {/* Chart Bars */}
-      <div className="flex items-end gap-2 sm:gap-3 h-[155px] px-2 pt-4 relative">
-        {buckets.map((item) => {
-          const isHovered = hoveredKey === item.key;
+      {/* Zone du graphique à barres tactile */}
+      <div className="flex items-end gap-2 sm:gap-3 h-[176px] pt-2 pb-1">
+        {buckets.map((item, idx) => {
+          const isSelected = activeKey === item.key;
           const isPeak = maxValue > 0 && item.value === maxValue;
-          const height = maxValue > 0 ? 12 + (item.value / maxValue) * 95 : 8;
-          return (
-            <div
-              key={item.key}
-              onMouseEnter={() => setHoveredKey(item.key)}
-              onMouseLeave={() => setHoveredKey(null)}
-              className="flex-1 flex flex-col items-center gap-1 group cursor-pointer relative h-full justify-end"
-            >
-              {isHovered && (
-                <div className="absolute -top-12 z-30 bg-[#09090b] text-white text-[11px] py-1 px-2.5 rounded-md whitespace-nowrap shadow-lg pointer-events-none">
-                  <p className="font-bold">
-                    {item.tooltip} : {formatFCFA(item.value)}
-                  </p>
-                  <p className="text-zinc-300 text-[10px]">
-                    {item.ordersCount} commande(s) reçue(s)
-                  </p>
-                </div>
-              )}
+          const height = maxValue > 0 ? 12 + (item.value / maxValue) * 116 : 10;
 
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setActiveKey(isSelected ? null : item.key)}
+              onMouseEnter={() => setActiveKey(item.key)}
+              onMouseLeave={() => setActiveKey(null)}
+              aria-label={`${item.tooltip} : ${formatFCFA(item.value)}`}
+              className="flex-1 flex flex-col items-center justify-end gap-2 h-full group focus:outline-none"
+            >
               <span
-                className={`text-[11px] font-semibold tabular-nums transition-colors ${
-                  isPeak
-                    ? 'text-blue-700 dark:text-blue-300 font-bold'
-                    : item.isToday
-                      ? 'text-zinc-900 dark:text-zinc-100 font-bold'
-                      : 'text-zinc-600 dark:text-zinc-400 group-hover:text-zinc-900 dark:group-hover:text-zinc-100'
+                className={`font-mono text-[10.5px] sm:text-[11px] tabular-nums transition-colors ${
+                  isSelected || isPeak
+                    ? 'font-semibold text-blue-600 dark:text-blue-400'
+                    : 'text-zinc-500 dark:text-zinc-400'
                 }`}
               >
                 {formatCompactXof(item.value)}
               </span>
 
               <div
-                style={{ height: `${height}px` }}
-                className={`w-full rounded-t-md transition-all duration-300 ${
-                  isPeak
-                    ? 'bg-blue-600 group-hover:bg-blue-700 shadow-sm'
-                    : item.isToday
-                      ? 'border-2 border-dashed border-zinc-800 bg-blue-50 dark:bg-blue-950 group-hover:bg-blue-100 dark:group-hover:bg-blue-900'
-                      : 'bg-zinc-200 dark:bg-zinc-700 group-hover:bg-zinc-300 dark:group-hover:bg-zinc-600'
+                style={{
+                  height: `${height}px`,
+                  animationDelay: `${idx * 35}ms`,
+                }}
+                className={`animate-bar-grow w-full max-w-[44px] rounded-t-xl transition-colors duration-150 ${
+                  isSelected
+                    ? 'bg-blue-700 dark:bg-teal-300'
+                    : isPeak
+                      ? 'bg-blue-600 dark:bg-teal-400'
+                      : item.isToday
+                        ? 'bg-blue-200 dark:bg-teal-900 border border-dashed border-blue-500 dark:border-teal-400'
+                        : 'bg-zinc-200 dark:bg-zinc-800 group-hover:bg-zinc-300 dark:group-hover:bg-zinc-700'
                 }`}
               />
 
               <span
-                className={`text-[11px] transition-colors ${
-                  isPeak || item.isToday
-                    ? 'text-zinc-900 dark:text-zinc-100 font-bold'
-                    : 'text-zinc-500 dark:text-zinc-400'
+                className={`text-[11px] capitalize transition-colors whitespace-nowrap ${
+                  isSelected || item.isToday
+                    ? 'font-bold text-zinc-950 dark:text-zinc-50'
+                    : 'font-medium text-zinc-500 dark:text-zinc-400'
                 }`}
               >
                 {item.label}
               </span>
-            </div>
+            </button>
           );
         })}
       </div>
 
-      {/* Footer legend */}
-      <div className="flex flex-wrap items-center gap-4 mt-3 pt-3 border-t border-zinc-100 dark:border-zinc-800 text-[12px] text-zinc-600 dark:text-zinc-400">
-        <span>
-          Total période :{' '}
-          <strong className="text-zinc-900 dark:text-zinc-100 tabular-nums">{formatFCFA(periodTotal)}</strong>
-        </span>
-        <span>
-          {periodOrdersCount} commande(s) reçue(s) sur la période
-        </span>
-        {periodOrdersCount === 0 && <span>Aucune réception datée sur cette période</span>}
+      {/* Résumé contextuel au survol/toucher (jamais caché sur mobile) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 mt-4 pt-3.5 border-t border-zinc-100 dark:border-zinc-800 text-[12.5px]">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-zinc-600 dark:text-zinc-400">
+          <span>
+            {selectedBucket ? selectedBucket.tooltip : 'Total période'} :{' '}
+            <strong className="font-mono font-semibold text-zinc-950 dark:text-zinc-50 tabular-nums">
+              {formatFCFA(selectedBucket ? selectedBucket.value : periodTotal)}
+            </strong>
+          </span>
+          <span aria-hidden="true">·</span>
+          <span className="tabular-nums">
+            {selectedBucket ? selectedBucket.ordersCount : periodOrdersCount} commande
+            {(selectedBucket ? selectedBucket.ordersCount : periodOrdersCount) > 1 ? 's' : ''}
+          </span>
+        </div>
       </div>
-    </div>
+    </section>
   );
 };

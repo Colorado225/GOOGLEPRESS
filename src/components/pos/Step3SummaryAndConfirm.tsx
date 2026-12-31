@@ -523,8 +523,8 @@ export const Step3SummaryAndConfirm: React.FC = () => {
           ) : (
             <>
               <Check className="w-5 h-5" />
-              <span>Confirmer & Enregistrer la commande</span>
-              <Sparkles className="w-4 h-4 ml-1 text-yellow-300 animate-pulse" />
+              <span>Confirmer &amp; enregistrer</span>
+              <Sparkles className="w-4 h-4 ml-1 text-white/80" />
             </>
           )}
         </ConfettiButton>
@@ -532,12 +532,12 @@ export const Step3SummaryAndConfirm: React.FC = () => {
 
       {/* Confirmation Dialog on Cancel */}
       {cancelConfirmOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-700 shadow-2xl max-w-sm w-full p-5 text-center space-y-3 animate-in fade-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 z-50 bg-zinc-950/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-lg max-w-sm w-full p-5 pb-safe text-center space-y-3 animate-sheet-up">
             <div className="w-10 h-10 rounded-full bg-red-50 dark:bg-red-950 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto">
               <AlertTriangle className="w-5 h-5" />
             </div>
-            <h3 className="font-bold text-[16px] text-zinc-900 dark:text-zinc-100">Annuler cette commande ?</h3>
+            <h3 className="font-display font-bold text-[17px] text-zinc-950 dark:text-zinc-50">Annuler cette commande ?</h3>
             <p className="text-[12.5px] text-zinc-500 dark:text-zinc-400">
               Les articles ajoutés au panier seront retirés et vous reviendrez au choix du service.
             </p>

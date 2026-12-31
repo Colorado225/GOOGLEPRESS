@@ -30,6 +30,7 @@ export const BACKUP_KEYS: readonly BackupKeyDefinition[] = [
   { key: 'pressingpro_orders', label: 'Commandes', kind: 'array' },
   { key: 'pressingpro_customers', label: 'Clients', kind: 'array' },
   { key: 'pressingpro_cash_register', label: 'Caisse du jour', kind: 'object' },
+  { key: 'pressingpro_z_reports', label: 'Clôtures de caisse (rapports Z)', kind: 'array' },
   { key: 'pressingpro_next_ticket_number', label: 'Compteur de tickets', kind: 'number' },
   { key: 'pressingpro_employees', label: 'Personnel', kind: 'array' },
   { key: 'pressingpro_attendance', label: 'Présences', kind: 'array' },

@@ -20,6 +20,7 @@ import {
   restoreBackup,
   type PressingProBackup,
 } from '../../lib/backup';
+import { estimateStorageUsage, formatBytesFr } from '../../lib/localPersistence';
 
 const inputClassName =
   'w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900 disabled:cursor-not-allowed disabled:bg-zinc-100 disabled:text-zinc-500 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:ring-zinc-100 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-400';
@@ -77,6 +78,11 @@ export const BackupSection: React.FC = () => {
         error: caught instanceof Error ? caught.message : 'Données locales illisibles.',
       };
     }
+  }, [refreshKey]);
+
+  const storageUsage = useMemo(() => {
+    void refreshKey;
+    return estimateStorageUsage();
   }, [refreshKey]);
 
   const importedSummary = analyzedBackup ? getBackupSummary(analyzedBackup) : [];
@@ -193,7 +199,7 @@ export const BackupSection: React.FC = () => {
         effacé. Enregistrez d’abord les réglages modifiés dans les autres onglets.
       </p>
 
-      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-700 dark:bg-zinc-800">
           <dt className="text-[11.5px] font-bold uppercase text-zinc-500 dark:text-zinc-400">
             Dernière exportation lancée depuis cet appareil
@@ -212,7 +218,38 @@ export const BackupSection: React.FC = () => {
               : `${currentState.summary.filter((item) => item.present).length} groupe(s) présent(s) sur ${currentState.summary.length}`}
           </dd>
         </div>
+        <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-700 dark:bg-zinc-800">
+          <dt className="text-[11.5px] font-bold uppercase text-zinc-500 dark:text-zinc-400">
+            Espace local utilisé
+          </dt>
+          <dd className="mt-1 font-semibold text-zinc-900 dark:text-zinc-100 font-mono tabular-nums">
+            {formatBytesFr(storageUsage.usedBytes)} / {formatBytesFr(storageUsage.quotaBytes)} ({storageUsage.percentUsed}%)
+          </dd>
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700">
+            <div
+              className={`h-full rounded-full transition-all ${
+                storageUsage.percentUsed >= 85
+                  ? 'bg-rose-500'
+                  : storageUsage.percentUsed >= 65
+                    ? 'bg-amber-500'
+                    : 'bg-emerald-500'
+              }`}
+              style={{ width: `${Math.max(storageUsage.usedBytes > 0 ? 2 : 0, storageUsage.percentUsed)}%` }}
+            />
+          </div>
+        </div>
       </dl>
+
+      {storageUsage.percentUsed >= 80 && (
+        <p className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-[12px] leading-relaxed text-rose-900 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>
+            Le stockage local atteint {storageUsage.percentUsed}% de la capacité habituelle du
+            navigateur. Exportez une sauvegarde chiffrée dès maintenant pour prévenir tout refus
+            d’enregistrement.
+          </span>
+        </p>
+      )}
 
       {(lastExportedAt === null || exportIsOld) && (
         <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-[12px] leading-relaxed text-amber-900 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-200">

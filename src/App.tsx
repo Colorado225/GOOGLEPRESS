@@ -108,6 +108,7 @@ import { NewCustomerModal } from './components/pos/NewCustomerModal';
 import { KeyboardShortcutsModal } from './components/modals/KeyboardShortcutsModal';
 import { ToastNotification } from './components/common/ToastNotification';
 import { MainLayoutHeader } from './components/layout/MainLayoutHeader';
+import { MobileBottomNav } from './components/layout/MobileBottomNav';
 import { PlatformAnnouncement } from './components/layout/PlatformAnnouncement';
 import { PWA_UPDATE_EVENT } from './lib/pwa';
 
@@ -181,41 +182,40 @@ const MainLayout: React.FC = () => {
   }, [showToast]);
 
   return (
-    <div className="min-h-screen bg-[#f4f4f5] dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-sans antialiased selection:bg-blue-600 selection:text-white flex flex-col">
-      {/* Main Layout Header (contains Desktop Sidebar Toggle Trigger, Breadcrumbs, Shortcuts & Profile) */}
+    <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-sans antialiased selection:bg-blue-600 selection:text-white flex flex-col">
+      {/* En-tête mobile compact (52 px) / bureau (60 px) */}
       <MainLayoutHeader />
       <PlatformAnnouncement />
 
-      {/* Main Container */}
+      {/* Conteneur principal mobile-first */}
       <div className="max-w-none w-full mx-auto flex-1 flex flex-col md:flex-row relative items-stretch">
-        {/* Fond assombri du tiroir mobile : un appui dessus referme la navigation */}
+        {/* Voile du tiroir mobile */}
         {isMobileMenuOpen && (
           <div
             aria-hidden="true"
             onClick={() => setMobileMenuOpen(false)}
-            className="fixed inset-0 bg-black/50 z-30 md:hidden animate-in fade-in duration-150"
+            className="fixed inset-0 bg-zinc-950/55 backdrop-blur-[2px] z-40 md:hidden animate-in fade-in duration-150"
           />
         )}
 
-        {/* Barre latérale : coulissante/repliable sur bureau, tiroir par-dessus le contenu sur mobile */}
+        {/* Barre latérale bureau / tiroir coulissant mobile */}
         <div
           id="app-sidebar-nav"
-          className={`shrink-0 overflow-hidden transition-all duration-300 ease-in-out self-stretch flex-col ${
+          className={`shrink-0 overflow-hidden transition-[transform,opacity,width] duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] self-stretch flex-col ${
             isMobileMenuOpen
-              ? 'flex fixed inset-y-0 left-0 z-40 w-[255px] opacity-100 translate-x-0 animate-in slide-in-from-left duration-200'
+              ? 'flex fixed inset-y-0 left-0 z-50 w-[min(300px,86vw)] opacity-100 translate-x-0 animate-in slide-in-from-left duration-200'
               : 'hidden md:flex'
           } md:static md:z-auto ${
             isSidebarCollapsed
-              ? 'md:w-0 md:opacity-0 md:-translate-x-full md:pointer-events-none'
-              : 'md:w-[255px] md:opacity-100 md:translate-x-0'
+              ? 'md:w-0 md:opacity-0 md:-translate-x-4 md:pointer-events-none'
+              : 'md:w-[252px] md:opacity-100 md:translate-x-0'
           }`}
         >
           <AppSidebar />
         </div>
 
-        {/* Dynamic Screen View with smooth expand */}
-        <main className="flex-1 w-full min-w-0 flex flex-col transition-all duration-300 ease-in-out">
-          {/* Transition d'écran : fondu + légère montée à chaque changement de page */}
+        {/* Zone principale : réserve l'espace pour la barre inférieure mobile */}
+        <main className="flex-1 w-full min-w-0 flex flex-col pb-[76px] md:pb-6">
           <div
             key={unknownPath ? 'not-found' : activeScreen}
             className="screen-enter flex-1 flex flex-col min-h-0"
@@ -246,7 +246,10 @@ const MainLayout: React.FC = () => {
         </main>
       </div>
 
-      {/* Interactive ERP Modals */}
+      {/* Navigation inférieure tactile sur mobile */}
+      <MobileBottomNav />
+
+      {/* Modales & notifications */}
       <TicketPreviewModal />
       <DailyClosingModal />
       <NewCustomerModal />

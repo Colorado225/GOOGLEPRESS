@@ -16,7 +16,6 @@ import {
   AuthLink,
   AuthPasswordField,
   AuthShell,
-  AuthSpaceSwitch,
   AuthTabs,
   AuthTextField,
   AuthUnconfiguredNotice,
@@ -34,7 +33,7 @@ const UNCONFIGURED_ERROR =
   'Aucune vérification n’a été effectuée : le service d’authentification n’est pas configuré dans cet environnement.';
 
 const inlineActionClassName =
-  'rounded text-[12px] font-bold text-[#1D4ED8] underline-offset-4 transition hover:underline focus:outline-none focus-visible:ring-4 focus-visible:ring-[#1D4ED8]/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-blue-300';
+  'rounded text-[12.5px] font-semibold text-blue-600 underline-offset-4 transition hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/30 disabled:cursor-not-allowed disabled:opacity-50 dark:text-blue-400';
 
 const VIEW_TITLES: Record<AuthView, string> = {
   login: 'Connexion — Espace client PressingPro CI',
@@ -150,11 +149,9 @@ export const CustomerLoginPage: React.FC<CustomerLoginPageProps> = ({ onNavigate
           Créer un compte client
         </AuthLink>
       </p>
-      <AuthSpaceSwitch
-        audience="customer"
-        onNavigate={onNavigate}
-        note="Le personnel du pressing utilise un compte distinct pour son espace de gestion."
-      />
+      <p className="mx-auto max-w-[36ch] text-center text-[12px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+        Espace réservé aux clients pour le suivi de leurs dépôts et commandes.
+      </p>
     </div>
   );
 

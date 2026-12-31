@@ -20,7 +20,6 @@ import {
   AuthLoadingScreen,
   AuthPasswordField,
   AuthShell,
-  AuthSpaceSwitch,
   AuthTextField,
   AuthUnconfiguredNotice,
   authLinkClassName,
@@ -38,7 +37,7 @@ const UNCONFIGURED_ERROR =
 
 /** Lien de type bouton (changement de vue sans quitter le formulaire). */
 const inlineActionClassName =
-  'rounded text-[12px] font-bold text-[#1D4ED8] underline-offset-4 transition hover:underline focus:outline-none focus-visible:ring-4 focus-visible:ring-[#1D4ED8]/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-blue-300';
+  'rounded text-[12.5px] font-semibold text-blue-600 underline-offset-4 transition hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/30 disabled:cursor-not-allowed disabled:opacity-50 dark:text-blue-400';
 
 /**
  * Destination après connexion : l'ERP si le compte possède un rôle actif,
@@ -287,11 +286,10 @@ export const StaffLoginPage: React.FC<StaffLoginPageProps> = ({ onNavigate }) =>
                 Créer un compte propriétaire
               </AuthLink>
             </p>
-            <AuthSpaceSwitch
-              audience="staff"
-              onNavigate={onNavigate}
-              note="Employé(e) d’un pressing déjà inscrit : votre accès est activé par votre propriétaire ou votre responsable."
-            />
+            <p className="mx-auto max-w-[38ch] text-center text-[12px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+              Employé(e) d’un pressing déjà inscrit : votre accès est activé par votre propriétaire
+              ou votre responsable.
+            </p>
           </div>
         }
       >
@@ -354,17 +352,14 @@ export const StaffLoginPage: React.FC<StaffLoginPageProps> = ({ onNavigate }) =>
         title="Vérifiez votre boîte de réception."
         subtitle="Par sécurité, le message n’indique jamais si un compte existe : suivez simplement le lien reçu pour choisir un nouveau mot de passe."
         footer={
-          <div className="space-y-3">
-            <AuthButton
-              type="button"
-              variant="secondary"
-              icon={ArrowLeft}
-              onClick={() => switchTo('login')}
-            >
-              Retour à la connexion
-            </AuthButton>
-            <AuthSpaceSwitch audience="staff" onNavigate={onNavigate} />
-          </div>
+          <AuthButton
+            type="button"
+            variant="secondary"
+            icon={ArrowLeft}
+            onClick={() => switchTo('login')}
+          >
+            Retour à la connexion
+          </AuthButton>
         }
       >
         <div className="space-y-4">
@@ -452,7 +447,6 @@ export const StaffLoginPage: React.FC<StaffLoginPageProps> = ({ onNavigate }) =>
         audience="staff"
         title="Mot de passe mis à jour."
         subtitle="Votre compte personnel utilise désormais ce nouveau mot de passe. La session ouverte par le lien de récupération reste active."
-        footer={<AuthSpaceSwitch audience="staff" onNavigate={onNavigate} />}
       >
         <div className="space-y-4">
           <AuthAlert tone="success" title="C’est enregistré">
@@ -486,19 +480,16 @@ export const StaffLoginPage: React.FC<StaffLoginPageProps> = ({ onNavigate }) =>
       subtitle="Le lien de récupération est actif. Définissez un mot de passe unique pour votre compte personnel."
       notice={!configured ? <AuthUnconfiguredNotice audience="staff" /> : undefined}
       footer={
-        <div className="space-y-3 text-center">
-          <p className="text-[11.5px] leading-relaxed text-[#6B665D] dark:text-zinc-400">
-            Lien expiré ou déjà utilisé ?{' '}
-            <button
-              type="button"
-              onClick={() => switchTo('forgot')}
-              className={inlineActionClassName}
-            >
-              Demander un nouveau lien
-            </button>
-          </p>
-          <AuthSpaceSwitch audience="staff" onNavigate={onNavigate} />
-        </div>
+        <p className="text-center text-[11.5px] leading-relaxed text-[#6B665D] dark:text-zinc-400">
+          Lien expiré ou déjà utilisé ?{' '}
+          <button
+            type="button"
+            onClick={() => switchTo('forgot')}
+            className={inlineActionClassName}
+          >
+            Demander un nouveau lien
+          </button>
+        </p>
       }
     >
       <form onSubmit={(event) => void submitNewPassword(event)} className="space-y-4" noValidate>

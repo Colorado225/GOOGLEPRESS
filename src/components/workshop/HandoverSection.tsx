@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatFCFA } from '../../data/demoData';
-import { isHomeDeliveryOrder } from '../../lib/logistics';
+import { PAYMENT_METHOD_LABELS, isHomeDeliveryOrder } from '../../lib/logistics';
+import { formatLongDateTime, parseStoredDateTime } from '../../lib/dates';
 import {
   formatPackageCount,
   getOrderStorageCode,
@@ -11,7 +12,7 @@ import {
 } from '../../lib/storage';
 import { DeliveryProofPanel } from '../logistics/DeliveryProofPanel';
 import { StorageAssignmentModal } from './StorageAssignmentModal';
-import { Check, Camera, CheckCircle2, ShieldCheck, Truck, Eye, Archive, AlertTriangle, MapPin } from 'lucide-react';
+import { CheckCircle2, Truck, Eye, Archive, AlertTriangle, MapPin, ReceiptText } from 'lucide-react';
 
 export const HandoverSection: React.FC = () => {
   const {
@@ -19,22 +20,16 @@ export const HandoverSection: React.FC = () => {
     orders,
     logisticsTasks,
     settleAndDeliverOrder,
-    showToast,
     focusLogisticsTask,
     setPreviewTicket,
     focusStorageOrder,
   } = useApp();
 
-  const [checkedItems, setCheckedItems] = useState<{ [id: string]: boolean }>({
-    'l4': true,
-    'l5': true,
-  });
-
+  const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
   const [qcState, setQcState] = useState({
-    propre: true,
-    repasse: true,
-    boutons: true,
-    photo: false,
+    propre: false,
+    repasse: false,
+    boutons: false,
   });
   const [storageModalOpen, setStorageModalOpen] = useState(false);
 
@@ -223,35 +218,42 @@ export const HandoverSection: React.FC = () => {
         </div>
       </div>
 
-      {/* Item Checkboxes Grid */}
+      {/* Item Checkboxes Grid (sans double-bascule label/input) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[13px]">
         {order.lines.map((line) => {
-          const isChecked = checkedItems[line.id] ?? true;
+          const checkKey = `${order.id}:${line.id}`;
+          const isChecked = checkedItems[checkKey] ?? false;
           return (
             <label
               key={line.id}
-              onClick={() => toggleCheck(line.id)}
-              className={`border rounded-lg p-3 flex gap-3 items-center cursor-pointer transition-all ${
+              className={`border rounded-xl p-3 flex gap-3 items-center cursor-pointer transition-all ${
                 isChecked
-                  ? 'border-zinc-300 dark:border-zinc-600 bg-zinc-50/60 dark:bg-zinc-800/60'
-                  : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 opacity-60'
+                  ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/30'
+                  : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:border-zinc-300 dark:hover:border-zinc-600'
               }`}
             >
               <input
                 type="checkbox"
                 checked={isChecked}
-                onChange={() => toggleCheck(line.id)}
-                className="w-4 h-4 accent-black rounded cursor-pointer"
+                onChange={() => toggleCheck(checkKey)}
+                className="w-4 h-4 accent-emerald-600 rounded cursor-pointer"
               />
               <div className="min-w-0 flex-1">
                 <p className="font-bold text-zinc-900 dark:text-zinc-100 truncate">
                   {line.quantity} × {line.name}
+                  {line.color ? ` (${line.color})` : ''}
                 </p>
-                <p className="text-zinc-500 dark:text-zinc-400 text-[11.5px] truncate">
-                  Contrôlé ✓ • cintre + housse
+                <p
+                  className={`text-[11.5px] truncate ${
+                    isChecked
+                      ? 'text-emerald-700 dark:text-emerald-300 font-medium'
+                      : 'text-zinc-500 dark:text-zinc-400'
+                  }`}
+                >
+                  {isChecked ? 'Vérifié ✓' : 'À vérifier avant remise'}
                 </p>
               </div>
-              <span className="font-bold text-zinc-900 dark:text-zinc-100 tabular-nums shrink-0">
+              <span className="font-mono font-bold text-zinc-900 dark:text-zinc-100 tabular-nums shrink-0">
                 {formatFCFA(line.subtotal)}
               </span>
             </label>
@@ -265,82 +267,117 @@ export const HandoverSection: React.FC = () => {
         <button
           type="button"
           onClick={() => setQcState((p) => ({ ...p, propre: !p.propre }))}
-          className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full transition-colors ${
-            qcState.propre ? 'bg-emerald-600 text-white' : 'bg-zinc-200 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-400'
+          className={`text-[11px] font-bold px-2.5 py-1 rounded-md transition-colors ${
+            qcState.propre ? 'bg-emerald-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
           }`}
         >
-          ✓ Propre
+          {qcState.propre ? '✓ ' : ''}Propre
         </button>
         <button
           type="button"
           onClick={() => setQcState((p) => ({ ...p, repasse: !p.repasse }))}
-          className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full transition-colors ${
-            qcState.repasse ? 'bg-emerald-600 text-white' : 'bg-zinc-200 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-400'
+          className={`text-[11px] font-bold px-2.5 py-1 rounded-md transition-colors ${
+            qcState.repasse ? 'bg-emerald-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
           }`}
         >
-          ✓ Repassé
+          {qcState.repasse ? '✓ ' : ''}Repassé
         </button>
         <button
           type="button"
           onClick={() => setQcState((p) => ({ ...p, boutons: !p.boutons }))}
-          className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full transition-colors ${
-            qcState.boutons ? 'bg-emerald-600 text-white' : 'bg-zinc-200 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-400'
+          className={`text-[11px] font-bold px-2.5 py-1 rounded-md transition-colors ${
+            qcState.boutons ? 'bg-emerald-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
           }`}
         >
-          ✓ Boutons
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setQcState((p) => ({ ...p, photo: !p.photo }));
-            showToast('📷 Photo avant/après enregistrée pour la fiche client');
-          }}
-          className={`text-[11px] font-bold px-2 py-0.5 rounded-full transition-colors flex items-center gap-1 ${
-            qcState.photo ? 'bg-blue-600 text-white' : 'bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300'
-          }`}
-        >
-          <Camera className="w-3 h-3" /> Photo {qcState.photo ? 'prise ✓' : 'avant/après'}
+          {qcState.boutons ? '✓ ' : ''}Boutons / finitions
         </button>
 
-        <span className="ml-auto font-bold text-zinc-800 dark:text-zinc-200 text-[12.5px] tabular-nums">
-          Total {formatFCFA(order.total)} • Acompte {formatFCFA(order.depositPaid)} •{' '}
-          <span className="text-purple-700 dark:text-purple-300 font-extrabold">
+        <span className="ml-auto font-bold text-zinc-800 dark:text-zinc-200 text-[12.5px] font-mono tabular-nums">
+          Total {formatFCFA(order.total)} • Payé {formatFCFA(order.depositPaid)} •{' '}
+          <span className={order.remainingBalance > 0 ? 'text-blue-700 dark:text-blue-300 font-extrabold' : 'text-emerald-700 dark:text-emerald-300 font-extrabold'}>
             Reste {formatFCFA(order.remainingBalance)}
           </span>
         </span>
       </div>
 
-      {/* Payment methods row */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 text-[13px] font-bold">
-        <button
-          type="button"
-          onClick={() => handleSettle('especes')}
-          className="border border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-lg py-2.5 transition-all text-zinc-800 dark:text-zinc-200 shadow-2xs"
-        >
-          💵 Espèces
-        </button>
-        <button
-          type="button"
-          onClick={() => handleSettle('wave')}
-          className="rounded-lg py-2.5 bg-orange-500 hover:bg-orange-600 text-white shadow-md transition-all flex items-center justify-center gap-1"
-        >
-          <span>Wave {order.remainingBalance > 0 ? formatFCFA(order.remainingBalance) : ''}</span> <span>🟠</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => handleSettle('momo')}
-          className="border border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-lg py-2.5 transition-all text-zinc-800 dark:text-zinc-200 shadow-2xs"
-        >
-          MTN MoMo
-        </button>
-        <button
-          type="button"
-          onClick={() => handleSettle('om')}
-          className="border border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-lg py-2.5 transition-all text-zinc-800 dark:text-zinc-200 shadow-2xs"
-        >
-          Orange Money
-        </button>
-      </div>
+      {/* Recorded payment ledger */}
+      {order.payments && order.payments.length > 0 && (
+        <div className="mt-3 rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40 px-3 py-2.5 text-[12px]">
+          <p className="font-semibold text-zinc-600 dark:text-zinc-300 flex items-center gap-1.5 mb-1.5">
+            <ReceiptText className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+            Paiements déjà enregistrés
+          </p>
+          <ul className="space-y-1">
+            {order.payments.map((payment) => {
+              const dt = parseStoredDateTime(payment.recordedAt);
+              return (
+                <li
+                  key={payment.id}
+                  className="flex flex-wrap items-center justify-between gap-x-2 text-zinc-600 dark:text-zinc-300"
+                >
+                  <span>
+                    {payment.kind === 'settlement'
+                      ? 'Règlement intégral'
+                      : payment.kind === 'balance'
+                        ? 'Solde'
+                        : 'Acompte'}{' '}
+                    · {PAYMENT_METHOD_LABELS[payment.method]}
+                    {dt ? ` · ${formatLongDateTime(dt)}` : ''}
+                  </span>
+                  <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                    {formatFCFA(payment.amount)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
+      {/* Payment methods row or direct already-paid confirmation */}
+      {order.remainingBalance > 0 ? (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 text-[13px] font-bold">
+          <button
+            type="button"
+            onClick={() => handleSettle('especes')}
+            className="min-h-[44px] border border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-xl transition-all text-zinc-800 dark:text-zinc-200"
+          >
+            Espèces
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSettle('wave')}
+            className="min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-all flex items-center justify-center gap-1"
+          >
+            <span>Wave · {formatFCFA(order.remainingBalance)}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSettle('momo')}
+            className="min-h-[44px] border border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-xl transition-all text-zinc-800 dark:text-zinc-200"
+          >
+            MTN MoMo
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSettle('om')}
+            className="min-h-[44px] border border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-xl transition-all text-zinc-800 dark:text-zinc-200"
+          >
+            Orange Money
+          </button>
+        </div>
+      ) : (
+        <div className="mt-3">
+          <button
+            type="button"
+            onClick={() => handleSettle(order.paymentMethod)}
+            className="w-full min-h-[46px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[13.5px] font-bold transition-colors flex items-center justify-center gap-2"
+          >
+            <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+            <span>Confirmer la remise (déjà soldée)</span>
+          </button>
+        </div>
+      )}
 
       {storageModalOpen && (
         <StorageAssignmentModal

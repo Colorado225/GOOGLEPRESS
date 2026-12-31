@@ -113,36 +113,38 @@ export const WorkshopPage: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 p-3 sm:p-5 pl-2 sm:pl-4 max-w-none">
+    <div className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
       {/* Top bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setActiveScreen('dashboard')}
-              className="p-1 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-black dark:hover:text-zinc-50 transition-colors"
-              title="Retour au tableau de bord"
-            >
-              <ArrowLeft className="w-5 h-5" />
-            </button>
-            <h1 className="text-[22px] font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-              Production & remises
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 mb-5">
+        <div className="flex items-start gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={() => setActiveScreen('dashboard')}
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 shrink-0 mt-0.5 transition-colors"
+            title="Retour au tableau de bord"
+            aria-label="Retour au tableau de bord"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <div className="min-w-0">
+            <h1 className="font-display text-[24px] sm:text-[28px] font-bold tracking-tight leading-tight text-zinc-950 dark:text-zinc-50 truncate">
+              Production &amp; remises
             </h1>
+            <p className="text-[13px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+              Suivi atelier, rangement, tournées et remises au comptoir
+            </p>
           </div>
-          <p className="text-[13px] text-zinc-500 dark:text-zinc-400 ml-7">
-            Suivi atelier • rangement des commandes prêtes • tournées et remises au comptoir
-          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-[12.5px] font-semibold">
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 dark:text-zinc-500" />
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 text-[13px] font-semibold">
+          <div className="relative flex-1 sm:flex-initial">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 dark:text-zinc-500 pointer-events-none" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Ticket / client / casier…"
-              className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg pl-8 pr-3 py-1.5 text-zinc-800 dark:text-zinc-200 placeholder-zinc-400 focus:outline-none focus:ring-1 focus:ring-zinc-900 dark:focus:ring-zinc-100 shadow-2xs w-36 sm:w-44"
+              placeholder="Ticket, client ou casier…"
+              className="pos-field pl-9 pr-3 w-full sm:w-52"
             />
           </div>
 
@@ -151,10 +153,10 @@ export const WorkshopPage: React.FC = () => {
             onClick={markReadyOrdersAsNotifiedLocally}
             disabled={readyToNotifyCount === 0}
             title="Marque les commandes prêtes comme notifiées dans l’application. Aucun SMS externe n’est envoyé."
-            className="px-4 py-1.5 rounded-lg bg-[#09090b] dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-zinc-200 text-white dark:text-zinc-950 transition-colors shadow-sm flex items-center gap-1.5 whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
+            className="min-h-[44px] sm:min-h-[40px] px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-45"
           >
-            <Smartphone className="w-3.5 h-3.5 text-blue-400" aria-hidden="true" />
-            <span>Marquer {readyToNotifyCount} prête(s) comme notifiée(s)</span>
+            <Smartphone className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Notifier {readyToNotifyCount} prête(s)</span>
           </button>
         </div>
       </div>
@@ -205,13 +207,13 @@ export const WorkshopPage: React.FC = () => {
       />
 
       {tab === 'production' && (
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4 overflow-x-auto pb-1">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mb-4">
         {/* Column 1 */}
         <KanbanColumn
-          title="① Réceptionnés"
+          title="Réceptionnés"
           count={receivedOrders.length}
-          headerClass="bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300"
-          badgeClass="bg-zinc-800 text-white"
+          headerClass="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200"
+          badgeClass="text-zinc-500 dark:text-zinc-400"
           orders={receivedOrders}
           status="received"
           nextStatus="washing"
@@ -220,10 +222,10 @@ export const WorkshopPage: React.FC = () => {
 
         {/* Column 2 */}
         <KanbanColumn
-          title="② Lavage"
+          title="Lavage"
           count={washingOrders.length}
-          headerClass="bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200"
-          badgeClass="bg-blue-600 text-white"
+          headerClass="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-blue-700 dark:text-blue-300"
+          badgeClass="text-blue-700 dark:text-blue-300"
           orders={washingOrders}
           status="washing"
           prevStatus="received"
@@ -233,10 +235,10 @@ export const WorkshopPage: React.FC = () => {
 
         {/* Column 3 */}
         <KanbanColumn
-          title="③ Repassage / Finition"
+          title="Repassage / Finition"
           count={ironingOrders.length}
-          headerClass="bg-amber-100 dark:bg-amber-900 text-amber-800 dark:text-amber-200"
-          badgeClass="bg-amber-500 text-white"
+          headerClass="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-amber-700 dark:text-amber-300"
+          badgeClass="text-amber-700 dark:text-amber-300"
           orders={ironingOrders}
           status="ironing"
           prevStatus="washing"
@@ -246,10 +248,10 @@ export const WorkshopPage: React.FC = () => {
 
         {/* Column 4 */}
         <KanbanColumn
-          title="④ Prêts"
+          title="Prêts"
           count={readyOrders.length}
-          headerClass="bg-purple-600 text-white"
-          badgeClass="bg-white dark:bg-zinc-900 text-purple-700 dark:text-purple-300"
+          headerClass="bg-blue-600 text-white border border-blue-600"
+          badgeClass="text-white/90"
           orders={readyOrders}
           status="ready"
           prevStatus="ironing"
@@ -290,24 +292,26 @@ export const WorkshopPage: React.FC = () => {
                   : "Aucune commande n'est prête pour le moment. Les commandes terminées apparaîtront ici depuis l'onglet Production (colonne « Prêts »)."}
               </p>
             ) : (
-              <div className="flex flex-wrap gap-2 mt-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 mt-3">
                 {counterReadyOrders.map((o) => (
                   <button
                     key={o.id}
                     type="button"
                     onClick={() => setActiveHandoverOrder(o)}
                     aria-pressed={activeHandoverOrder?.id === o.id}
-                    className={`text-left border rounded-xl px-3 py-2 transition-colors focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-100 ${
+                    className={`min-h-[60px] text-left border rounded-xl px-3.5 py-2.5 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-600/30 ${
                       activeHandoverOrder?.id === o.id
-                        ? 'bg-[#09090b] dark:bg-zinc-100 text-white dark:text-zinc-950 border-zinc-900 dark:border-zinc-100'
-                        : 'bg-zinc-50 dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200'
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-zinc-50 dark:bg-zinc-800/70 hover:bg-zinc-100 dark:hover:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100'
                     }`}
                   >
-                    <span className="block font-bold text-[12.5px]">{o.ticketNumber} • {o.customerName}</span>
-                    <span className={`block text-[11.5px] tabular-nums ${activeHandoverOrder?.id === o.id ? 'text-zinc-300' : 'text-zinc-500 dark:text-zinc-400'}`}>
-                      {o.remainingBalance > 0 ? `Reste à payer : ${formatFCFA(o.remainingBalance)}` : 'Déjà soldée'}
+                    <span className="block font-semibold text-[13px] truncate">
+                      <span className="font-mono">{o.ticketNumber}</span> · {o.customerName}
                     </span>
-                    <span className={`block text-[11px] font-bold ${activeHandoverOrder?.id === o.id ? 'text-teal-300' : getOrderStorageCode(o) ? 'text-teal-700 dark:text-teal-300' : 'text-amber-700 dark:text-amber-300'}`}>
+                    <span className={`block text-[12px] font-mono tabular-nums mt-0.5 ${activeHandoverOrder?.id === o.id ? 'text-white/85' : 'text-zinc-500 dark:text-zinc-400'}`}>
+                      {o.remainingBalance > 0 ? `Reste : ${formatFCFA(o.remainingBalance)}` : 'Déjà soldée'}
+                    </span>
+                    <span className={`block text-[11.5px] font-semibold mt-0.5 ${activeHandoverOrder?.id === o.id ? 'text-teal-100' : getOrderStorageCode(o) ? 'text-blue-700 dark:text-blue-300' : 'text-amber-700 dark:text-amber-300'}`}>
                       {getOrderStorageCode(o) ? `Casier ${getOrderStorageCode(o)}` : 'Non rangée'}
                     </span>
                   </button>
@@ -337,8 +341,8 @@ export const WorkshopPage: React.FC = () => {
         />
       )}
 
-      <p className="bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-700/90 rounded-xl mt-3 px-4 py-2 text-[11.5px] text-zinc-500 dark:text-zinc-400 shadow-2xs">
-        Kanban atelier + rangement par casier + tournées domicile + remise comptoir + caisse Mobile Money (Wave, MTN, Orange) • Données locales, sauf l’onglet séparé Suivi distant Supabase • FCFA
+      <p className="mt-4 text-[12px] text-zinc-500 dark:text-zinc-400">
+        Kanban atelier, casiers, tournées, remise comptoir et Mobile Money · Données locales hors onglet Suivi distant.
       </p>
     </div>
   );

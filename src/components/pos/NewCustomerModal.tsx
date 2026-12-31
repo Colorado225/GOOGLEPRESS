@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { X, UserPlus, Phone, MapPin, Percent } from 'lucide-react';
 
@@ -11,16 +11,37 @@ export const NewCustomerModal: React.FC = () => {
   // enregistré tel quel dans le dossier d'un vrai client.
   const [address, setAddress] = useState('');
   const [discount, setDiscount] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (newCustomerModalOpen) {
+      setName('');
+      setPhone('07 ');
+      setAddress('');
+      setDiscount(0);
+      setError(null);
+    }
+  }, [newCustomerModalOpen]);
 
   if (!newCustomerModalOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    const cleanName = name.trim();
+    const cleanPhone = phone.trim();
+    if (!cleanName) {
+      setError('Le nom complet du client est obligatoire.');
+      return;
+    }
+    if (cleanPhone.replace(/\D/g, '').length < 6) {
+      setError('Renseignez un numéro de téléphone valide (au moins 6 chiffres).');
+      return;
+    }
+    setError(null);
 
     addNewCustomer({
-      name: name.trim(),
-      phone: phone.trim(),
+      name: cleanName,
+      phone: cleanPhone,
       address: address.trim(),
       loyaltyDiscountPercent: discount,
       isVip: discount > 0,
@@ -44,6 +65,14 @@ export const NewCustomerModal: React.FC = () => {
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-3.5 text-[13px]">
+          {error && (
+            <p
+              role="alert"
+              className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] font-medium text-red-800 dark:border-red-900 dark:bg-red-950/50 dark:text-red-200"
+            >
+              {error}
+            </p>
+          )}
           <div>
             <label htmlFor="new-customer-name" className="pos-field-label">
               Nom complet du client *

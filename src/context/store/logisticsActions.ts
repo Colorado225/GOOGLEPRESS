@@ -18,7 +18,7 @@ import type {
   ServiceCategory,
   ShopSettings,
 } from '../../types';
-import { creditCashRegister } from '../../lib/cashRegister';
+import { appendOrderPayment, creditCashRegister } from '../../lib/cashRegister';
 import {
   isValidISODate,
   nowDateTime,
@@ -449,6 +449,7 @@ export const createLogisticsActions = (deps: LogisticsActionsDeps): LogisticsAct
 
     const balance = Math.max(0, order.remainingBalance);
     const deliveredAt = nowDateTime();
+    const completedAtISO = nowISODateTime();
 
     setOrders((prev) =>
       prev.map((ord) =>
@@ -461,6 +462,17 @@ export const createLogisticsActions = (deps: LogisticsActionsDeps): LogisticsAct
               deliveredAt,
               paymentMethod:
                 balance > 0 && ord.depositPaid === 0 ? paymentMethodForBalance : ord.paymentMethod,
+              payments:
+                balance > 0
+                  ? appendOrderPayment(ord, {
+                      amount: balance,
+                      method: paymentMethodForBalance,
+                      kind: 'balance',
+                      recordedAt: completedAtISO,
+                      recordedBy: task.assignedEmployeeName,
+                      note: 'Livraison à domicile',
+                    })
+                  : ord.payments ?? [],
             }
           : ord
       )
@@ -468,16 +480,18 @@ export const createLogisticsActions = (deps: LogisticsActionsDeps): LogisticsAct
 
     patchLogisticsTask(taskId, {
       status: 'completed',
-      completedAt: nowISODateTime(),
+      completedAt: completedAtISO,
       // Livrer implique être arrivé : on comble le jalon s'il n'a pas été posé.
-      arrivedAt: task.arrivedAt ?? nowISODateTime(),
+      arrivedAt: task.arrivedAt ?? completedAtISO,
       proof: proof ?? undefined,
       collectedAmount: balance,
       collectedPaymentMethod: balance > 0 ? paymentMethodForBalance : undefined,
     });
 
     if (balance > 0) {
-      setCashRegister((reg) => creditCashRegister(reg, balance, paymentMethodForBalance));
+      setCashRegister((reg) =>
+        creditCashRegister(reg, balance, paymentMethodForBalance, todayISO())
+      );
       setCustomers((prev) =>
         prev.map((customer) =>
           customer.id === order.customerId

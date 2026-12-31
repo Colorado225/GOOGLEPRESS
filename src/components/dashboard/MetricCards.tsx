@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { formatFCFA } from '../../data/demoData';
 import { parseStoredDateTime } from '../../lib/dates';
 import { getPressingAlerts, getReadyOrdersToMarkNotified } from '../../lib/alerts';
+import { isOrderLate } from '../../lib/reports';
 import { toFiniteNumber } from '../../lib/numbers';
 
 const isToday = (value: string): boolean => {
@@ -37,7 +38,7 @@ export const MetricCards: React.FC = () => {
       ),
     0
   );
-  const lateOrdersCount = activeOrders.filter((order) => order.isLate).length;
+  const lateOrdersCount = activeOrders.filter((order) => isOrderLate(order)).length;
 
   const readyOrders = orders.filter((order) => order.status === 'ready');
   const readyBalanceToCollect = readyOrders.reduce(
@@ -49,98 +50,98 @@ export const MetricCards: React.FC = () => {
 
   const alerts = getPressingAlerts(orders, products);
   const firstAlert = alerts[0];
-  const alertDotClass = !firstAlert
-    ? 'bg-emerald-500'
+  const alertToneClass = !firstAlert
+    ? 'text-emerald-700 dark:text-emerald-400'
     : firstAlert.severity === 'critical'
-      ? 'bg-red-600 animate-pulse'
-      : 'bg-amber-500 animate-pulse';
+      ? 'text-rose-700 dark:text-rose-400'
+      : 'text-amber-700 dark:text-amber-400';
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-      {/* KPI 1: CA du jour */}
-      <div className="card-3d hover-lift rounded-xl p-4">
-        <div className="flex justify-between items-start">
-          <p className="text-[11.5px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wide">
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      {/* CA du jour */}
+      <article className="card-3d hover-lift rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-h-[116px]">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="text-[12px] sm:text-[12.5px] font-medium text-zinc-500 dark:text-zinc-400">
             CA du jour
           </p>
-          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/60 tabular-nums">
-            {todayOrders.length} réception(s)
+          <span className="hidden sm:inline text-[11.5px] text-zinc-400 dark:text-zinc-500 tabular-nums">
+            {todayOrders.length} dépôt{todayOrders.length > 1 ? 's' : ''}
           </span>
         </div>
-        <p className="text-[24px] font-extrabold text-zinc-900 dark:text-zinc-100 mt-1 tracking-tight tabular-nums">
+        <p className="font-mono text-[19px] sm:text-[24px] font-semibold text-zinc-950 dark:text-zinc-50 mt-2 tracking-tight tabular-nums leading-none">
           {formatFCFA(toFiniteNumber(cashRegister.totalAmount))}
         </p>
-        <p className="text-[12px] text-zinc-500 dark:text-zinc-400 mt-1">
+        <p className="text-[11.5px] sm:text-[12px] text-zinc-500 dark:text-zinc-400 mt-2 truncate">
           {averageTodayTicket === null
-            ? 'Aucune réception enregistrée aujourd’hui'
-            : `Panier moyen du jour : ${formatFCFA(averageTodayTicket)}`}
+            ? 'Aucune réception aujourd’hui'
+            : `Panier moy. ${formatFCFA(averageTodayTicket)}`}
         </p>
-      </div>
+      </article>
 
-      {/* KPI 2: Commandes en cours */}
-      <div className="card-3d hover-lift rounded-xl p-4">
-        <div className="flex justify-between items-start">
-          <p className="text-[11.5px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wide">
-            Commandes en cours
+      {/* Commandes en cours */}
+      <article className="card-3d hover-lift rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-h-[116px]">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="text-[12px] sm:text-[12.5px] font-medium text-zinc-500 dark:text-zinc-400">
+            En cours
           </p>
-          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200/60 dark:border-blue-800/60">
-            {activeOrders.length} active(s)
+          <span className="hidden sm:inline text-[11.5px] text-zinc-400 dark:text-zinc-500 tabular-nums">
+            {activeOrders.length} active{activeOrders.length > 1 ? 's' : ''}
           </span>
         </div>
-        <p className="text-[24px] font-extrabold text-zinc-900 dark:text-zinc-100 mt-1 tracking-tight tabular-nums">
+        <p className="font-mono text-[19px] sm:text-[24px] font-semibold text-zinc-950 dark:text-zinc-50 mt-2 tracking-tight tabular-nums leading-none">
           {activeArticles}{' '}
-          <span className="text-[14px] font-semibold text-zinc-500 dark:text-zinc-400">articles/kg</span>
+          <span className="font-sans text-[12px] sm:text-[13px] font-medium text-zinc-500 dark:text-zinc-400">
+            pcs/kg
+          </span>
         </p>
-        <p className="text-[12px] text-zinc-500 dark:text-zinc-400 mt-1">
+        <p className="text-[11.5px] sm:text-[12px] text-zinc-500 dark:text-zinc-400 mt-2 truncate">
           {lateOrdersCount > 0 ? (
-            <>
-              dont{' '}
-              <span className="font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
-                {lateOrdersCount} en retard
-              </span>{' '}
-              à relancer
-            </>
+            <span className="font-medium text-amber-700 dark:text-amber-400 tabular-nums">
+              {lateOrdersCount} en retard à relancer
+            </span>
           ) : (
-            'Aucun retard marqué'
+            'Aucun retard signalé'
           )}
         </p>
-      </div>
+      </article>
 
-      {/* KPI 3: Prêts à remettre */}
-      <div className="card-3d hover-lift rounded-xl p-4">
-        <div className="flex justify-between items-start">
-          <p className="text-[11.5px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wide">
-            Prêts à remettre
-          </p>
-          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border border-purple-200/60 dark:border-purple-800/60">
+      {/* Prêts à remettre */}
+      <article className="card-3d hover-lift rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-h-[116px]">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="text-[12px] sm:text-[12.5px] font-medium text-zinc-500 dark:text-zinc-400">
             À encaisser
+          </p>
+          <span className="hidden sm:inline text-[11.5px] text-zinc-400 dark:text-zinc-500 tabular-nums">
+            {readyOrders.length} prête{readyOrders.length > 1 ? 's' : ''}
           </span>
         </div>
-        <p className="text-[24px] font-extrabold text-zinc-900 dark:text-zinc-100 mt-1 tracking-tight tabular-nums">
+        <p className="font-mono text-[19px] sm:text-[24px] font-semibold text-zinc-950 dark:text-zinc-50 mt-2 tracking-tight tabular-nums leading-none">
           {readyOrders.length > 0 ? formatFCFA(readyBalanceToCollect) : '—'}
         </p>
-        <p className="text-[12px] text-zinc-500 dark:text-zinc-400 mt-1">
+        <p className="text-[11.5px] sm:text-[12px] text-zinc-500 dark:text-zinc-400 mt-2 truncate">
           {readyOrders.length === 0
             ? 'Aucune commande prête'
-            : `${readyOrders.length} commande(s) prête(s) • ${readyMarkedCount} marquée(s) notifiée(s) localement`}
+            : `${readyMarkedCount}/${readyOrders.length} notifiée(s)`}
         </p>
-      </div>
+      </article>
 
-      {/* KPI 4: Alertes calculées */}
-      <div className="card-3d hover-lift rounded-xl p-4 border-l-4 border-l-amber-500">
-        <div className="flex items-center justify-between">
-          <p className="text-[11.5px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wide">
+      {/* Alertes */}
+      <article className="card-3d hover-lift rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-h-[116px]">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="text-[12px] sm:text-[12.5px] font-medium text-zinc-500 dark:text-zinc-400">
             Alertes
           </p>
-          <span className={`w-2 h-2 rounded-full ${alertDotClass}`} />
+          <span className={`text-[11.5px] font-semibold tabular-nums ${alertToneClass}`}>
+            {alerts.length === 0 ? 'OK' : `${alerts.length} active${alerts.length > 1 ? 's' : ''}`}
+          </span>
         </div>
-        <p className="text-[14.5px] font-bold text-zinc-900 dark:text-zinc-100 mt-1 leading-snug">
-          {firstAlert ? firstAlert.title : 'Aucune alerte active'}
+        <p className="font-display text-[15px] sm:text-[16px] font-bold text-zinc-950 dark:text-zinc-50 mt-2 leading-snug line-clamp-2">
+          {firstAlert ? firstAlert.title : 'Tout est à jour'}
         </p>
-        <p className="text-[12px] text-zinc-500 dark:text-zinc-400 mt-1">
-          {firstAlert ? firstAlert.detail : 'Retards, stock et notifications locales sont à jour'}
+        <p className="text-[11.5px] sm:text-[12px] text-zinc-500 dark:text-zinc-400 mt-1.5 truncate">
+          {firstAlert ? firstAlert.detail : 'Retards et stocks nominaux'}
         </p>
-      </div>
+      </article>
     </div>
   );
 };

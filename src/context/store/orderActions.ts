@@ -28,7 +28,7 @@ import {
   normalizeLogisticsFee,
 } from '../../lib/logistics';
 import { generateDeliveryCode } from '../../lib/deliveryProof';
-import { creditCashRegister } from '../../lib/cashRegister';
+import { appendOrderPayment, creditCashRegister } from '../../lib/cashRegister';
 import { countOrdersInMonth, guardMonthlyOrderCount } from '../../lib/planAccess';
 import type { SubscriptionPlanId } from '../../lib/subscription';
 import { createLocalId as genId } from '../../lib/localPersistence';
@@ -190,7 +190,8 @@ export const createOrderActions = (deps: OrderActionsDeps): OrderActions => {
       });
 
     const nextTicketNum = `#TK-${nextTicketNumber}`;
-    const promised = formatPromised(resolvePromisedDate(effectivePickupOption, promisedDateISO));
+    const promisedDate = resolvePromisedDate(effectivePickupOption, promisedDateISO);
+    const promised = formatPromised(promisedDate);
     const orderId = genId('ord');
     const nowIso = nowISODateTime();
 
@@ -232,12 +233,25 @@ export const createOrderActions = (deps: OrderActionsDeps): OrderActions => {
       depositPaid: deposit,
       remainingBalance: remaining,
       paymentMethod,
+      payments:
+        deposit > 0
+          ? [
+              {
+                id: genId('pay'),
+                amount: deposit,
+                method: paymentMethod,
+                kind: deposit >= total ? 'settlement' : 'deposit',
+                recordedAt: nowIso,
+              },
+            ]
+          : [],
       status: 'received',
       // Une commande mixte reste unique, mais l'atelier doit la repérer dès
       // qu'au moins une ligne exige le circuit Express 24h.
       isUrgent: cartLines.some((line) => isOrderLineExpress(line, pickupOption)),
       receivedAt: nowDateTime(),
       promisedAt: promised,
+      promisedAtISO: promisedDate.toISOString(),
       notes: orderNotes,
       smsSent: false,
       origin: sourcePickupTask ? 'home_pickup' : 'counter',
@@ -276,9 +290,9 @@ export const createOrderActions = (deps: OrderActionsDeps): OrderActions => {
     });
     setNextTicketNumber((n) => n + 1);
 
-    // Update cash register if deposit received
+    // Update cash register if deposit received (avec bascule automatique de journée)
     if (deposit > 0) {
-      setCashRegister((prev) => creditCashRegister(prev, deposit, paymentMethod));
+      setCashRegister((prev) => creditCashRegister(prev, deposit, paymentMethod, todayISO()));
     }
 
     // Update customer deposits
@@ -401,17 +415,35 @@ export const createOrderActions = (deps: OrderActionsDeps): OrderActions => {
     }
     const balance = order.remainingBalance;
     const deliveredAt = nowDateTime();
+    const paidAtISO = nowISODateTime();
 
     setOrders((prev) =>
       prev.map((ord) =>
         ord.id === orderId
-          ? { ...ord, depositPaid: ord.total, remainingBalance: 0, status: 'delivered', deliveredAt }
+          ? {
+              ...ord,
+              depositPaid: ord.total,
+              remainingBalance: 0,
+              status: 'delivered',
+              deliveredAt,
+              paymentMethod: balance > 0 && ord.depositPaid === 0 ? method : ord.paymentMethod,
+              payments:
+                balance > 0
+                  ? appendOrderPayment(ord, {
+                      amount: balance,
+                      method,
+                      kind: 'balance',
+                      recordedAt: paidAtISO,
+                      note: 'Remise comptoir',
+                    })
+                  : ord.payments ?? [],
+            }
           : ord
       )
     );
 
     if (balance > 0) {
-      setCashRegister((reg) => creditCashRegister(reg, balance, method));
+      setCashRegister((reg) => creditCashRegister(reg, balance, method, todayISO()));
       // Le reste à payer avait été ajouté au solde dû du client à la création
       // de la commande : on le déduit maintenant qu'il est encaissé.
       setCustomers((prev) =>
@@ -422,7 +454,11 @@ export const createOrderActions = (deps: OrderActionsDeps): OrderActions => {
     }
 
     if (activeHandoverOrder?.id === orderId) setActiveHandoverOrder(null);
-    notify(`✓ Commande remise au client et solde encaissé via ${PAYMENT_METHOD_LABELS[method]}!`);
+    notify(
+      balance > 0
+        ? `✓ Commande remise au client et solde encaissé via ${PAYMENT_METHOD_LABELS[method]} !`
+        : '✓ Commande remise au client (déjà soldée).'
+    );
   };
 
   return { submitNewOrder, moveOrderStatus, settleAndDeliverOrder };

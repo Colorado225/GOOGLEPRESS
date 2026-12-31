@@ -372,28 +372,105 @@ export const calculateBlanchisserieQuote = (
   const unitPrice = settings.unitPrices[serviceId];
   if (tiers.length === 0 && unitPrice <= 0) return null;
 
-  // Décomposition prévisible : on prend le plus gros forfait possible, puis on
-  // recommence sur le reste. Les vêtements qui ne remplissent plus aucun
-  // palier sont facturés à l'unité (prix du vêtement supplémentaire).
+  // Programmation dynamique exacte : trouve la combinaison la moins chère
+  // couvrant AU MOINS `count` vêtements (forfaits cumulables + complément
+  // éventuel à l'unité). Par exemple, si 18 vêtements coûtent 7 000 FCFA en
+  // « 10 + 8 à l'unité » contre 5 000 FCFA en « forfait 20 », le forfait 20
+  // est retenu. À coût égal, on privilégie la couverture exacte puis le moins
+  // de lignes/blocs.
   const sortedTiers = [...tiers].sort((a, b) => b.garments - a.garments);
-  const tierCounts = new Map<string, number>();
-  let unitCount = 0;
-  let remaining = count;
+  const maxTierGarments = sortedTiers.length > 0 ? sortedTiers[0].garments : 0;
 
-  while (remaining > 0) {
-    const tier = sortedTiers.find((candidate) => candidate.garments <= remaining);
-    if (tier) {
-      tierCounts.set(tier.id, (tierCounts.get(tier.id) ?? 0) + 1);
-      remaining -= tier.garments;
-      continue;
+  // Garde-fou perf pour les très grandes quantités : on ne dépile à l'avance
+  // que des blocs entiers du meilleur tarif/vêtement au-delà d'un seuil sûr.
+  const tierCounts = new Map<string, number>();
+  let dpTarget = count;
+  if (sortedTiers.length > 0 && count > 2000) {
+    const bestTier = sortedTiers.reduce((best, candidate) => {
+      const bestRatio = best.prices[serviceId] / best.garments;
+      const candRatio = candidate.prices[serviceId] / candidate.garments;
+      return candRatio < bestRatio ? candidate : best;
+    });
+    const margin = Math.max(1000, maxTierGarments * 2);
+    const bulkCount = Math.floor((count - margin) / bestTier.garments);
+    if (bulkCount > 0) {
+      tierCounts.set(bestTier.id, bulkCount);
+      dpTarget -= bulkCount * bestTier.garments;
     }
-    if (unitPrice <= 0) return null;
-    unitCount = remaining;
-    remaining = 0;
+  }
+
+  const limit = dpTarget + (maxTierGarments > 0 ? maxTierGarments - 1 : 0);
+  const dpCost = new Array<number>(limit + 1).fill(Infinity);
+  const dpBlocks = new Array<number>(limit + 1).fill(Infinity);
+  const dpPrev: Array<{ prev: number; tierId?: string } | null> = new Array(limit + 1).fill(null);
+  dpCost[0] = 0;
+  dpBlocks[0] = 0;
+
+  for (let i = 1; i <= limit; i += 1) {
+    if (unitPrice > 0 && dpCost[i - 1] < Infinity) {
+      const candidateCost = dpCost[i - 1] + unitPrice;
+      const candidateBlocks = dpBlocks[i - 1] + 1;
+      if (
+        candidateCost < dpCost[i] ||
+        (candidateCost === dpCost[i] && candidateBlocks < dpBlocks[i])
+      ) {
+        dpCost[i] = candidateCost;
+        dpBlocks[i] = candidateBlocks;
+        dpPrev[i] = { prev: i - 1 };
+      }
+    }
+
+    for (const tier of sortedTiers) {
+      if (i < tier.garments) continue;
+      const prevCost = dpCost[i - tier.garments];
+      if (prevCost === Infinity) continue;
+      const candidateCost = prevCost + tier.prices[serviceId];
+      const candidateBlocks = dpBlocks[i - tier.garments] + 1;
+      if (
+        candidateCost < dpCost[i] ||
+        (candidateCost === dpCost[i] && candidateBlocks < dpBlocks[i])
+      ) {
+        dpCost[i] = candidateCost;
+        dpBlocks[i] = candidateBlocks;
+        dpPrev[i] = { prev: i - tier.garments, tierId: tier.id };
+      }
+    }
+  }
+
+  let bestCovered = -1;
+  let bestCost = Infinity;
+  let bestBlocks = Infinity;
+  for (let covered = dpTarget; covered <= limit; covered += 1) {
+    const cost = dpCost[covered];
+    if (cost === Infinity) continue;
+    const isBetterCost = cost < bestCost;
+    const isSameCostCloser =
+      cost === bestCost &&
+      (covered < bestCovered || (covered === bestCovered && dpBlocks[covered] < bestBlocks));
+    if (isBetterCost || isSameCostCloser) {
+      bestCovered = covered;
+      bestCost = cost;
+      bestBlocks = dpBlocks[covered];
+    }
+  }
+
+  if (bestCovered === -1) return null;
+
+  let unitCount = 0;
+  let cursor = bestCovered;
+  while (cursor > 0) {
+    const step = dpPrev[cursor];
+    if (!step) return null;
+    if (step.tierId) {
+      tierCounts.set(step.tierId, (tierCounts.get(step.tierId) ?? 0) + 1);
+    } else {
+      unitCount += 1;
+    }
+    cursor = step.prev;
   }
 
   const blocks: BlanchisserieQuoteBlock[] = [];
-  for (const tier of [...tiers].sort((a, b) => b.garments - a.garments)) {
+  for (const tier of sortedTiers) {
     const quantity = tierCounts.get(tier.id) ?? 0;
     if (quantity === 0) continue;
     const price = tier.prices[serviceId];

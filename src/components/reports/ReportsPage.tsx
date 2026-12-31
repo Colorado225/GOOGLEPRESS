@@ -108,7 +108,7 @@ export const ReportsPage: React.FC = () => {
 
   if (!canUseDetailedReports) {
     return (
-      <div className="flex-1 p-3 sm:p-5 pl-2 sm:pl-4 max-w-none">
+      <div className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
         <PageHeader
           title="Rapports"
           subtitle="Rapports détaillés et exports"
@@ -122,7 +122,7 @@ export const ReportsPage: React.FC = () => {
   }
 
   return (
-    <div className="flex-1 p-3 sm:p-5 pl-2 sm:pl-4 max-w-none">
+    <div className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
       <div className="print:hidden">
         <PageHeader
           title={activeReport ? REPORT_TITLES[activeReport] : 'Rapports'}
@@ -137,10 +137,10 @@ export const ReportsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => printDocument('report')}
-                className="bg-[#09090b] dark:bg-zinc-100 text-white dark:text-zinc-950 rounded-lg px-4 py-2 text-[13px] font-semibold hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors shadow flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-100"
+                className="min-h-[44px] sm:min-h-[40px] w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white rounded-xl px-4 text-[13px] font-semibold transition-colors flex items-center justify-center gap-1.5"
                 title="Imprimer ce rapport (ou l’enregistrer en PDF via la boîte de dialogue)"
               >
-                <Printer className="w-3.5 h-3.5" />
+                <Printer className="w-4 h-4" />
                 <span>Imprimer / PDF</span>
               </button>
             ) : undefined

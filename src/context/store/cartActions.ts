@@ -34,6 +34,9 @@ export interface CartActions {
 const weightPerUnit = (line: Pick<OrderLine, 'quantity' | 'weightKg'>): number | undefined =>
   line.weightKg !== undefined && line.quantity > 0 ? line.weightKg / line.quantity : undefined;
 
+const garmentsPerUnit = (line: Pick<OrderLine, 'quantity' | 'garments'>): number | undefined =>
+  line.garments !== undefined && line.quantity > 0 ? line.garments / line.quantity : undefined;
+
 const hasSamePackageWeight = (
   line: OrderLine,
   weightKg: number | undefined,
@@ -143,6 +146,7 @@ export const createCartActions = ({
             const step = isKilo ? 0.5 : 1;
             const newQty = Math.max(0, Math.round((line.quantity + delta * step) * 10) / 10);
             const previousUnitWeight = weightPerUnit(line);
+            const previousUnitGarments = garmentsPerUnit(line);
             return newQty > 0
               ? {
                   ...line,
@@ -152,6 +156,10 @@ export const createCartActions = ({
                     : previousUnitWeight !== undefined
                       ? Math.round(previousUnitWeight * newQty * 100) / 100
                       : undefined,
+                  garments:
+                    previousUnitGarments !== undefined
+                      ? Math.round(previousUnitGarments * newQty)
+                      : line.garments,
                   subtotal: calculateLineSubtotal(line.unitPrice, newQty),
                 }
               : null;
@@ -232,6 +240,10 @@ export const createCartActions = ({
                 weightKg: isKilo
                   ? newQty
                   : sumOptionalWeights(l.weightKg, target.weightKg),
+                garments:
+                  l.garments != null || target.garments != null
+                    ? (l.garments ?? 0) + (target.garments ?? 0)
+                    : undefined,
                 subtotal: calculateLineSubtotal(l.unitPrice, newQty),
               }
             : l

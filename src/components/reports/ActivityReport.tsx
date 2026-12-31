@@ -21,8 +21,8 @@ import { Download } from 'lucide-react';
  * Rapport d'activité — définitions :
  * - "Reçue dans la période" : date de réception stockée sur la commande.
  * - "Terminée" : statut actuel Prête ou Livrée · "Livrée" : statut Livrée.
- * - "En retard" : drapeau métier isLate de la commande (promisedAt est un
- *   libellé d'affichage sans année, non recalculable de façon fiable).
+ * - "En retard" : calculé automatiquement à partir de `promisedAtISO`
+ *   (avec repli sur le drapeau historique `isLate` pour les anciennes commandes).
  */
 export const ActivityReport: React.FC<{ range: DateRange }> = ({ range }) => {
   const { orders, setPreviewTicket, showToast } = useApp();
@@ -50,7 +50,7 @@ export const ActivityReport: React.FC<{ range: DateRange }> = ({ range }) => {
 
   const finished = periodOrders.filter(isOrderFinished).length;
   const delivered = periodOrders.filter((o) => o.status === 'delivered').length;
-  const lateOrders = periodOrders.filter(isOrderLate);
+  const lateOrders = periodOrders.filter((o) => isOrderLate(o));
   const turnaround = computeAverageTurnaroundHours(periodOrders);
 
   const volumeByDay = useMemo(() => {
@@ -87,7 +87,7 @@ export const ActivityReport: React.FC<{ range: DateRange }> = ({ range }) => {
   const exportCsv = () => {
     downloadCsv(
       `pressingpro-rapport-activite-${range.startISO}-${range.endISO}.csv`,
-      ['Ticket', 'Date de réception (stockée)', 'Client', 'Statut', 'Total FCFA', 'Reste à payer FCFA', 'En retard (drapeau)'],
+      ['Ticket', 'Date de réception (stockée)', 'Client', 'Statut', 'Total FCFA', 'Reste à payer FCFA', 'En retard'],
       filtered.map((o) => [
         o.ticketNumber,
         o.receivedAt,
@@ -110,7 +110,7 @@ export const ActivityReport: React.FC<{ range: DateRange }> = ({ range }) => {
         <KpiCard label="Commandes reçues" value={String(periodOrders.length)} hint="sur la période (date de réception)" />
         <KpiCard label="Terminées (prêtes/livrées)" value={String(finished)} hint="parmi celles de la période, à ce jour" tone="success" />
         <KpiCard label="Livrées" value={String(delivered)} hint="statut actuel « Livrée »" />
-        <KpiCard label="En retard" value={String(lateOrders.length)} hint="drapeau retard de la commande" tone={lateOrders.length > 0 ? 'danger' : 'default'} />
+        <KpiCard label="En retard" value={String(lateOrders.length)} hint="échéance dépassée / signalée" tone={lateOrders.length > 0 ? 'danger' : 'default'} />
         <KpiCard
           label="Délai moyen réception → prêt"
           value={turnaround ? formatDurationHours(turnaround.hours) : '—'}
@@ -175,7 +175,7 @@ export const ActivityReport: React.FC<{ range: DateRange }> = ({ range }) => {
 
         <ReportCard title={`Commandes en retard (${lateOrders.length})`} className="lg:col-span-2">
           {lateOrders.length === 0 ? (
-            <p className="text-[12.5px] text-zinc-500 dark:text-zinc-400">Aucune commande marquée en retard parmi celles reçues sur la période.</p>
+            <p className="text-[12.5px] text-zinc-500 dark:text-zinc-400">Aucune commande en retard parmi celles reçues sur la période.</p>
           ) : (
             <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
               {lateOrders.map((o) => (

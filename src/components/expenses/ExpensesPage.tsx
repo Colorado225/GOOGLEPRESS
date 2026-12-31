@@ -245,7 +245,7 @@ export const ExpensesPage: React.FC = () => {
   );
 
   return (
-    <div className="flex-1 p-3 sm:p-5 pl-2 sm:pl-4 max-w-none">
+    <div className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
       <PageHeader
         title="Dépenses"
         subtitle="Registre des dépenses de l’établissement (en FCFA)"
@@ -257,9 +257,9 @@ export const ExpensesPage: React.FC = () => {
               setEditingExpense(null);
               setFormOpen(true);
             }}
-            className="bg-[#09090b] dark:bg-zinc-100 text-white dark:text-zinc-950 rounded-lg px-4 py-2 text-[13px] font-semibold hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors shadow flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-100"
+            className="min-h-[44px] sm:min-h-[40px] w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white rounded-xl px-4 text-[13px] font-semibold transition-colors flex items-center justify-center gap-1.5"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-4 h-4" />
             <span>Ajouter une dépense</span>
           </button>
         }

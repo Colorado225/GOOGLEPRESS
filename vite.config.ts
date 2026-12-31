@@ -12,6 +12,8 @@ export default defineConfig(() => {
       },
     },
     server: {
+      host: '0.0.0.0',
+      port: 3000,
       // Autorise les hôtes de prévisualisation distants (ex. tunnels de dev).
       // Serveur de développement uniquement — sans effet sur le build prod.
       allowedHosts: true as const,

@@ -73,12 +73,12 @@ const STATUS_CLASSES: Record<LogisticsTask['status'], string> = {
 };
 
 const buttonBase =
-  'inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[12px] font-bold transition-colors focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-100';
-const primaryButton = `${buttonBase} bg-[#09090b] dark:bg-zinc-100 text-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-zinc-200 shadow-2xs`;
-const successButton = `${buttonBase} bg-emerald-600 text-white hover:bg-emerald-700 shadow-2xs`;
-const secondaryButton = `${buttonBase} border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800`;
-const warningButton = `${buttonBase} border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900`;
-const dangerButton = `${buttonBase} border border-red-300 dark:border-red-700 bg-white dark:bg-zinc-900 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950`;
+  'inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-[12.5px] font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-blue-600/30';
+const primaryButton = `${buttonBase} bg-blue-600 text-white hover:bg-blue-700`;
+const successButton = `${buttonBase} bg-emerald-600 text-white hover:bg-emerald-700`;
+const secondaryButton = `${buttonBase} border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800`;
+const warningButton = `${buttonBase} border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/70 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900`;
+const dangerButton = `${buttonBase} border border-red-200 dark:border-red-800 bg-white dark:bg-zinc-900 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/60`;
 
 export const LogisticsTaskCard: React.FC<LogisticsTaskCardProps> = ({ task, onEdit, onAction }) => {
   const {
@@ -154,11 +154,13 @@ export const LogisticsTaskCard: React.FC<LogisticsTaskCardProps> = ({ task, onEd
       id={`logistics-task-${task.id}`}
       tabIndex={-1}
       aria-label={`${isPickup ? 'Ramassage' : 'Livraison'} pour ${task.customerName}, ${LOGISTICS_STATUS_LABELS[task.status]}`}
-      className={`scroll-mt-24 rounded-xl border bg-white dark:bg-zinc-900 p-3.5 shadow-2xs outline-none transition-shadow ${
+      className={`scroll-mt-24 rounded-2xl border bg-white dark:bg-zinc-900 p-4 outline-none transition-colors ${
         focusedLogisticsTaskId === task.id
-          ? 'border-blue-500 ring-2 ring-blue-300 dark:ring-blue-700'
-          : 'border-zinc-200 dark:border-zinc-700'
-      } ${isPickup ? 'border-l-4 border-l-emerald-500' : 'border-l-4 border-l-blue-500'}`}
+          ? 'border-blue-500 ring-2 ring-blue-500/20'
+          : isPickup
+          ? 'border-emerald-200/80 dark:border-emerald-900/60'
+          : 'border-zinc-200 dark:border-zinc-800'
+      }`}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">

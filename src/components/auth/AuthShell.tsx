@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  ArrowUpRight,
   Loader2,
   Lock,
   Mail,
@@ -14,12 +13,9 @@ import {
 } from 'lucide-react';
 import { AuthAlert } from './AuthAlert';
 import {
-  authLinkClassName,
   authPrimaryButtonClassName,
   authSecondaryButtonClassName,
 } from './authStyles';
-import { CUSTOMER_LOGIN_PATH } from '../../lib/customerAuth';
-import { STAFF_LOGIN_PATH } from '../../lib/staffAuth';
 
 /**
  * Socle visuel unique des pages d'accès publiques de PressingPro CI :
@@ -67,7 +63,7 @@ interface AudienceTheme {
 
 const AUDIENCE_THEME: Record<AuthAudience, AudienceTheme> = {
   staff: {
-    label: 'Espace personnel',
+    label: 'Espace propriétaire & équipe',
     dotClassName: 'bg-amber-300',
     iconClassName: 'text-amber-200',
     featureIconClassName:
@@ -153,32 +149,32 @@ const BrandMark: React.FC<{
   return (
     <div className="flex items-center gap-3">
       <span
-        className={`flex shrink-0 items-center justify-center rounded-[14px] ${
-          compact ? 'h-10 w-10' : 'h-11 w-11'
+        className={`flex shrink-0 items-center justify-center rounded-xl ${
+          compact ? 'h-9 w-9' : 'h-11 w-11'
         } ${
           onDark
-            ? 'bg-white/10 ring-1 ring-inset ring-white/20'
-            : 'bg-[#0B1220] shadow-[0_10px_24px_-14px_rgba(11,18,32,0.9)]'
+            ? 'bg-teal-400/15 ring-1 ring-inset ring-teal-300/30'
+            : 'bg-blue-600 dark:bg-teal-400'
         }`}
       >
         <Shirt
-          className={`${compact ? 'h-5 w-5' : 'h-5.5 w-5.5'} ${
-            onDark ? theme.iconClassName : 'text-amber-200'
+          className={`${compact ? 'h-4.5 w-4.5' : 'h-5 w-5'} ${
+            onDark ? 'text-teal-300' : 'text-white dark:text-zinc-950'
           }`}
           aria-hidden="true"
         />
       </span>
       <span className="min-w-0">
         <span
-          className={`block text-[16px] font-black leading-tight tracking-tight ${
-            onDark ? 'text-white' : 'text-[#111827] dark:text-white'
+          className={`block font-display text-[16px] font-bold leading-tight tracking-tight ${
+            onDark ? 'text-white' : 'text-zinc-950 dark:text-white'
           }`}
         >
           PressingPro CI
         </span>
         <span
-          className={`block truncate text-[11.5px] font-semibold ${
-            onDark ? 'text-white/55' : 'text-[#6B7280] dark:text-zinc-400'
+          className={`block truncate text-[12px] font-medium ${
+            onDark ? 'text-zinc-400' : 'text-zinc-500 dark:text-zinc-400'
           }`}
         >
           Pressing &amp; blanchisserie · Abidjan
@@ -444,38 +440,31 @@ const BrandPanel: React.FC<{ audience: AuthAudience }> = ({ audience }) => {
   const theme = AUDIENCE_THEME[audience];
 
   return (
-    <section className="relative hidden overflow-hidden bg-[#0B1220] p-8 md:flex md:flex-col lg:p-10">
+    <section className="relative hidden overflow-hidden bg-zinc-950 p-8 md:flex md:flex-col lg:p-10">
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute -left-24 -top-28 h-80 w-80 rounded-full blur-3xl ${theme.panelGlowClassName}`}
-        style={{ opacity: 0.35 }}
+        className="pointer-events-none absolute -left-24 -top-28 h-80 w-80 rounded-full bg-teal-500/15 blur-3xl"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -bottom-28 -right-24 h-80 w-80 rounded-full bg-blue-500/15 blur-3xl"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-[0.05]"
-        style={{
-          backgroundImage:
-            'linear-gradient(#ffffff 1px, transparent 1px), linear-gradient(90deg, #ffffff 1px, transparent 1px)',
-          backgroundSize: '38px 38px',
-        }}
+        className="pointer-events-none absolute -bottom-28 -right-24 h-80 w-80 rounded-full bg-teal-600/10 blur-3xl"
       />
 
       <div className="relative flex h-full flex-col">
         <BrandMark tone="dark" audience={audience} />
 
         <div className="mt-10">
-          <p className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[10.5px] font-black uppercase tracking-[0.16em] text-white/70">
-            <span className={`h-1.5 w-1.5 rounded-full ${theme.dotClassName}`} aria-hidden="true" />
+          <p
+            className={`text-[12px] font-semibold ${
+              audience === 'staff' ? 'text-amber-300' : 'text-teal-300'
+            }`}
+          >
             {theme.label}
           </p>
-          <h2 className="mt-4 max-w-[19ch] text-[30px] font-black leading-[1.08] tracking-tight text-white lg:text-[34px]">
+          <h2 className="font-display mt-3 max-w-[18ch] text-[30px] font-bold leading-[1.1] tracking-tight text-white lg:text-[34px]">
             {theme.headline}
           </h2>
-          <p className="mt-3 max-w-[34ch] text-[13.5px] leading-relaxed text-white/65">
+          <p className="mt-3 max-w-[34ch] text-[14px] leading-relaxed text-zinc-400">
             {theme.description}
           </p>
         </div>
@@ -518,16 +507,18 @@ const MobileBrandBar: React.FC<{ audience: AuthAudience }> = ({ audience }) => {
   const theme = AUDIENCE_THEME[audience];
 
   return (
-    <div className="relative overflow-hidden bg-[#0B1220] px-5 py-4 md:hidden">
+    <div className="relative overflow-hidden bg-zinc-950 px-5 py-4 md:hidden">
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute -right-10 -top-14 h-40 w-40 rounded-full blur-2xl ${theme.panelGlowClassName}`}
-        style={{ opacity: 0.3 }}
+        className="pointer-events-none absolute -right-10 -top-14 h-40 w-40 rounded-full bg-teal-500/20 blur-2xl"
       />
       <div className="relative flex items-center justify-between gap-3">
         <BrandMark tone="dark" audience={audience} compact />
-        <span className="hidden shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-white/65 sm:inline-flex">
-          <span className={`h-1.5 w-1.5 rounded-full ${theme.dotClassName}`} aria-hidden="true" />
+        <span
+          className={`hidden shrink-0 text-[12px] font-semibold sm:inline ${
+            audience === 'staff' ? 'text-amber-300' : 'text-teal-300'
+          }`}
+        >
           {theme.label}
         </span>
       </div>
@@ -567,9 +558,9 @@ export const AuthShell: React.FC<AuthShellProps> = ({
   return (
     <main
       aria-labelledby="auth-title"
-      className="flex min-h-screen flex-col bg-[#F7F5F2] px-3 py-4 text-[#111827] dark:bg-[#07090F] dark:text-zinc-100 sm:px-6 sm:py-8">
+      className="flex min-h-screen flex-col bg-zinc-50 px-3 py-4 text-zinc-950 dark:bg-zinc-950 dark:text-zinc-100 sm:px-6 sm:py-8">
       <div className="mx-auto flex w-full max-w-[1120px] flex-1 items-center">
-        <div className="grid w-full overflow-hidden rounded-[26px] border border-[#E4DFD6] bg-white shadow-[0_36px_90px_-48px_rgba(15,23,42,0.45)] dark:border-white/10 dark:bg-[#0B101B] md:grid-cols-[0.92fr_1fr] lg:grid-cols-[1fr_0.94fr] md:min-h-[620px]">
+        <div className="grid w-full overflow-hidden rounded-3xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 md:grid-cols-[0.92fr_1fr] lg:grid-cols-[1fr_0.94fr] md:min-h-[620px]">
           <MobileBrandBar audience={audience} />
           <BrandPanel audience={audience} />
 
@@ -577,17 +568,22 @@ export const AuthShell: React.FC<AuthShellProps> = ({
             <div className="mx-auto flex w-full max-w-[420px] flex-1 flex-col justify-center">
               {tabs ? <div className="mb-6">{tabs}</div> : null}
 
-              <p className="inline-flex items-center gap-2 text-[10.5px] font-black uppercase tracking-[0.16em] text-[#6B7280] dark:text-zinc-400">
-                <span className={`h-1.5 w-1.5 rounded-full ${theme.dotClassName}`} aria-hidden="true" />
+              <p
+                className={`text-[12px] font-semibold ${
+                  audience === 'staff'
+                    ? 'text-amber-700 dark:text-amber-300'
+                    : 'text-teal-700 dark:text-teal-300'
+                }`}
+              >
                 {theme.label}
               </p>
               <h1
                 id="auth-title"
-                className="mt-2.5 text-[26px] font-black leading-[1.15] tracking-tight text-[#111827] sm:text-[30px] dark:text-white"
+                className="font-display mt-2 text-[26px] font-bold leading-[1.15] tracking-tight text-zinc-950 sm:text-[30px] dark:text-white"
               >
                 {title}
               </h1>
-              <p className="mt-2.5 max-w-[44ch] text-[13.5px] leading-relaxed text-[#5C6472] dark:text-zinc-400">
+              <p className="mt-2.5 max-w-[44ch] text-[14px] leading-relaxed text-zinc-500 dark:text-zinc-400">
                 {subtitle}
               </p>
 
@@ -596,7 +592,7 @@ export const AuthShell: React.FC<AuthShellProps> = ({
               <div className="mt-6">{children}</div>
 
               {footer ? (
-                <div className="mt-6 border-t border-[#EFEAE2] pt-5 dark:border-white/10">
+                <div className="mt-6 border-t border-zinc-100 pt-5 dark:border-zinc-800">
                   {footer}
                 </div>
               ) : null}
@@ -605,13 +601,13 @@ export const AuthShell: React.FC<AuthShellProps> = ({
         </div>
       </div>
 
-      <div className="mx-auto mt-4 flex w-full max-w-[1120px] flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11.5px] text-[#6B665D] dark:text-zinc-400">
+      <div className="mx-auto mt-4 flex w-full max-w-[1120px] flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[12px] text-zinc-500 dark:text-zinc-400">
         <span>© {currentYear} PressingPro CI</span>
         <a
           href="/conditions"
           target="_blank"
           rel="noreferrer"
-          className="rounded underline-offset-4 transition hover:text-[#111827] hover:underline focus:outline-none focus-visible:ring-4 focus-visible:ring-[#111827]/15 dark:hover:text-zinc-200"
+          className="rounded underline-offset-4 transition hover:text-zinc-950 hover:underline dark:hover:text-zinc-200"
         >
           Conditions d’utilisation
         </a>
@@ -619,7 +615,7 @@ export const AuthShell: React.FC<AuthShellProps> = ({
           href="/confidentialite"
           target="_blank"
           rel="noreferrer"
-          className="rounded underline-offset-4 transition hover:text-[#111827] hover:underline focus:outline-none focus-visible:ring-4 focus-visible:ring-[#111827]/15 dark:hover:text-zinc-200"
+          className="rounded underline-offset-4 transition hover:text-zinc-950 hover:underline dark:hover:text-zinc-200"
         >
           Confidentialité
         </a>
@@ -717,7 +713,7 @@ export const AuthTabs: React.FC<{
 }> = ({ items, onNavigate }) => (
   <nav
     aria-label="Choisir la connexion ou l’inscription"
-    className="grid grid-cols-2 gap-1 rounded-2xl border border-[#ECE7DE] bg-[#F6F3EC] p-1 dark:border-white/10 dark:bg-white/[0.04]"
+    className="grid grid-cols-2 gap-1 rounded-xl border border-zinc-200/80 bg-zinc-100 p-1 dark:border-zinc-800 dark:bg-zinc-800/80"
   >
     {items.map((item) => (
       <a
@@ -728,10 +724,10 @@ export const AuthTabs: React.FC<{
           event.preventDefault();
           onNavigate(item.href);
         }}
-        className={`rounded-xl px-3 py-2 text-center text-[12.5px] font-black transition focus:outline-none focus-visible:ring-4 focus-visible:ring-[#1D4ED8]/20 ${
+        className={`flex min-h-[40px] items-center justify-center rounded-lg px-3 py-2 text-center text-[13px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/30 ${
           item.active
-            ? 'bg-white text-[#111827] shadow-sm dark:bg-[#141B29] dark:text-white'
-            : 'text-[#6B7280] hover:text-[#111827] dark:text-zinc-400 dark:hover:text-zinc-100'
+            ? 'bg-white text-zinc-950 shadow-2xs dark:bg-zinc-900 dark:text-white'
+            : 'text-zinc-500 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100'
         }`}
       >
         {item.label}
@@ -740,47 +736,12 @@ export const AuthTabs: React.FC<{
   </nav>
 );
 
-/**
- * Pied de carte commun : rappelle qu'un compte client et un compte personnel
- * sont deux espaces distincts, avec un lien vers l'autre espace.
- */
-export const AuthSpaceSwitch: React.FC<{
-  audience: AuthAudience;
-  onNavigate: AuthNavigate;
-  note?: string;
-}> = ({ audience, onNavigate, note }) => {
-  const isStaff = audience === 'staff';
-
-  return (
-    <div className="space-y-2 text-center">
-      <p className="text-[12.5px] leading-relaxed text-[#6B7280] dark:text-zinc-400">
-        {isStaff
-          ? 'Vous venez déposer du linge ?'
-          : 'Vous faites partie de l’équipe d’un pressing ?'}
-      </p>
-      <AuthLink
-        href={isStaff ? CUSTOMER_LOGIN_PATH : STAFF_LOGIN_PATH}
-        onNavigate={onNavigate}
-        className={`${authLinkClassName} inline-flex items-center gap-1 text-[12.5px]`}
-      >
-        {isStaff ? 'Ouvrir l’espace client' : 'Accéder à l’espace professionnel'}
-        <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-      </AuthLink>
-      {note ? (
-        <p className="mx-auto max-w-[36ch] pt-1 text-[11.5px] leading-relaxed text-[#6B665D] dark:text-zinc-400">
-          {note}
-        </p>
-      ) : null}
-    </div>
-  );
-};
-
 /** Écran d'attente plein page pendant la vérification d'une session. */
 export const AuthLoadingScreen: React.FC<{ label: string }> = ({ label }) => (
-  <main className="flex min-h-screen flex-col items-center justify-center gap-5 bg-[#F7F5F2] px-4 dark:bg-[#07090F]">
+  <main className="flex min-h-screen flex-col items-center justify-center gap-5 bg-zinc-50 px-4 dark:bg-zinc-950">
     <BrandMark tone="light" audience="staff" />
-    <p className="flex items-center gap-2 rounded-2xl border border-[#E4DFD6] bg-white px-5 py-3.5 text-[12.5px] font-semibold text-[#5C6472] shadow-sm dark:border-white/10 dark:bg-[#0B101B] dark:text-zinc-300">
-      <Loader2 className="h-4 w-4 animate-spin text-[#1D4ED8] dark:text-blue-400" aria-hidden="true" />
+    <p className="flex items-center gap-2.5 rounded-xl border border-zinc-200 bg-white px-5 py-3.5 text-[13px] font-medium text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
+      <Loader2 className="h-4 w-4 animate-spin text-blue-600 dark:text-teal-300" aria-hidden="true" />
       <span role="status">{label}</span>
     </p>
   </main>

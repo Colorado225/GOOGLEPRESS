@@ -1,11 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
-  Menu,
   PanelLeftClose,
   PanelLeftOpen,
   Keyboard,
-  Calendar,
   Plus,
   RefreshCw,
   ChevronRight,
@@ -13,17 +11,13 @@ import {
   X,
   User,
   FileText,
-  Clock,
   Moon,
   Sun,
-  Database,
-  AlertTriangle,
-  Loader2,
 } from 'lucide-react';
 import { formatFCFA } from '../../data/demoData';
-import { formatShortDate } from '../../lib/dates';
 import { PressingAlertsButton } from './PressingAlertsButton';
 import { SignOutButton } from './SignOutButton';
+import { SyncStatusButton } from './SyncStatusButton';
 import { getUserDisplayName, getUserInitials, getUserRoleLabel } from '../../lib/workspaceScope';
 import { getBrandInitials, resolveShopDisplayName } from '../../lib/shopIdentity';
 
@@ -33,8 +27,6 @@ export const MainLayoutHeader: React.FC = () => {
     setActiveScreen,
     isSidebarCollapsed,
     toggleSidebar,
-    isMobileMenuOpen,
-    toggleMobileMenu,
     theme,
     toggleTheme,
     setShortcutHelpOpen,
@@ -45,60 +37,47 @@ export const MainLayoutHeader: React.FC = () => {
     showToast,
     workspace,
     shopSettings,
-    workspaceSync,
-    retryWorkspaceSync,
   } = useApp();
 
   const brandName = resolveShopDisplayName(shopSettings, workspace);
-  const workspaceSyncLabel =
-    workspaceSync.status === 'loading'
-      ? 'Restauration…'
-      : workspaceSync.status === 'saving'
-        ? 'Sauvegarde…'
-        : workspaceSync.status === 'error'
-          ? 'À synchroniser'
-          : 'Synchronisé';
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searchDropdownOpen, setSearchDropdownOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const mobileSearchInputRef = useRef<HTMLInputElement>(null);
   const searchContainerRef = useRef<HTMLDivElement>(null);
 
-  // Global shortcut: Cmd+K / Ctrl+K to focus search input
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        if (searchInputRef.current) {
-          searchInputRef.current.focus();
-          searchInputRef.current.select();
+        if (window.innerWidth < 768) {
+          setMobileSearchOpen(true);
+          setTimeout(() => mobileSearchInputRef.current?.focus(), 40);
+        } else {
+          searchInputRef.current?.focus();
+          searchInputRef.current?.select();
           setSearchDropdownOpen(true);
         }
       }
-
-      // Close search dropdown on Escape
-      if (e.key === 'Escape' && searchDropdownOpen) {
+      if (e.key === 'Escape') {
         setSearchDropdownOpen(false);
+        setMobileSearchOpen(false);
         searchInputRef.current?.blur();
       }
     };
-
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [searchDropdownOpen]);
+  }, []);
 
-  // Handle outside clicks to close search dropdown
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (
-        searchContainerRef.current &&
-        !searchContainerRef.current.contains(e.target as Node)
-      ) {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(e.target as Node)) {
         setSearchDropdownOpen(false);
       }
     };
-
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
@@ -108,17 +87,19 @@ export const MainLayoutHeader: React.FC = () => {
       case 'dashboard':
         return 'Tableau de bord';
       case 'pos':
-        return 'Nouvelle réception (POS)';
+        return 'Réception POS';
       case 'workshop':
-        return 'Production & Atelier (Kanban)';
+        return 'Atelier';
+      case 'courier':
+        return 'Ma tournée';
       case 'orders':
         return 'Commandes';
       case 'clients':
-        return 'Fichier clients';
+        return 'Clients';
       case 'employees':
-        return 'Personnel & présences';
+        return 'Personnel';
       case 'inventory':
-        return 'Stocks & inventaire';
+        return 'Stocks';
       case 'expenses':
         return 'Dépenses';
       case 'reports':
@@ -130,48 +111,148 @@ export const MainLayoutHeader: React.FC = () => {
     }
   };
 
-  // Filter orders and customers
-  const matchingOrders = searchQuery.trim()
-    ? orders.filter(
-        (o) =>
-          o.ticketNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          o.customerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          o.customerPhone.includes(searchQuery) ||
-          o.lines.some((l) => l.name.toLowerCase().includes(searchQuery.toLowerCase()))
-      ).slice(0, 5)
+  const query = searchQuery.trim().toLowerCase();
+  const matchingOrders = query
+    ? orders
+        .filter(
+          (o) =>
+            o.ticketNumber.toLowerCase().includes(query) ||
+            o.customerName.toLowerCase().includes(query) ||
+            o.customerPhone.includes(searchQuery.trim()) ||
+            o.lines.some((l) => l.name.toLowerCase().includes(query))
+        )
+        .slice(0, 5)
     : [];
 
-  const matchingCustomers = searchQuery.trim()
-    ? customers.filter(
-        (c) =>
-          c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          c.phone.includes(searchQuery) ||
-          c.address.toLowerCase().includes(searchQuery.toLowerCase())
-      ).slice(0, 3)
+  const matchingCustomers = query
+    ? customers
+        .filter(
+          (c) =>
+            c.name.toLowerCase().includes(query) ||
+            c.phone.includes(searchQuery.trim()) ||
+            c.address.toLowerCase().includes(query)
+        )
+        .slice(0, 3)
     : [];
 
   const hasResults = matchingOrders.length > 0 || matchingCustomers.length > 0;
 
-  return (
-    <header className="bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-700 shadow-xs sticky top-0 z-30 px-3 sm:px-5 py-2 transition-all">
-      <div className="flex items-center justify-between gap-2 sm:gap-3">
-        {/* Left Section: Toggle Trigger, Brand & Breadcrumbs */}
-        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3 md:shrink-0">
-          {/* Bouton Menu mobile : ouvre le tiroir de navigation (visible sous 768 px) */}
-          <button
-            type="button"
-            onClick={toggleMobileMenu}
-            aria-expanded={isMobileMenuOpen}
-            aria-controls="app-sidebar-nav"
-            aria-label={isMobileMenuOpen ? 'Fermer le menu de navigation' : 'Ouvrir le menu de navigation'}
-            title="Menu de navigation"
-            className="flex md:hidden items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-[12px] font-semibold shadow-2xs transition-colors cursor-pointer"
-          >
-            <Menu className="w-4 h-4" />
-            <span>Menu</span>
-          </button>
+  const statusLabelFor = (status: string) => {
+    switch (status) {
+      case 'received':
+        return 'Reçu';
+      case 'washing':
+        return 'En lavage';
+      case 'ironing':
+        return 'Repassage';
+      case 'ready':
+        return 'Prêt';
+      case 'delivered':
+        return 'Remis';
+      default:
+        return status;
+    }
+  };
 
-          {/* Desktop Sliding Sidebar Toggle Trigger */}
+  const closeSearch = () => {
+    setSearchDropdownOpen(false);
+    setMobileSearchOpen(false);
+    setSearchQuery('');
+  };
+
+  const renderSearchResults = () => (
+    <>
+      {hasResults ? (
+        <div className="max-h-[340px] overflow-y-auto divide-y divide-zinc-100 dark:divide-zinc-800">
+          {matchingOrders.length > 0 && (
+            <div className="p-2">
+              <p className="px-2.5 py-1 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+                Commandes
+              </p>
+              {matchingOrders.map((ord) => (
+                <button
+                  key={ord.id}
+                  type="button"
+                  onClick={() => {
+                    setPreviewTicket(ord);
+                    closeSearch();
+                  }}
+                  className="w-full flex items-center justify-between gap-3 px-2.5 py-2.5 rounded-xl hover:bg-zinc-50 dark:hover:bg-zinc-800 text-left transition-colors"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                        <span className="font-mono">{ord.ticketNumber}</span> · {ord.customerName}
+                      </p>
+                      <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400 truncate">
+                        {ord.lines.map((l) => l.name).join(', ')}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className="block text-[12.5px] font-mono font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                      {formatFCFA(ord.total)}
+                    </span>
+                    <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {statusLabelFor(ord.status)}
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {matchingCustomers.length > 0 && (
+            <div className="p-2">
+              <p className="px-2.5 py-1 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+                Clients
+              </p>
+              {matchingCustomers.map((cust) => (
+                <button
+                  key={cust.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedCustomer(cust);
+                    setActiveScreen('pos');
+                    closeSearch();
+                    showToast(`Client ${cust.name} sélectionné pour dépôt au comptoir`);
+                  }}
+                  className="w-full flex items-center justify-between gap-3 px-2.5 py-2.5 rounded-xl hover:bg-zinc-50 dark:hover:bg-zinc-800 text-left transition-colors"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <User className="w-4 h-4 text-zinc-500 dark:text-zinc-400 shrink-0" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                        {cust.name}
+                      </p>
+                      <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400 truncate">
+                        {cust.phone}
+                        {cust.address ? ` · ${cust.address}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-[12px] font-semibold text-blue-600 dark:text-blue-400 whitespace-nowrap shrink-0">
+                    Déposer →
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="p-5 text-center text-[13px] text-zinc-500 dark:text-zinc-400">
+          Aucun résultat pour « {searchQuery} »
+        </div>
+      )}
+    </>
+  );
+
+  return (
+    <header className="glass-bar border-b border-zinc-200/80 dark:border-zinc-800 sticky top-0 z-30 pt-safe">
+      <div className="flex h-[52px] md:h-[60px] items-center justify-between gap-2 md:gap-6 px-3 sm:px-5">
+        {/* Zone gauche : marque mobile / bascule barre latérale bureau + fil d'Ariane */}
+        <div className="flex min-w-0 items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={toggleSidebar}
@@ -180,68 +261,78 @@ export const MainLayoutHeader: React.FC = () => {
                 ? 'Afficher la barre latérale (Alt+S)'
                 : 'Masquer la barre latérale (Alt+S)'
             }
-            className={`hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[12px] font-semibold transition-all shadow-2xs group cursor-pointer ${
-              isSidebarCollapsed
-                ? 'bg-blue-50 dark:bg-blue-950 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900'
-                : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-black dark:hover:text-zinc-50'
-            }`}
+            aria-label={isSidebarCollapsed ? 'Afficher le menu' : 'Masquer le menu'}
+            className="hidden md:flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-zinc-50 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
           >
             {isSidebarCollapsed ? (
-              <PanelLeftOpen className="w-4 h-4 text-blue-600 dark:text-blue-400 group-hover:scale-110 transition-transform" />
+              <PanelLeftOpen className="w-4 h-4 text-blue-600 dark:text-blue-400" />
             ) : (
-              <PanelLeftClose className="w-4 h-4 text-zinc-600 dark:text-zinc-400 group-hover:scale-110 transition-transform" />
+              <PanelLeftClose className="w-4 h-4" />
             )}
-            <span className="hidden lg:inline">
-              {isSidebarCollapsed ? 'Afficher menu' : 'Masquer menu'}
-            </span>
-            <kbd className="hidden xl:inline text-[9.5px] px-1 py-0.2 rounded bg-zinc-100 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-600 text-zinc-500 dark:text-zinc-400 font-mono">
-              Alt+S
-            </kbd>
           </button>
 
-          {/* Collapsed Brand Mark */}
+          {/* Marque compacte sur mobile */}
+          <button
+            type="button"
+            onClick={() => setActiveScreen('dashboard')}
+            className="flex md:hidden items-center gap-2 min-w-0 focus:outline-none"
+          >
+            {shopSettings.logoDataUrl ? (
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900">
+                <img
+                  src={shopSettings.logoDataUrl}
+                  alt=""
+                  aria-hidden="true"
+                  className="h-full w-full object-contain p-0.5"
+                />
+              </span>
+            ) : (
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-[11px] font-bold text-white dark:bg-blue-400 dark:text-zinc-950 font-display">
+                {getBrandInitials(brandName)}
+              </span>
+            )}
+            <span className="truncate font-display text-[15px] font-bold tracking-tight text-zinc-950 dark:text-zinc-50">
+              {getScreenTitle()}
+            </span>
+          </button>
+
+          {/* Marque repliée sur bureau */}
           {isSidebarCollapsed && (
-            <div className="hidden md:flex items-center gap-2 pl-1 border-l border-zinc-200 dark:border-zinc-700 animate-in fade-in slide-in-from-left-2 duration-200">
-              {shopSettings.logoDataUrl ? (
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900">
-                  <img
-                    src={shopSettings.logoDataUrl}
-                    alt=""
-                    aria-hidden="true"
-                    className="h-full w-full object-contain p-0.5"
-                  />
-                </div>
-              ) : (
-                <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center font-black text-[10px] text-white shadow-xs">
-                  {getBrandInitials(brandName)}
-                </div>
-              )}
-              <span className="max-w-[180px] truncate font-bold text-[13.5px] text-zinc-900 dark:text-zinc-100 tracking-tight">
+            <button
+              type="button"
+              onClick={() => setActiveScreen('dashboard')}
+              className="hidden md:flex items-center gap-2 pr-2 border-r border-zinc-200 dark:border-zinc-700"
+            >
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-[10px] font-bold text-white dark:bg-blue-400 dark:text-zinc-950 font-display">
+                {getBrandInitials(brandName)}
+              </span>
+              <span className="max-w-[150px] truncate font-display text-[14px] font-bold text-zinc-950 dark:text-zinc-50">
                 {brandName}
               </span>
-            </div>
+            </button>
           )}
 
-          {/* Breadcrumb Trail */}
-          <div className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-zinc-500 dark:text-zinc-400">
-            <span
-              className="hidden sm:inline hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer transition-colors"
+          {/* Fil d'Ariane bureau */}
+          <div className="hidden md:flex min-w-0 items-center gap-1.5 text-[13px] text-zinc-500 dark:text-zinc-400">
+            <button
+              type="button"
               onClick={() => setActiveScreen('dashboard')}
+              className="hover:text-zinc-950 dark:hover:text-zinc-50 transition-colors whitespace-nowrap truncate max-w-[180px]"
               title={brandName}
             >
               {brandName}
-            </span>
-            <ChevronRight className="hidden sm:inline w-3 h-3 text-zinc-400 dark:text-zinc-500" />
-            <span className="max-w-[110px] truncate font-bold text-zinc-900 sm:max-w-none dark:text-zinc-100">
+            </button>
+            <ChevronRight className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+            <span className="font-semibold text-zinc-950 dark:text-zinc-50 whitespace-nowrap">
               {getScreenTitle()}
             </span>
           </div>
         </div>
 
-        {/* Center Section: Rapid Search Input with Cmd/Ctrl + K */}
-        <div ref={searchContainerRef} className="relative mx-2 hidden max-w-[420px] flex-1 md:block">
+        {/* Zone centrale : recherche rapide bureau (⌘K) */}
+        <div ref={searchContainerRef} className="relative hidden md:block flex-1 max-w-[400px]">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 dark:text-zinc-500 pointer-events-none" />
+            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" />
             <input
               ref={searchInputRef}
               type="text"
@@ -251,252 +342,163 @@ export const MainLayoutHeader: React.FC = () => {
                 setSearchDropdownOpen(true);
               }}
               onFocus={() => setSearchDropdownOpen(true)}
-              placeholder="Rechercher ticket, client, habit..."
-              className="w-full bg-zinc-50/80 dark:bg-zinc-800/80 hover:bg-white dark:hover:bg-zinc-900 focus:bg-white dark:focus:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 text-[12.5px] rounded-lg pl-8 pr-16 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent transition-all shadow-2xs"
+              placeholder="Rechercher ticket, client, article…"
+              className="w-full h-9 bg-zinc-100/80 dark:bg-zinc-800/70 hover:bg-zinc-100 dark:hover:bg-zinc-800 focus:bg-white dark:focus:bg-zinc-900 border border-transparent focus:border-blue-600 dark:focus:border-blue-400 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 text-[13px] rounded-xl pl-9 pr-14 focus:outline-none focus:ring-4 focus:ring-blue-600/10 transition-all"
             />
-            {/* Shortcut Badge Cmd+K / Ctrl+K */}
-            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+            <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center">
               {searchQuery ? (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="p-0.5 text-zinc-400 dark:text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-400"
+                  aria-label="Effacer la recherche"
+                  className="p-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               ) : (
-                <kbd
-                  onClick={() => {
-                    searchInputRef.current?.focus();
-                  }}
-                  className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-600 rounded text-zinc-500 dark:text-zinc-400 shadow-2xs cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                  title="Raccourci de recherche rapide (Cmd/Ctrl + K)"
-                >
-                  <span className="text-[9px]">⌘</span>K
+                <kbd className="hidden lg:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-medium bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-md text-zinc-500">
+                  ⌘K
                 </kbd>
               )}
             </div>
           </div>
 
-          {/* Search Dropdown Results */}
           {searchDropdownOpen && searchQuery.trim().length > 0 && (
-            <div className="absolute left-0 right-0 top-full mt-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl shadow-2xl z-50 overflow-hidden divide-y divide-zinc-100 dark:divide-zinc-800 text-[12.5px] animate-in fade-in zoom-in-95 duration-100">
-              {hasResults ? (
-                <div className="max-h-[340px] overflow-y-auto">
-                  {/* Matching Orders */}
-                  {matchingOrders.length > 0 && (
-                    <div className="p-2">
-                      <p className="text-[10.5px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider px-2 py-1">
-                        Commandes trouvées
-                      </p>
-                      {matchingOrders.map((ord) => (
-                        <div
-                          key={ord.id}
-                          onClick={() => {
-                            setPreviewTicket(ord);
-                            setSearchDropdownOpen(false);
-                            setSearchQuery('');
-                          }}
-                          className="flex items-center justify-between p-2 rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer transition-colors"
-                        >
-                          <div className="flex items-center gap-2">
-                            <FileText className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-                            <div>
-                              <p className="font-bold text-zinc-900 dark:text-zinc-100">
-                                {ord.ticketNumber} • {ord.customerName}
-                              </p>
-                              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate max-w-[200px]">
-                                {ord.lines.map((l) => l.name).join(', ')}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="text-right">
-                            <span className="font-bold text-zinc-900 dark:text-zinc-100 tabular-nums">
-                              {formatFCFA(ord.total)}
-                            </span>
-                            <span
-                              className={`block text-[10px] font-semibold px-1.5 rounded-full ${
-                                ord.status === 'ready'
-                                  ? 'bg-purple-100 dark:bg-purple-900 text-purple-700 dark:text-purple-300'
-                                  : ord.status === 'washing'
-                                  ? 'bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300'
-                                  : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
-                              }`}
-                            >
-                              {ord.status}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Matching Customers */}
-                  {matchingCustomers.length > 0 && (
-                    <div className="p-2 bg-zinc-50/50 dark:bg-zinc-800/50">
-                      <p className="text-[10.5px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider px-2 py-1">
-                        Clients
-                      </p>
-                      {matchingCustomers.map((cust) => (
-                        <div
-                          key={cust.id}
-                          onClick={() => {
-                            setSelectedCustomer(cust);
-                            setActiveScreen('pos');
-                            setSearchDropdownOpen(false);
-                            setSearchQuery('');
-                            showToast(`Client ${cust.name} sélectionné pour dépôt au comptoir`);
-                          }}
-                          className="flex items-center justify-between p-2 rounded-lg hover:bg-white dark:hover:bg-zinc-900 cursor-pointer transition-colors border border-transparent hover:border-zinc-200 dark:hover:border-zinc-700"
-                        >
-                          <div className="flex items-center gap-2">
-                            <User className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                            <div>
-                              <p className="font-bold text-zinc-900 dark:text-zinc-100">{cust.name}</p>
-                              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                                {cust.phone} • {cust.address}
-                              </p>
-                            </div>
-                          </div>
-                          <span className="text-[11px] text-blue-600 dark:text-blue-400 font-semibold bg-blue-50 dark:bg-blue-950 px-2 py-0.5 rounded">
-                            Nouveau dépôt →
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="p-4 text-center text-zinc-500 dark:text-zinc-400 text-[12px]">
-                  Aucun résultat pour « {searchQuery} »
-                </div>
-              )}
-
-              {/* Quick tip footer */}
-              <div className="p-2 bg-zinc-50 dark:bg-zinc-800 flex justify-between items-center text-[10.5px] text-zinc-400 dark:text-zinc-500 px-3">
-                <span>Appuyez sur Entrée pour valider ou Echap pour fermer</span>
-                <span className="font-mono">Ctrl+K / ⌘K</span>
-              </div>
+            <div className="absolute left-0 right-0 top-full mt-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-2xl shadow-pop z-50 overflow-hidden animate-in fade-in duration-150">
+              {renderSearchResults()}
             </div>
           )}
         </div>
 
-        {/* Right Section: Shortcuts, Actions, Status & User */}
-        <div className="ml-auto flex shrink-0 items-center gap-2">
-          {/* Quick Screen Actions */}
+        {/* Zone droite : actions compactes tactiles (mobile 40px / bureau 36px) */}
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {/* Déclencheur de recherche mobile */}
+          <button
+            type="button"
+            onClick={() => {
+              setMobileSearchOpen(true);
+              setTimeout(() => mobileSearchInputRef.current?.focus(), 40);
+            }}
+            aria-label="Rechercher"
+            className="flex md:hidden h-10 w-10 items-center justify-center rounded-xl text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+          >
+            <Search className="h-[19px] w-[19px]" />
+          </button>
+
+          {/* Action principale bureau */}
           {activeScreen !== 'pos' && (
             <button
               type="button"
               onClick={() => setActiveScreen('pos')}
-              className="hidden lg:flex items-center gap-1.5 bg-[#09090b] dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-zinc-200 text-white dark:text-zinc-950 text-[12px] font-semibold px-3 py-1.5 rounded-lg shadow-2xs transition-colors"
+              className="hidden lg:inline-flex h-9 items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 dark:bg-blue-400 dark:hover:bg-blue-300 text-white dark:text-zinc-950 text-[13px] font-semibold px-4 whitespace-nowrap shrink-0"
             >
-              <Plus className="w-3.5 h-3.5 text-blue-400" />
-              <span>Réception POS (F2)</span>
+              <Plus className="w-4 h-4" />
+              <span>Nouvelle réception</span>
             </button>
           )}
 
-          {workspace.mode === 'live' && workspaceSync.writable && (
-            <button
-              type="button"
-              onClick={retryWorkspaceSync}
-              disabled={workspaceSync.status === 'loading' || workspaceSync.status === 'saving'}
-              aria-label={`Sauvegarde des données : ${workspaceSyncLabel}`}
-              aria-live="polite"
-              title={
-                workspaceSync.error ??
-                (workspaceSync.savedAt
-                  ? `Dernière sauvegarde Supabase : ${new Date(workspaceSync.savedAt).toLocaleString('fr-FR')}. Cliquer pour revérifier.`
-                  : 'Sauvegarde Supabase active. Cliquer pour revérifier.')
-              }
-              className={`flex items-center gap-1.5 rounded-lg border p-1.5 text-[12px] font-semibold shadow-2xs transition-colors focus:outline-none focus:ring-2 focus:ring-blue-600 2xl:px-2.5 ${
-                workspaceSync.status === 'error'
-                  ? 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-800 dark:bg-red-950 dark:text-red-200'
-                  : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
-              } disabled:cursor-wait disabled:opacity-70`}
-            >
-              {workspaceSync.status === 'loading' || workspaceSync.status === 'saving' ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : workspaceSync.status === 'error' ? (
-                <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Database className="h-4 w-4" aria-hidden="true" />
-              )}
-              <span className="hidden 2xl:inline">{workspaceSyncLabel}</span>
-            </button>
-          )}
+          <SyncStatusButton />
 
-          {/* Seule action qui recharge volontairement l'application. Le
-              brouillon et la session Auth sont restaurés au retour. */}
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            aria-label="Actualiser l’application"
-            title="Actualiser l’application — la session et le brouillon sont conservés"
-            className="flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white p-1.5 text-[12px] font-semibold text-zinc-600 shadow-2xs transition-colors hover:bg-zinc-50 hover:text-zinc-950 focus:outline-none focus:ring-2 focus:ring-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-50"
-          >
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden 2xl:inline">Actualiser</span>
-          </button>
+          <PressingAlertsButton
+            title="Alertes en direct"
+            buttonClassName="relative flex h-10 w-10 md:h-9 md:w-9 items-center justify-center rounded-xl text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 md:border md:border-zinc-200 md:dark:border-zinc-700 md:bg-white md:dark:bg-zinc-900 transition-colors"
+          />
 
-          {/* Bascule du thème clair / sombre (Alt+T) */}
           <button
             type="button"
             onClick={toggleTheme}
             aria-pressed={theme === 'dark'}
             aria-label={theme === 'dark' ? 'Passer au thème clair' : 'Passer au thème sombre'}
-            title={theme === 'dark' ? 'Passer au thème clair (Alt+T)' : 'Passer au thème sombre (Alt+T)'}
-            className="flex shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white p-1.5 text-zinc-600 shadow-2xs transition-colors hover:bg-zinc-50 hover:text-black focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-50"
+            title={theme === 'dark' ? 'Thème clair (Alt+T)' : 'Thème sombre (Alt+T)'}
+            className="flex h-10 w-10 md:h-9 md:w-9 items-center justify-center rounded-xl text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 md:border md:border-zinc-200 md:dark:border-zinc-700 md:bg-white md:dark:bg-zinc-900 transition-colors"
           >
-            {theme === 'dark' ? (
-              <Sun className="w-4 h-4" aria-hidden="true" />
-            ) : (
-              <Moon className="w-4 h-4" aria-hidden="true" />
-            )}
+            {theme === 'dark' ? <Sun className="w-[18px] h-[18px]" /> : <Moon className="w-[18px] h-[18px]" />}
           </button>
 
-          {/* Keyboard Shortcuts Trigger Button */}
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            aria-label="Actualiser l’application"
+            title="Actualiser"
+            className="hidden sm:flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 hover:text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+          >
+            <RefreshCw className="h-4 w-4" />
+          </button>
+
           <button
             type="button"
             onClick={() => setShortcutHelpOpen(true)}
-            title="Raccourcis clavier (F9 / ?)"
-            className="hidden items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-[12px] font-medium text-zinc-700 shadow-2xs transition-colors hover:bg-zinc-50 md:flex dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            title="Raccourcis clavier (?)"
+            aria-label="Raccourcis clavier"
+            className="hidden md:flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
           >
-            <Keyboard className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
-            <span className="hidden xl:inline text-[11.5px]">Raccourcis</span>
-            <kbd className="hidden sm:inline text-[9.5px] px-1 py-0.2 rounded bg-zinc-100 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-600 text-zinc-500 dark:text-zinc-400 font-mono">
-              ?
-            </kbd>
+            <Keyboard className="w-4 h-4" />
           </button>
 
-          {/* Date Indicator */}
-          <div className="hidden xl:flex items-center gap-1.5 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 px-2.5 py-1.5 rounded-lg text-[12px] font-medium text-zinc-600 dark:text-zinc-400">
-            <Calendar className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
-            <span className="tabular-nums">{formatShortDate(new Date())}</span>
-          </div>
-
-          {/* Notifications Dropdown */}
-          <PressingAlertsButton
-            title="Alertes en direct"
-            buttonClassName="relative p-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg text-zinc-600 dark:text-zinc-400 hover:text-black dark:hover:text-zinc-50 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors shadow-2xs"
-          />
-
-          {/* User profile identifier */}
-          <div className="flex items-center gap-2 pl-1 border-l border-zinc-200 dark:border-zinc-700">
+          <div className="hidden md:flex items-center gap-2 pl-2 border-l border-zinc-200 dark:border-zinc-700">
             <SignOutButton />
-            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-amber-500 text-zinc-950 dark:text-zinc-50 flex items-center justify-center font-bold text-xs shadow-xs">
+            <div
+              className="h-8 w-8 rounded-full bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950 flex items-center justify-center font-bold text-[11px] shrink-0"
+              title={`${getUserDisplayName(workspace)} — ${getUserRoleLabel(workspace)}`}
+            >
               {getUserInitials(workspace)}
             </div>
             <div className="hidden 2xl:block text-left leading-tight">
-              <p className="text-[12px] font-bold text-zinc-900 dark:text-zinc-100">
+              <p className="text-[12.5px] font-semibold text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
                 {getUserDisplayName(workspace)}
               </p>
-              <p className="text-[10.5px] text-zinc-500 dark:text-zinc-400">
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
                 {getUserRoleLabel(workspace)}
               </p>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Superposition de recherche mobile-first */}
+      {mobileSearchOpen && (
+        <div className="md:hidden fixed inset-0 z-50 bg-zinc-50 dark:bg-zinc-950 flex flex-col animate-in fade-in duration-150">
+          <div className="flex items-center gap-2 px-3 py-2.5 bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 pt-safe">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+              <input
+                ref={mobileSearchInputRef}
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Ticket, client, téléphone…"
+                className="w-full h-11 rounded-xl bg-zinc-100 dark:bg-zinc-800 pl-10 pr-9 text-[15px] text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Effacer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-zinc-400"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={closeSearch}
+              className="h-11 px-3 text-[14px] font-semibold text-blue-600 dark:text-blue-400 whitespace-nowrap"
+            >
+              Fermer
+            </button>
+          </div>
+          <div className="flex-1 overflow-y-auto bg-white dark:bg-zinc-900">
+            {searchQuery.trim() ? (
+              renderSearchResults()
+            ) : (
+              <p className="p-6 text-center text-[13.5px] text-zinc-500 dark:text-zinc-400">
+                Tapez un numéro de ticket, un nom ou un numéro de téléphone.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
     </header>
   );
 };

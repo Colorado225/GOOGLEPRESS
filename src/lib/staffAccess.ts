@@ -26,11 +26,18 @@ const parseBooleanEnv = (value: string | undefined): boolean =>
 
 export const getStaffAccessEnvironment = (
   supabaseConfigured: boolean
-): StaffAccessEnvironment => ({
-  supabaseConfigured,
-  isDevelopment: import.meta.env.DEV,
-  allowLocalDemo: parseBooleanEnv(import.meta.env.VITE_ALLOW_LOCAL_DEMO),
-});
+): StaffAccessEnvironment => {
+  const rawAllowDemo = import.meta.env.VITE_ALLOW_LOCAL_DEMO;
+  const allowLocalDemo =
+    rawAllowDemo !== undefined && rawAllowDemo.trim() !== ''
+      ? parseBooleanEnv(rawAllowDemo)
+      : !supabaseConfigured;
+  return {
+    supabaseConfigured,
+    isDevelopment: import.meta.env.DEV || allowLocalDemo,
+    allowLocalDemo,
+  };
+};
 
 /**
  * La démonstration locale exige à la fois le développement et son activation

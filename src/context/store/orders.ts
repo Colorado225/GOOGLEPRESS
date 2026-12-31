@@ -1,7 +1,13 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
-import type { CashRegisterData, LaundryOrder } from '../../types';
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import type { CashRegisterData, DailyClosingReport, LaundryOrder } from '../../types';
 import { INITIAL_CASH_REGISTER, INITIAL_ORDERS } from '../../data/demoData';
-import { createEmptyCashRegister, normalizeCashRegister } from '../../lib/cashRegister';
+import {
+  buildDailyClosingReport,
+  createEmptyCashRegister,
+  normalizeCashRegister,
+  resetCashRegisterAfterClosing,
+} from '../../lib/cashRegister';
+import { nowISODateTime, todayISO } from '../../lib/dates';
 import {
   TICKET_COUNTER_STORAGE_KEY as TICKET_COUNTER_KEY,
   loadPersistedState,
@@ -24,12 +30,14 @@ export interface OrdersStore {
   setNextTicketNumber: Dispatch<SetStateAction<number>>;
   cashRegister: CashRegisterData;
   setCashRegister: Dispatch<SetStateAction<CashRegisterData>>;
+  closedZReports: DailyClosingReport[];
+  closeCashRegisterZ: (countedCash: number, note?: string) => DailyClosingReport;
 }
 
 /**
- * Commandes, compteur séquentiel de tickets et caisse du jour. État seul :
- * les transitions (création, statuts, remises, livraisons) vivent dans les
- * fabriques d'actions.
+ * Commandes, compteur séquentiel de tickets, caisse du jour et archive des
+ * clôtures Z. État seul : les transitions métier (création, statuts, remises,
+ * livraisons) vivent dans les fabriques d'actions.
  */
 export const useOrdersStore = ({ storageKey, seedList, liveWorkspace }: OrdersDeps): OrdersStore => {
   const [orders, setOrders] = useState<LaundryOrder[]>(() =>
@@ -37,13 +45,19 @@ export const useOrdersStore = ({ storageKey, seedList, liveWorkspace }: OrdersDe
   );
 
   // Caisse du jour : montants réels uniquement. Aucun objectif ni fond de
-  // caisse d'exemple n'est repris sur un compte réel.
+  // caisse d'exemple n'est repris sur un compte réel. On ne purge pas
+  // silencieusement une veille non clôturée afin de permettre sa clôture Z.
   const [cashRegister, setCashRegister] = useState<CashRegisterData>(() => {
     const fallback = liveWorkspace ? createEmptyCashRegister() : INITIAL_CASH_REGISTER;
     return normalizeCashRegister(
       loadPersistedState(storageKey('pressingpro_cash_register'), fallback),
       fallback
     );
+  });
+
+  const [closedZReports, setClosedZReports] = useState<DailyClosingReport[]>(() => {
+    const saved = loadPersistedState<unknown>(storageKey('pressingpro_z_reports'), []);
+    return Array.isArray(saved) ? (saved as DailyClosingReport[]) : [];
   });
 
   useEffect(() => {
@@ -53,6 +67,20 @@ export const useOrdersStore = ({ storageKey, seedList, liveWorkspace }: OrdersDe
   useEffect(() => {
     persistState(storageKey('pressingpro_cash_register'), cashRegister);
   }, [cashRegister]);
+
+  useEffect(() => {
+    persistState(storageKey('pressingpro_z_reports'), closedZReports);
+  }, [closedZReports]);
+
+  const closeCashRegisterZ = useCallback(
+    (countedCash: number, note?: string): DailyClosingReport => {
+      const report = buildDailyClosingReport(cashRegister, countedCash, nowISODateTime(), note);
+      setClosedZReports((prev) => [report, ...prev]);
+      setCashRegister((prev) => resetCashRegisterAfterClosing(prev, todayISO()));
+      return report;
+    },
+    [cashRegister]
+  );
 
   // Compteur séquentiel de tickets, persisté dans localStorage.
   // Remplace l'ancienne formule fragile basée sur orders.length (qui
@@ -70,5 +98,14 @@ export const useOrdersStore = ({ storageKey, seedList, liveWorkspace }: OrdersDe
     persistString(storageKey(TICKET_COUNTER_KEY), String(nextTicketNumber));
   }, [nextTicketNumber]);
 
-  return { orders, setOrders, nextTicketNumber, setNextTicketNumber, cashRegister, setCashRegister };
+  return {
+    orders,
+    setOrders,
+    nextTicketNumber,
+    setNextTicketNumber,
+    cashRegister,
+    setCashRegister,
+    closedZReports,
+    closeCashRegisterZ,
+  };
 };

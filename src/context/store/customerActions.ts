@@ -1,8 +1,10 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type { Customer, LaundryOrder } from '../../types';
+import { createLocalId } from '../../lib/localPersistence';
 import type { NotifyFn } from './types';
 
 export interface CustomerActionsDeps {
+  customers: Customer[];
   orders: LaundryOrder[];
   setOrders: Dispatch<SetStateAction<LaundryOrder[]>>;
   setCustomers: Dispatch<SetStateAction<Customer[]>>;
@@ -16,12 +18,15 @@ export interface CustomerActions {
   markReadyOrdersAsNotifiedLocally: () => void;
 }
 
+const normalizePhoneDigits = (value: string): string => value.replace(/\D/g, '');
+
 /**
- * Écritures du fichier clients : création de fiche (qui devient aussitôt le
- * client actif du POS) et marquage local des commandes prêtes comme
- * notifiées — ce marquage ne prouve aucun SMS réellement envoyé.
+ * Écritures du fichier clients : création de fiche (avec contrôle des doublons
+ * téléphoniques, puis sélection immédiate au POS) et marquage local des
+ * commandes prêtes comme notifiées — ce marquage ne prouve aucun SMS externe.
  */
 export const createCustomerActions = ({
+  customers,
   orders,
   setOrders,
   setCustomers,
@@ -30,10 +35,27 @@ export const createCustomerActions = ({
   notify,
 }: CustomerActionsDeps): CustomerActions => {
   const addNewCustomer = (custData: Omit<Customer, 'id' | 'depositsCount' | 'balance'>): Customer => {
+    const cleanName = custData.name.trim();
+    const cleanPhone = custData.phone.trim();
+    const phoneDigits = normalizePhoneDigits(cleanPhone);
+
+    if (phoneDigits.length >= 6) {
+      const duplicate = customers.find((c) => normalizePhoneDigits(c.phone) === phoneDigits);
+      if (duplicate) {
+        setSelectedCustomer(duplicate);
+        setNewCustomerModalOpen(false);
+        notify(`Ce numéro appartient déjà à ${duplicate.name} — fiche existante sélectionnée.`);
+        return duplicate;
+      }
+    }
+
     const newCust: Customer = {
       ...custData,
-      id: `cust-${Date.now()}`,
-      depositsCount: 1,
+      name: cleanName,
+      phone: cleanPhone,
+      address: custData.address.trim(),
+      id: createLocalId('cust'),
+      depositsCount: 0,
       balance: 0,
     };
     setCustomers((prev) => [newCust, ...prev]);

@@ -29,7 +29,6 @@ import {
   AuthLoadingScreen,
   AuthPasswordField,
   AuthShell,
-  AuthSpaceSwitch,
   AuthTextField,
   AuthUnconfiguredNotice,
   authLinkClassName,
@@ -194,7 +193,6 @@ export const StaffRegisterPage: React.FC<StaffRegisterPageProps> = ({ onNavigate
         audience="staff"
         title="Vérifiez votre adresse e-mail."
         subtitle="Votre compte propriétaire est créé. Le service demande une confirmation avant la première connexion."
-        footer={<AuthSpaceSwitch audience="staff" onNavigate={onNavigate} />}
       >
         <div className="space-y-4">
           {error ? <AuthAlert tone="error">{error}</AuthAlert> : null}
@@ -237,15 +235,12 @@ export const StaffRegisterPage: React.FC<StaffRegisterPageProps> = ({ onNavigate
       subtitle="Un compte propriétaire ouvre votre organisation et votre première agence. Les accès de votre équipe seront ensuite attribués par vos soins."
       notice={!configured ? <AuthUnconfiguredNotice audience="staff" /> : undefined}
       footer={
-        <div className="space-y-4">
-          <p className="text-center text-[12.5px] leading-relaxed text-[#6B7280] dark:text-zinc-400">
-            Vous avez déjà un compte ?{' '}
-            <AuthLink href={STAFF_LOGIN_PATH} onNavigate={onNavigate} className={authLinkClassName}>
-              Se connecter
-            </AuthLink>
-          </p>
-          <AuthSpaceSwitch audience="staff" onNavigate={onNavigate} />
-        </div>
+        <p className="text-center text-[12.5px] leading-relaxed text-[#6B7280] dark:text-zinc-400">
+          Vous avez déjà un compte ?{' '}
+          <AuthLink href={STAFF_LOGIN_PATH} onNavigate={onNavigate} className={authLinkClassName}>
+            Se connecter
+          </AuthLink>
+        </p>
       }
     >
       <form onSubmit={(event) => void submitRegistration(event)} className="space-y-4" noValidate>
@@ -314,7 +309,7 @@ export const StaffRegisterPage: React.FC<StaffRegisterPageProps> = ({ onNavigate
 
         <label
           htmlFor="staff-register-terms"
-          className="flex cursor-pointer items-start gap-3 rounded-2xl border border-[#E4DFD6] bg-[#FAF8F4] px-3.5 py-3 text-[12.5px] leading-relaxed text-[#4B5563] transition focus-within:ring-4 focus-within:ring-[#1D4ED8]/15 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-300"
+          className="flex cursor-pointer items-start gap-3 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-[12.5px] leading-relaxed text-zinc-600 transition focus-within:ring-2 focus-within:ring-blue-600/20 dark:border-zinc-800 dark:bg-zinc-800/50 dark:text-zinc-300"
         >
           <input
             id="staff-register-terms"
@@ -322,7 +317,7 @@ export const StaffRegisterPage: React.FC<StaffRegisterPageProps> = ({ onNavigate
             checked={acceptTerms}
             onChange={(event) => setAcceptTerms(event.target.checked)}
             disabled={busy}
-            className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-[#C9C2B6] accent-[#1D4ED8] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#1D4ED8]/20 disabled:cursor-not-allowed disabled:opacity-55 dark:accent-blue-400"
+            className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-zinc-300 accent-blue-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/30 disabled:cursor-not-allowed disabled:opacity-55 dark:accent-blue-400"
           />
           <span>
             J’accepte les{' '}

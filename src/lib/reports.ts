@@ -45,9 +45,20 @@ export function orderReceivedISO(order: LaundryOrder): string | null {
   return d ? toISODate(d) : null;
 }
 
-/** Retard selon le drapeau métier de la commande (une commande livrée n'est plus "en retard"). */
-export function isOrderLate(order: LaundryOrder): boolean {
-  return order.isLate === true && order.status !== 'delivered';
+/**
+ * Retard calculé à partir de l'échéance ISO `promisedAtISO` lorsqu'elle existe,
+ * sinon à partir du drapeau historique `isLate`. Une commande déjà remise ou
+ * livrée n'est jamais considérée en retard.
+ */
+export function isOrderLate(order: LaundryOrder, now: Date = new Date()): boolean {
+  if (order.status === 'delivered') return false;
+  if (order.promisedAtISO) {
+    const dueMs = Date.parse(order.promisedAtISO);
+    if (Number.isFinite(dueMs)) {
+      return now.getTime() > dueMs;
+    }
+  }
+  return order.isLate === true;
 }
 
 /** "Terminée" pour le rapport d'activité = prête ou livrée (statuts réels du modèle). */

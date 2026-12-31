@@ -40,70 +40,70 @@ export const PosPage: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 p-3 sm:p-5 pl-2 sm:pl-4 max-w-none">
-      {/* Top Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setActiveScreen('dashboard')}
-              className="p-1 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-black dark:hover:text-zinc-50 transition-colors"
-              title="Retour au tableau de bord (F1)"
-            >
-              <ArrowLeft className="w-5 h-5" />
-            </button>
-            <div>
-              <p className="mb-0.5 text-[9.5px] font-black uppercase tracking-[0.18em] text-blue-600 dark:text-blue-400">Réception comptoir</p>
-              <h1 className="text-[22px] font-black tracking-[-0.025em] text-zinc-950 dark:text-zinc-50">
-                {viewMode === 'stepper' ? 'Nouvelle commande' : 'Réception comptoir classique'}
-              </h1>
-            </div>
+    <div className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
+      {/* En-tête POS mobile-first */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-5">
+        <div className="flex items-start gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={() => setActiveScreen('dashboard')}
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 shrink-0 mt-0.5"
+            title="Retour au tableau de bord (F1)"
+            aria-label="Retour au tableau de bord"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <div className="min-w-0">
+            <h1 className="font-display text-[24px] sm:text-[28px] font-bold tracking-tight leading-tight text-zinc-950 dark:text-zinc-50 truncate">
+              {viewMode === 'stepper' ? 'Nouvelle commande' : 'Réception comptoir'}
+            </h1>
+            <p className="text-[13px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+              <span>Prochain ticket </span>
+              <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
+                #{String(nextTicketNumber).padStart(4, '0')}
+              </span>
+              <span aria-hidden="true"> · </span>
+              <span className="hidden sm:inline">
+                {viewMode === 'stepper' ? 'Parcours guidé en 4 étapes' : 'Vue directe tout-en-un'}
+              </span>
+            </p>
           </div>
-          <p className="ml-7 text-[12.5px] text-zinc-500 dark:text-zinc-400">
-            {viewMode === 'stepper'
-              ? 'Client & service → Articles → Retrait & consignes → Paiement'
-              : 'Dépôt client au comptoir • ticket imprimé après validation'}
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="hidden rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-[11px] font-bold text-zinc-500 shadow-2xs md:inline-flex dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400">
-            Prochain ticket <strong className="ml-1.5 text-zinc-900 dark:text-zinc-100">#{String(nextTicketNumber).padStart(4, '0')}</strong>
-          </span>
-          {/* Mode toggle */}
-          <div className="bg-zinc-100 dark:bg-zinc-800 p-1 rounded-xl border border-zinc-200 dark:border-zinc-700 flex items-center text-[11.5px] font-semibold">
+          <div className="bg-zinc-100 dark:bg-zinc-800 p-1 rounded-xl border border-zinc-200/80 dark:border-zinc-700 flex items-center text-[12.5px] font-semibold">
             <button
               type="button"
               onClick={() => setViewMode('stepper')}
-              className={`px-2.5 py-1 rounded-lg flex items-center gap-1.5 transition-all ${
+              className={`min-h-[36px] px-3 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                 viewMode === 'stepper'
-                  ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 font-bold shadow-2xs'
+                  ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-50 shadow-2xs'
                   : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
               }`}
               title="Parcours guidé en 4 étapes"
             >
               <Layers className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-              <span>Parcours guidé</span>
+              <span>Guidé</span>
             </button>
             <button
               type="button"
               onClick={() => setViewMode('classic')}
-              className={`px-2.5 py-1 rounded-lg flex items-center gap-1.5 transition-all ${
+              className={`min-h-[36px] px-3 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                 viewMode === 'classic'
-                  ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 font-bold shadow-2xs'
+                  ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-50 shadow-2xs'
                   : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
               }`}
               title="Vue directe tout-en-un"
             >
-              <LayoutGrid className="w-3.5 h-3.5 text-zinc-600 dark:text-zinc-400" />
-              <span>Vue directe</span>
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>Direct</span>
             </button>
           </div>
 
           <button
             type="button"
             onClick={clearCart}
-            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 px-3 py-1.5 text-[12.5px] font-semibold rounded-lg transition-colors shadow-2xs flex items-center gap-1.5"
+            className="min-h-[40px] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 px-3 text-[13px] font-semibold rounded-xl flex items-center gap-1.5"
             title="Vider le panier"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -113,11 +113,11 @@ export const PosPage: React.FC = () => {
           <button
             type="button"
             onClick={handlePreviewCurrent}
-            className="bg-white dark:bg-zinc-900 border-2 border-dashed border-zinc-300 dark:border-zinc-600 hover:border-zinc-500 text-zinc-700 dark:text-zinc-300 px-3 py-1.5 text-[12.5px] font-semibold rounded-lg transition-colors flex items-center gap-1.5"
+            className="min-h-[40px] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 px-3 text-[13px] font-semibold rounded-xl flex items-center gap-1.5"
             title="Aperçu du dernier ticket généré"
           >
             <Eye className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Dernier ticket</span>
+            <span className="hidden sm:inline">Ticket</span>
           </button>
         </div>
       </div>

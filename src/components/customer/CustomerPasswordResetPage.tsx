@@ -13,7 +13,6 @@ import {
   AuthButton,
   AuthPasswordField,
   AuthShell,
-  AuthSpaceSwitch,
   AuthUnconfiguredNotice,
   type AuthNavigate,
 } from '../auth/AuthShell';
@@ -84,7 +83,6 @@ export const CustomerPasswordResetPage: React.FC<CustomerPasswordResetPageProps>
           : 'Cette page s’ouvre depuis le lien reçu par e-mail. Le lien est temporaire et ne doit pas être partagé.'
       }
       notice={!config.configured ? <AuthUnconfiguredNotice audience="customer" /> : undefined}
-      footer={<AuthSpaceSwitch audience="customer" onNavigate={onNavigate} />}
     >
       {!config.configured ? (
         <div className="space-y-4">
@@ -158,7 +156,7 @@ export const CustomerPasswordResetPage: React.FC<CustomerPasswordResetPageProps>
             <button
               type="button"
               onClick={() => onNavigate(CUSTOMER_LOGIN_PATH)}
-              className="rounded font-bold text-[#1D4ED8] underline-offset-4 hover:underline focus:outline-none focus-visible:ring-4 focus-visible:ring-[#1D4ED8]/20 dark:text-blue-300"
+              className="rounded font-semibold text-blue-600 underline-offset-4 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/30 dark:text-blue-400"
             >
               Revenir à la connexion
             </button>

@@ -182,15 +182,27 @@ describe('calculateBlanchisserieQuote — forfaits au nombre de vêtements', () 
     expect(quote.blocks[0].name).toBe('Forfait 20 vêtements — Lavage + repassage');
   });
 
-  it('complète au prix du vêtement au-delà du palier', () => {
+  it('choisit le forfait supérieur s’il coûte moins cher que le complément à l’unité', () => {
+    // 25 vêtements : forfait 30 (6 500) < forfait 20 + 5 × 500 (7 500).
     const quote = calculateBlanchisserieQuote(grid(), 'wash_iron', 25)!;
+    expect(quote.subtotal).toBe(6500);
+    expect(quote.garments).toBe(25);
+    expect(quote.blocks.map((block) => [block.kind, block.garmentsPerUnit, block.quantity])).toEqual([
+      ['forfait', 30, 1],
+    ]);
+    expect(describeBlanchisserieQuote(quote)).toBe('1 forfait de 30 vêtements');
+  });
+
+  it('complète au prix du vêtement au-delà du plus grand palier', () => {
+    // 32 vêtements : forfait 30 (6 500) + 2 × 500 = 7 500.
+    const quote = calculateBlanchisserieQuote(grid(), 'wash_iron', 32)!;
     expect(quote.subtotal).toBe(7500);
     expect(quote.blocks.map((block) => [block.kind, block.quantity])).toEqual([
       ['forfait', 1],
-      ['per_garment', 5],
+      ['per_garment', 2],
     ]);
     expect(describeBlanchisserieQuote(quote)).toBe(
-      '1 forfait de 20 vêtements + 5 vêtements à l’unité'
+      '1 forfait de 30 vêtements + 2 vêtements à l’unité'
     );
   });
 
@@ -204,19 +216,23 @@ describe('calculateBlanchisserieQuote — forfaits au nombre de vêtements', () 
     ]);
   });
 
-  it('prend le plus gros forfait d’abord, même quand un cumul de petits paliers serait moins cher', () => {
-    // 18 vêtements : 10 (3 000) + 8 × 500 = 7 000 — décomposition prévisible.
+  it('choisit le palier le moins cher au lieu d’un découpage glouton coûteux', () => {
+    // 18 vêtements : forfait 20 (5 000) < forfait 10 (3 000) + 8 × 500 (7 000).
     const quote = calculateBlanchisserieQuote(grid(), 'wash_iron', 18)!;
-    expect(quote.subtotal).toBe(7000);
-    expect(quote.blocks.map((block) => block.kind)).toEqual(['forfait', 'per_garment']);
-    expect(quote.blocks[0].garmentsPerUnit).toBe(10);
+    expect(quote.subtotal).toBe(5000);
+    expect(quote.blocks.map((block) => block.kind)).toEqual(['forfait']);
+    expect(quote.blocks[0].garmentsPerUnit).toBe(20);
   });
 
-  it('retourne null si le nombre de vêtements n’est pas couvrable', () => {
+  it('couvre par le palier supérieur sans prix unitaire, et retourne null sans tarif', () => {
     const settings = grid();
     settings.unitPrices.wash_only = 0;
-    expect(calculateBlanchisserieQuote(settings, 'wash_only', 25)).toBeNull();
-    expect(calculateBlanchisserieQuote(settings, 'wash_only', 30)).not.toBeNull();
+    const covered = calculateBlanchisserieQuote(settings, 'wash_only', 25)!;
+    expect(covered.subtotal).toBe(4500);
+    expect(covered.blocks[0].garmentsPerUnit).toBe(30);
+
+    const empty = { ...settings, tiers: [] };
+    expect(calculateBlanchisserieQuote(empty, 'wash_only', 25)).toBeNull();
   });
 
   it('refuse une quantité nulle ou négative', () => {

@@ -571,6 +571,11 @@ test.describe('PressingPro — parcours critiques', () => {
     // La jauge de robustesse accompagne la saisie du mot de passe.
     await page.getByLabel('Mot de passe', { exact: true }).fill('Motdepasse1!solide');
     await expect(page.getByText(/Robustesse du mot de passe/)).toBeVisible();
+
+    // L'espace client reste séparé des pages propriétaire/équipe.
+    await expect(page.locator('a[href="/connexion"], a[href="/inscription"]')).toHaveCount(0);
+    await page.goto('/client/connexion');
+    await expect(page.locator('a[href="/connexion"], a[href="/inscription"]')).toHaveCount(0);
   });
 
   test('les pages connexion, inscription et onboarding du personnel sont accessibles', async ({ page }) => {
@@ -617,11 +622,14 @@ test.describe('PressingPro — parcours critiques', () => {
     await page.getByRole('button', { name: 'Créer mon compte' }).click();
     await expect(page.getByText('Saisissez votre nom complet.')).toBeVisible();
 
-    // Chaque espace d'accès renvoie vers l'autre sans ambiguïté.
-    await expect(page.getByRole('link', { name: /Ouvrir l’espace client/ })).toHaveAttribute(
-      'href',
-      '/client/connexion'
-    );
+    // Les pages propriétaire/équipe restent séparées de l'espace client.
+    await expect(
+      page.locator('a[href="/client/connexion"], a[href="/client/inscription"]')
+    ).toHaveCount(0);
+    await page.goto('/connexion');
+    await expect(
+      page.locator('a[href="/client/connexion"], a[href="/client/inscription"]')
+    ).toHaveCount(0);
 
     await page.goto('/bienvenue');
 

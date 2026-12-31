@@ -67,25 +67,21 @@ export const OrderStepperHeader: React.FC = () => {
   return (
     <section
       aria-label="Progression de la prise de commande"
-      className="overflow-hidden rounded-[22px] border border-zinc-200/90 bg-white shadow-[0_12px_35px_-28px_rgba(9,9,11,0.4)] dark:border-zinc-800 dark:bg-zinc-900"
+      className="card-3d overflow-hidden rounded-2xl"
     >
       <div className="flex items-center justify-between gap-3 border-b border-zinc-100 px-4 py-3 sm:px-5 dark:border-zinc-800">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex h-7 min-w-7 items-center justify-center rounded-lg bg-zinc-950 px-2 text-[12px] font-black text-white dark:bg-zinc-50 dark:text-zinc-950">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="font-mono inline-flex h-7 min-w-7 items-center justify-center rounded-lg bg-blue-600 px-2 text-[12px] font-semibold text-white dark:bg-teal-400 dark:text-zinc-950">
             {orderStep}/4
           </span>
-          <div>
-            <p className="text-[12.5px] font-black text-zinc-900 dark:text-zinc-100">
-              {STEPS[orderStep - 1].label}
-            </p>
-            <p className="hidden text-[10.5px] text-zinc-500 sm:block dark:text-zinc-400">
-              Réception guidée
-            </p>
-          </div>
+          <p className="font-display text-[14px] font-bold text-zinc-950 dark:text-zinc-50 truncate">
+            {STEPS[orderStep - 1].label}
+          </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10.5px] font-bold text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">
-          <Save className="h-3 w-3" aria-hidden="true" />
-          Brouillon sauvegardé
+        <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-emerald-700 dark:text-emerald-400 whitespace-nowrap shrink-0">
+          <Save className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className="hidden sm:inline">Brouillon sauvegardé</span>
+          <span className="sm:hidden">Sauvegardé</span>
         </span>
       </div>
 
@@ -102,22 +98,22 @@ export const OrderStepperHeader: React.FC = () => {
                 disabled={!isReachable || isActive}
                 aria-current={isActive ? 'step' : undefined}
                 aria-label={`Étape ${step.id} : ${step.label}${isComplete ? ', terminée' : ''}`}
-                className={`group flex h-full w-full min-w-0 items-center gap-2 rounded-xl border px-2 py-2.5 text-left transition-all sm:px-3 ${
+                className={`group flex min-h-[46px] h-full w-full min-w-0 items-center justify-center sm:justify-start gap-2 rounded-xl border px-2 py-2 text-left transition-colors sm:px-3 ${
                   isActive
-                    ? 'border-zinc-950 bg-zinc-950 text-white shadow-md dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-950'
+                    ? 'border-zinc-950 bg-zinc-950 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-950'
                     : isComplete
-                      ? 'border-blue-200 bg-blue-50 text-blue-900 hover:border-blue-300 hover:bg-blue-100 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-100 dark:hover:bg-blue-900'
+                      ? 'border-blue-200 bg-blue-50 text-blue-900 hover:bg-blue-100 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-100'
                       : isReachable
-                        ? 'border-zinc-200 bg-white text-zinc-800 hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800'
-                        : 'cursor-not-allowed border-zinc-100 bg-zinc-50/70 text-zinc-400 dark:border-zinc-800 dark:bg-zinc-950/40 dark:text-zinc-600'
+                        ? 'border-zinc-200 bg-white text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200'
+                        : 'cursor-not-allowed border-transparent bg-zinc-50 text-zinc-400 dark:bg-zinc-950/50 dark:text-zinc-600'
                 }`}
               >
                 <span
-                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[11px] font-black ${
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold ${
                     isActive
                       ? 'bg-white/15 text-white dark:bg-zinc-950/10 dark:text-zinc-950'
                       : isComplete
-                        ? 'bg-blue-600 text-white'
+                        ? 'bg-blue-600 text-white dark:bg-teal-400 dark:text-zinc-950'
                         : isReachable
                           ? 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
                           : 'bg-zinc-100 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-600'
@@ -125,12 +121,11 @@ export const OrderStepperHeader: React.FC = () => {
                 >
                   {isComplete ? <Check className="h-3.5 w-3.5" /> : isReachable ? step.icon : <LockKeyhole className="h-3 w-3" />}
                 </span>
-                <span className="min-w-0">
-                  <span className="block truncate text-[10.5px] font-black leading-tight sm:text-[12px]">
-                    <span className="sm:hidden">{step.id}. {step.id === 1 ? 'Client' : step.id === 2 ? 'Articles' : step.id === 3 ? 'Retrait' : 'Paiement'}</span>
-                    <span className="hidden sm:inline">{step.id}. {step.label}</span>
+                <span className="hidden sm:block min-w-0">
+                  <span className="block truncate text-[12px] font-semibold leading-tight">
+                    {step.id}. {step.label}
                   </span>
-                  <span className={`mt-0.5 hidden truncate text-[9.5px] lg:block ${isActive ? 'text-zinc-300 dark:text-zinc-600' : 'text-zinc-500 dark:text-zinc-400'}`}>
+                  <span className={`mt-0.5 hidden truncate text-[10.5px] lg:block ${isActive ? 'text-zinc-300 dark:text-zinc-600' : 'text-zinc-500 dark:text-zinc-400'}`}>
                     {step.description}
                   </span>
                 </span>
@@ -141,8 +136,8 @@ export const OrderStepperHeader: React.FC = () => {
       </ol>
       <div className="h-1 bg-zinc-100 dark:bg-zinc-800">
         <div
-          className={`h-full rounded-r-full transition-all duration-300 ${
-            selectedServiceCategory === 'blanchisserie' ? 'bg-teal-500' : 'bg-blue-600'
+          className={`h-full transition-[width] duration-300 ${
+            selectedServiceCategory === 'blanchisserie' ? 'bg-teal-500' : 'bg-blue-600 dark:bg-teal-400'
           }`}
           style={{ width: `${orderStep * 25}%` }}
         />

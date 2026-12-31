@@ -1,5 +1,6 @@
 import type { InventoryProduct, LaundryOrder } from '../types';
 import { formatQuantity, getAlertProducts, getStockStatus } from './inventory';
+import { isOrderLate } from './reports';
 
 export type PressingAlertSeverity = 'critical' | 'warning' | 'info';
 export type PressingAlertScreen = 'orders' | 'workshop' | 'inventory';
@@ -13,8 +14,8 @@ export interface PressingAlert {
   orderId?: string;
 }
 
-export const getLateOrders = (orders: LaundryOrder[]): LaundryOrder[] =>
-  orders.filter((order) => order.status !== 'delivered' && Boolean(order.isLate));
+export const getLateOrders = (orders: LaundryOrder[], now: Date = new Date()): LaundryOrder[] =>
+  orders.filter((order) => isOrderLate(order, now));
 
 /**
  * Le champ historique `smsSent` signifie uniquement « notification marquée

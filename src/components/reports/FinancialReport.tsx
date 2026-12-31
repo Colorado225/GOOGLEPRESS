@@ -4,6 +4,7 @@ import { KpiCard } from '../common/ModuleCommon';
 import { Frame, FramePanel, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../common/DataTable';
 import { formatFCFA } from '../../data/demoData';
 import { DateRange, isISOInRange } from '../../lib/periods';
+import { parseStoredDateTime, toISODate } from '../../lib/dates';
 import { ORDER_STATUS_LABELS, orderReceivedISO } from '../../lib/reports';
 import { downloadCsv } from '../../lib/csv';
 import { buildDailySeries, HorizontalBars, ReportCard, VerticalBars } from './reportWidgets';
@@ -16,12 +17,17 @@ const ORDER_PAYMENT_LABELS: Record<string, string> = {
   om: 'Orange Money',
 };
 
+const getPaymentISO = (value: string): string | null => {
+  const parsed = parseStoredDateTime(value);
+  return parsed ? toISODate(parsed) : null;
+};
+
 /**
  * Rapport financier — mesures strictement distinguées :
  * - Ventes enregistrées : total des commandes, rattaché à leur date de réception.
- * - Encaissements : AUCUN historique daté n'existe dans les données ; on expose
- *   la caisse du jour (instantané) et les montants marqués payés par commande,
- *   sans en faire une série temporelle.
+ * - Encaissements datés : calculés à partir du journal `payments[]` de chaque
+ *   commande (acompte, solde comptoir, livraison). Les commandes historiques
+ *   sans journal `payments[]` sont signalées à part sans inventer de date.
  * - « Ventes − dépenses enregistrées » : indicateur simplifié, PAS un résultat comptable.
  */
 export const FinancialReport: React.FC<{ range: DateRange }> = ({ range }) => {
@@ -42,7 +48,6 @@ export const FinancialReport: React.FC<{ range: DateRange }> = ({ range }) => {
   );
 
   const salesTotal = periodOrders.reduce((s, o) => s + o.total, 0);
-  const markedPaidTotal = periodOrders.reduce((s, o) => s + o.depositPaid, 0);
   const dueOrders = useMemo(
     () => periodOrders.filter((o) => o.remainingBalance > 0),
     [periodOrders]
@@ -50,6 +55,40 @@ export const FinancialReport: React.FC<{ range: DateRange }> = ({ range }) => {
   const dueTotal = dueOrders.reduce((s, o) => s + o.remainingBalance, 0);
   const expensesTotal = periodExpenses.reduce((s, e) => s + e.amountXof, 0);
   const simplifiedBalance = salesTotal - expensesTotal;
+
+  // Encaissements réellement datés sur la période (toutes commandes confondues).
+  const { collectedInPeriod, collectionsByMethod, legacyMarkedPaidCount, legacyMarkedPaidTotal } =
+    useMemo(() => {
+      let total = 0;
+      const byMethod = new Map<string, number>();
+      let legacyCount = 0;
+      let legacyTotal = 0;
+
+      for (const order of orders) {
+        if (Array.isArray(order.payments)) {
+          for (const payment of order.payments) {
+            if (!Number.isFinite(payment.amount) || payment.amount <= 0) continue;
+            const iso = getPaymentISO(payment.recordedAt);
+            if (!iso || iso < range.startISO || iso > range.endISO) continue;
+            total += payment.amount;
+            byMethod.set(payment.method, (byMethod.get(payment.method) ?? 0) + payment.amount);
+          }
+        } else if (order.depositPaid > 0) {
+          const iso = orderReceivedISO(order);
+          if (iso !== null && iso >= range.startISO && iso <= range.endISO) {
+            legacyCount += 1;
+            legacyTotal += order.depositPaid;
+          }
+        }
+      }
+
+      return {
+        collectedInPeriod: total,
+        collectionsByMethod: byMethod,
+        legacyMarkedPaidCount: legacyCount,
+        legacyMarkedPaidTotal: legacyTotal,
+      };
+    }, [orders, range.startISO, range.endISO]);
 
   const salesByDay = useMemo(() => {
     const map = new Map<string, number>();
@@ -73,13 +112,18 @@ export const FinancialReport: React.FC<{ range: DateRange }> = ({ range }) => {
       .sort((a, b) => b.value - a.value);
   }, [periodExpenses, expenseCategories]);
 
-  const salesByPayment = useMemo(() => {
-    const totals = new Map<string, number>();
-    for (const o of periodOrders) totals.set(o.paymentMethod, (totals.get(o.paymentMethod) ?? 0) + o.total);
-    return Array.from(totals.entries())
-      .map(([method, total]) => ({ label: ORDER_PAYMENT_LABELS[method] ?? method, value: total, display: formatFCFA(total) }))
-      .sort((a, b) => b.value - a.value);
-  }, [periodOrders]);
+  const paymentMethodBars = useMemo(() => {
+    if (collectionsByMethod.size > 0) {
+      return Array.from(collectionsByMethod.entries())
+        .map(([method, total]) => ({
+          label: ORDER_PAYMENT_LABELS[method] ?? method,
+          value: total,
+          display: formatFCFA(total),
+        }))
+        .sort((a, b) => b.value - a.value);
+    }
+    return [];
+  }, [collectionsByMethod]);
 
   const exportCsv = () => {
     downloadCsv(
@@ -105,20 +149,19 @@ export const FinancialReport: React.FC<{ range: DateRange }> = ({ range }) => {
         <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
         <span>
           <strong>Définitions :</strong> les ventes sont rattachées à la <strong>date de commande</strong> ;
-          les dépenses à leur <strong>date de dépense</strong>. Aucun historique de paiements datés n’est
-          conservé : le rapport n’invente aucune série d’encaissements. « Ventes − dépenses enregistrées »
-          est un indicateur simplifié, <strong>pas un bénéfice comptable</strong>.
+          les encaissements datés proviennent du <strong>journal de paiements</strong> horodaté (acompte, solde comptoir et livraison).
+          « Ventes − dépenses enregistrées » est un indicateur simplifié, <strong>pas un bénéfice comptable</strong>.
         </span>
       </p>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <KpiCard label="Ventes enregistrées" value={formatFCFA(salesTotal)} hint={`${periodOrders.length} commande(s) de la période`} tone="success" />
+        <KpiCard label="Encaissements datés" value={formatFCFA(collectedInPeriod)} hint={legacyMarkedPaidCount > 0 ? `+ ${formatFCFA(legacyMarkedPaidTotal)} historiques non datés` : 'journal de paiements de la période'} />
         <KpiCard label="Soldes dus (période)" value={formatFCFA(dueTotal)} hint={`${dueOrders.length} commande(s) non soldée(s)`} tone={dueTotal > 0 ? 'warning' : 'default'} />
-        <KpiCard label="Dépenses enregistrées" value={formatFCFA(expensesTotal)} hint="hors dépenses annulées" />
         <KpiCard
           label="Ventes − dépenses enregistrées"
           value={formatFCFA(simplifiedBalance)}
-          hint="indicateur simplifié, hors autres charges"
+          hint={`dépenses : ${formatFCFA(expensesTotal)} (hors annulées)`}
           tone={simplifiedBalance < 0 ? 'danger' : 'default'}
         />
       </div>
@@ -133,25 +176,26 @@ export const FinancialReport: React.FC<{ range: DateRange }> = ({ range }) => {
           />
         </ReportCard>
 
-        <ReportCard title="Caisse du jour et montants marqués payés" subtitle="Sans historique daté des règlements">
+        <ReportCard title="Caisse du jour et journal" subtitle="Encaissements suivis en temps réel">
           <div className="space-y-2 text-[12.5px]">
             <p className="text-zinc-600 dark:text-zinc-400">
-              Instantané caisse du <strong>{cashRegister.date}</strong> :{' '}
-              <strong className="tabular-nums">{formatFCFA(cashRegister.totalAmount)}</strong>
+              Caisse ouverte du <strong>{cashRegister.date}</strong> :{' '}
+              <strong className="font-mono tabular-nums">{formatFCFA(cashRegister.totalAmount)}</strong>
             </p>
-            <ul className="space-y-1 tabular-nums">
-              <li className="flex justify-between"><span className="text-zinc-500 dark:text-zinc-400">Espèces</span><span className="font-semibold">{formatFCFA(cashRegister.cashAmount)}</span></li>
-              <li className="flex justify-between"><span className="text-zinc-500 dark:text-zinc-400">Wave</span><span className="font-semibold">{formatFCFA(cashRegister.waveAmount)}</span></li>
-              <li className="flex justify-between"><span className="text-zinc-500 dark:text-zinc-400">MTN / Orange</span><span className="font-semibold">{formatFCFA(cashRegister.momoAmount)}</span></li>
+            <ul className="space-y-1 font-mono tabular-nums">
+              <li className="flex justify-between"><span className="font-sans text-zinc-500 dark:text-zinc-400">Espèces</span><span className="font-semibold">{formatFCFA(cashRegister.cashAmount)}</span></li>
+              <li className="flex justify-between"><span className="font-sans text-zinc-500 dark:text-zinc-400">Wave</span><span className="font-semibold">{formatFCFA(cashRegister.waveAmount)}</span></li>
+              <li className="flex justify-between"><span className="font-sans text-zinc-500 dark:text-zinc-400">MTN / Orange</span><span className="font-semibold">{formatFCFA(cashRegister.momoAmount)}</span></li>
             </ul>
             <p className="border-t border-zinc-100 dark:border-zinc-800 pt-2 text-zinc-600 dark:text-zinc-400">
-              Montants marqués payés sur les commandes de la période :{' '}
-              <strong className="tabular-nums text-zinc-900 dark:text-zinc-100">{formatFCFA(markedPaidTotal)}</strong>
+              Encaissé sur la période (journal daté) :{' '}
+              <strong className="font-mono tabular-nums text-zinc-900 dark:text-zinc-100">{formatFCFA(collectedInPeriod)}</strong>
             </p>
-            <p className="text-[11px] text-zinc-400 dark:text-zinc-500">
-              La date de chaque règlement n’est pas suivie : ce montant est rattaché aux commandes,
-              il ne mesure pas des encaissements quotidiens.
-            </p>
+            {legacyMarkedPaidCount > 0 && (
+              <p className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                {legacyMarkedPaidCount} ancienne(s) commande(s) sans journal ({formatFCFA(legacyMarkedPaidTotal)}) exclue(s) de la série datée.
+              </p>
+            )}
           </div>
         </ReportCard>
       </div>
@@ -160,8 +204,8 @@ export const FinancialReport: React.FC<{ range: DateRange }> = ({ range }) => {
         <ReportCard title="Dépenses par catégorie" subtitle="Enregistrées, hors annulées">
           <HorizontalBars data={expensesByCategory} emptyMessage="Aucune dépense enregistrée sur la période." />
         </ReportCard>
-        <ReportCard title="Ventes par mode de paiement" subtitle="Mode déclaré à la commande (total de la commande)">
-          <HorizontalBars data={salesByPayment} emptyMessage="Aucune vente sur la période." />
+        <ReportCard title="Encaissements par moyen de paiement" subtitle="Selon le journal des paiements datés de la période">
+          <HorizontalBars data={paymentMethodBars} emptyMessage="Aucun paiement daté enregistré sur la période." />
         </ReportCard>
       </div>
 

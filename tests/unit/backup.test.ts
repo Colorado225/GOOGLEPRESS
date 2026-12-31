@@ -34,6 +34,7 @@ const seededStorage = (): MemoryStorage => {
   storage.setItem('pressingpro_orders', JSON.stringify([{ id: 'order-1' }]));
   storage.setItem('pressingpro_customers', JSON.stringify([{ id: 'cust-1' }, { id: 'cust-2' }]));
   storage.setItem('pressingpro_cash_register', JSON.stringify({ totalAmount: 15000 }));
+  storage.setItem('pressingpro_z_reports', JSON.stringify([{ id: 'zrep-1', date: '2026-10-28', totalAmount: 15000 }]));
   storage.setItem('pressingpro_next_ticket_number', '2855');
   storage.setItem('pressingpro_theme', 'dark');
   storage.setItem('pressingpro_custom_colors', JSON.stringify(['Turquoise']));
@@ -49,6 +50,7 @@ describe('backup', () => {
     const summary = getBackupSummary(backup);
     expect(summary.find((item) => item.key === 'pressingpro_orders')?.detail).toBe('1 élément(s)');
     expect(summary.find((item) => item.key === 'pressingpro_customers')?.detail).toBe('2 élément(s)');
+    expect(summary.find((item) => item.key === 'pressingpro_z_reports')?.detail).toBe('1 élément(s)');
     expect(summary.find((item) => item.key === 'pressingpro_expenses')?.present).toBe(false);
   });
 

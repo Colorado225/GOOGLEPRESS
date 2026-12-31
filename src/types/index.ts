@@ -12,6 +12,22 @@ export type PickupOption = 'standard' | 'express' | 'delayed';
 /** Moyens d'encaissement acceptés au comptoir et lors d'une livraison. */
 export type PaymentMethod = 'especes' | 'wave' | 'momo' | 'om';
 
+/** Nature d'un encaissement enregistré dans le journal d'une commande. */
+export type OrderPaymentKind = 'deposit' | 'balance' | 'settlement';
+
+/** Entrée immuable du journal de paiements d'une commande. */
+export interface OrderPayment {
+  id: string;
+  /** Montant encaissé en FCFA entiers (> 0). */
+  amount: number;
+  method: PaymentMethod;
+  kind: OrderPaymentKind;
+  /** Horodatage ISO de l'encaissement. */
+  recordedAt: string;
+  recordedBy?: string;
+  note?: string;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Ramassage & livraison à domicile                                           */
 /* -------------------------------------------------------------------------- */
@@ -354,9 +370,13 @@ export interface LaundryOrder {
   depositPaid: number;
   remainingBalance: number;
   paymentMethod: PaymentMethod;
+  /** Journal horodaté des encaissements (acompte, solde comptoir ou livraison). */
+  payments?: OrderPayment[];
   status: OrderStatus;
   receivedAt: string;
   promisedAt: string;
+  /** Échéance ISO exacte utilisée pour calculer automatiquement les retards. */
+  promisedAtISO?: string;
   readyAt?: string;
   deliveredAt?: string;
   notes?: string;
@@ -553,6 +573,24 @@ export interface CashRegisterData {
   floatAmount: number; // Fond de caisse
   targetGoal: number; // Objectif du mois
   monthAchieved: number;
+}
+
+/** Archive immuable d'une clôture de caisse journalière (rapport Z). */
+export interface DailyClosingReport {
+  id: string;
+  /** Journée comptable clôturée (ISO YYYY-MM-DD). */
+  date: string;
+  /** Horodatage exact de validation (ISO datetime). */
+  closedAt: string;
+  cashAmount: number;
+  waveAmount: number;
+  momoAmount: number;
+  totalAmount: number;
+  floatAmount: number;
+  theoreticalCash: number;
+  countedCash: number;
+  variance: number;
+  note?: string;
 }
 
 /* ============================================================================

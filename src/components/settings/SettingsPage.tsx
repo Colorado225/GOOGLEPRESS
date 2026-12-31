@@ -374,23 +374,23 @@ export const SettingsPage: React.FC<{ initialTab?: SettingsTab }> = ({ initialTa
   };
 
   return (
-    <div className="flex-1 p-3 sm:p-5 pl-2 sm:pl-4 max-w-none">
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setActiveScreen('dashboard')}
-            className="p-1 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-black dark:hover:text-zinc-50 transition-colors"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <div>
-            <h1 className="text-[22px] font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-              Paramètres du pressing
-            </h1>
-            <p className="text-[13px] text-zinc-500 dark:text-zinc-400">
-              Établissement, rangement atelier, périphériques, backend Supabase et sauvegarde
-            </p>
-          </div>
+    <div className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
+      <div className="flex items-start gap-2.5 mb-5">
+        <button
+          type="button"
+          onClick={() => setActiveScreen('dashboard')}
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 shrink-0 mt-0.5 transition-colors"
+          aria-label="Retour au tableau de bord"
+        >
+          <ArrowLeft className="w-4 h-4" />
+        </button>
+        <div className="min-w-0">
+          <h1 className="font-display text-[24px] sm:text-[28px] font-bold tracking-tight leading-tight text-zinc-950 dark:text-zinc-50 truncate">
+            Paramètres du pressing
+          </h1>
+          <p className="text-[13px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+            Établissement, rangement atelier, périphériques, backend et sauvegarde
+          </p>
         </div>
       </div>
 

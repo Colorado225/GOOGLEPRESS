@@ -54,11 +54,11 @@ export const PressingAlertsButton: React.FC<PressingAlertsButtonProps> = ({
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-72 bg-white dark:bg-zinc-900 rounded-xl shadow-xl border border-zinc-200 dark:border-zinc-700 p-3 z-50 text-left animate-in fade-in zoom-in-95 duration-150">
-          <div className="flex items-center justify-between pb-2 border-b border-zinc-100 dark:border-zinc-800">
-            <p className="text-[12px] font-bold text-zinc-900 dark:text-zinc-100">{title}</p>
-            <span className="text-[10px] bg-red-50 dark:bg-red-950 text-red-600 dark:text-red-400 px-1.5 py-0.5 rounded font-semibold">
-              {alerts.length} alerte(s)
+        <div className="fixed sm:absolute right-3 sm:right-0 top-[56px] sm:top-auto sm:mt-2 w-[min(320px,calc(100vw-24px))] bg-white dark:bg-zinc-900 rounded-2xl shadow-lg border border-zinc-200 dark:border-zinc-800 p-3.5 z-50 text-left animate-sheet-up">
+          <div className="flex items-center justify-between pb-2.5 border-b border-zinc-100 dark:border-zinc-800">
+            <p className="font-display text-[13.5px] font-bold text-zinc-950 dark:text-zinc-50">{title}</p>
+            <span className="font-mono text-[11.5px] font-semibold text-red-600 dark:text-red-400 tabular-nums">
+              {alerts.length}
             </span>
           </div>
 

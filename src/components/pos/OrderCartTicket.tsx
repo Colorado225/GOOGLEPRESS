@@ -83,17 +83,25 @@ export const OrderCartTicket: React.FC = () => {
   };
 
   return (
-    <div className="card-3d rounded-xl overflow-hidden sticky top-3">
-      {/* Dark Ticket Header */}
-      <div className="bg-[#09090b] dark:bg-zinc-100 text-white dark:text-zinc-950 px-5 py-4 flex justify-between items-center border-b border-zinc-800">
-        <div>
-          <p className="font-bold text-[15px] tracking-tight">Ticket #TK-{nextTicketNumber}</p>
-          <p className="text-[12px] text-zinc-400 dark:text-zinc-500 mt-0.5">
-            {selectedCustomer?.name ?? 'Client à définir'} • {ticketDateTime}
+    <div className="card-3d rounded-2xl overflow-hidden lg:sticky lg:top-4">
+      {/* Atelier Ticket Header */}
+      <div className="px-5 py-4 border-b border-zinc-100 dark:border-zinc-800 flex justify-between items-center gap-3">
+        <div className="min-w-0">
+          <p className="font-display font-bold text-[16px] tracking-tight text-zinc-950 dark:text-zinc-50">
+            Ticket <span className="font-mono">#{String(nextTicketNumber).padStart(4, '0')}</span>
+          </p>
+          <p className="text-[12.5px] text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
+            {selectedCustomer?.name ?? 'Client à définir'} · {ticketDateTime}
           </p>
         </div>
-        <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-400 text-black dark:text-zinc-50 tracking-wide">
-          {remaining === 0 && finalTotal > 0 ? 'SOLDÉ ✓' : 'À ENCAISSER'}
+        <span
+          className={`text-[11.5px] font-semibold whitespace-nowrap shrink-0 ${
+            remaining === 0 && finalTotal > 0
+              ? 'text-emerald-600 dark:text-emerald-400'
+              : 'text-amber-600 dark:text-amber-400'
+          }`}
+        >
+          {remaining === 0 && finalTotal > 0 ? 'Soldé' : 'À encaisser'}
         </span>
       </div>
 
@@ -262,13 +270,13 @@ export const OrderCartTicket: React.FC = () => {
           </div>
 
           {/* Payment Method Selector */}
-          <div className="grid grid-cols-3 gap-1.5 font-semibold text-[12px] mb-2">
+          <div className="grid grid-cols-3 gap-1.5 font-semibold text-[12.5px] mb-2.5">
             <button
               type="button"
               onClick={() => setPaymentMethod('especes')}
-              className={`py-2 rounded-lg border transition-all ${
+              className={`min-h-[42px] rounded-xl border transition-colors ${
                 paymentMethod === 'especes'
-                  ? 'bg-zinc-900 text-white border-zinc-900 shadow-2xs dark:bg-zinc-100 dark:text-zinc-950 dark:border-zinc-100'
+                  ? 'bg-blue-600 text-white border-blue-600'
                   : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
               }`}
             >
@@ -277,20 +285,20 @@ export const OrderCartTicket: React.FC = () => {
             <button
               type="button"
               onClick={() => setPaymentMethod('wave')}
-              className={`py-2 rounded-lg transition-all flex items-center justify-center gap-1 ${
+              className={`min-h-[42px] rounded-xl border transition-colors flex items-center justify-center ${
                 paymentMethod === 'wave'
-                  ? 'bg-[#1DA1F2] text-white shadow-2xs ring-2 ring-blue-400'
-                  : 'bg-orange-500 hover:bg-orange-600 text-white'
+                  ? 'bg-sky-600 text-white border-sky-600'
+                  : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
               }`}
             >
-              <span>Wave</span> <span>🟠</span>
+              Wave
             </button>
             <button
               type="button"
               onClick={() => setPaymentMethod('momo')}
-              className={`py-2 rounded-lg border transition-all ${
+              className={`min-h-[42px] rounded-xl border transition-colors ${
                 paymentMethod === 'momo' || paymentMethod === 'om'
-                  ? 'bg-zinc-900 text-white border-zinc-900 shadow-2xs dark:bg-zinc-100 dark:text-zinc-950 dark:border-zinc-100'
+                  ? 'bg-amber-600 text-white border-amber-600'
                   : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
               }`}
             >
@@ -340,15 +348,14 @@ export const OrderCartTicket: React.FC = () => {
             spread: 70,
             colors: ['#2563EB', '#0D9488', '#F59E0B', '#10B981'],
           }}
-          className={`w-full font-bold rounded-lg py-3 text-[14.5px] transition-all flex items-center justify-center gap-2 shadow-md cursor-pointer ${
+          className={`w-full min-h-[48px] font-semibold rounded-xl py-3 text-[14.5px] transition-colors flex items-center justify-center gap-2 cursor-pointer ${
             cartLines.length === 0 || deliveryDetailsMissing
-              ? 'bg-zinc-300 dark:bg-zinc-600 text-zinc-500 dark:text-zinc-400 cursor-not-allowed'
-              : 'bg-[#09090b] dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-zinc-200 text-white dark:text-zinc-950 active:scale-[0.99]'
+              ? 'bg-zinc-200 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 cursor-not-allowed'
+              : 'bg-blue-600 hover:bg-blue-700 text-white active:scale-[0.99]'
           }`}
         >
           <Check className="w-4 h-4" />
-          <span>✓ Valider la réception</span>
-          <Sparkles className="w-4 h-4 text-yellow-300" />
+          <span>Valider la réception</span>
         </ConfettiButton>
 
         {/* Message client à copier manuellement après validation */}
