@@ -3495,6 +3495,194 @@ try {
     }, /pickup_requests_location_bounds_chk|check constraint/i);
   });
 
+
+  // ---------------------------------------------------------------------------
+  // Ramassage avec vêtements déclarés (migration 20261030200000)
+  // ---------------------------------------------------------------------------
+
+  const isoPlusDays = (days) => {
+    const date = new Date();
+    date.setDate(date.getDate() + days);
+    return date.toISOString().slice(0, 10);
+  };
+
+  const pickupWithOrderCall = (key, lines, overrides = {}) => ({
+    sql: `
+        select id, status, declared_order_id,
+               declared_total_xof::int as declared_total_xof,
+               declared_ticket_label, declared_lines_count,
+               location_latitude, location_longitude
+        from public.create_my_pickup_with_order(
+          $1::uuid, $2::uuid, $3::jsonb, $4::timestamptz, $5::date, $6,
+          $7, $8, $9::date, $10, $11, $12, $13, $14, $15, $16, $17,
+          $18::timestamptz
+        )`,
+    params: [
+      bridge.shopA1,
+      bridge.customerA,
+      JSON.stringify(lines),
+      overrides.promisedAt ?? `${isoPlusDays(3)}T12:00:00Z`,
+      overrides.deliveryDate ?? isoPlusDays(3),
+      overrides.deliverySlot ?? '14:00-16:00',
+      overrides.address ?? '15 rue des Vêtements, Cocody',
+      null,
+      overrides.requestedDate ?? isoPlusDays(1),
+      '08:00-10:00',
+      1,
+      "Appeler à l'arrivée",
+      key,
+      overrides.withoutGps ? null : 5.359987,
+      overrides.withoutGps ? null : -4.008312,
+      overrides.withoutGps ? null : 12,
+      overrides.withoutGps ? null : 'device',
+      overrides.withoutGps ? null : (overrides.recordedAt ?? new Date().toISOString()),
+    ],
+  });
+  const workflowLines = [
+    { legacy_key: 'pressing:lavage:c1', quantity: 2 },
+    { legacy_key: 'pressing:lavage:kilo', quantity: 1.5 },
+  ];
+  let bridgeWorkflowPickupId;
+  let bridgeWorkflowOrderId;
+  let bridgeWorkflowRecordedAt;
+
+  await check('ramassage avec vêtements : commande chiffrée serveur et demande liée, en une transaction', async () => {
+    const ordersBefore = await db.query(
+      `select count(*)::int as c from public.orders where shop_id = '${bridge.shopA1}'`
+    );
+    const call = pickupWithOrderCall('workflow-pickup-1', workflowLines);
+    const created = await queryAs(bridge.client, call.sql, call.params);
+    const row = created.rows[0];
+    assert.equal(row.status, 'pending');
+    assert.ok(row.declared_order_id, 'la commande déclarée est liée');
+    // 2 × 1500 + 1,5 kg × 1200 = 4800 ; −5 % fidélité (240) ; + ramassage
+    // (1500, réglage poussé par un contrôle antérieur de cette suite) +
+    // livraison (1000) = 7060.
+    assert.equal(row.declared_total_xof, 7060);
+    assert.equal(row.declared_lines_count, 2);
+    assert.ok(row.declared_ticket_label, 'le ticket déclaré est figé sur la demande');
+    assert.equal(Number(row.location_latitude), 5.359987);
+    bridgeWorkflowPickupId = row.id;
+    bridgeWorkflowOrderId = row.declared_order_id;
+
+    const order = await db.query(
+      `select origin, status, total_xof::int as total_xof,
+              subtotal_xof::int as subtotal_xof, discount_xof::int as discount_xof,
+              collection_fee_xof::int as collection_fee_xof,
+              delivery_fee_xof::int as delivery_fee_xof,
+              lines, ticket_label, collection_date::text as collection_date,
+              delivery_date::text as delivery_date
+       from public.orders where id = $1`,
+      [row.declared_order_id]
+    );
+    const orderRow = order.rows[0];
+    assert.equal(orderRow.origin, 'customer_portal');
+    assert.equal(orderRow.status, 'received');
+    assert.equal(orderRow.total_xof, 7060);
+    assert.equal(orderRow.subtotal_xof, 4800);
+    assert.equal(orderRow.discount_xof, 240);
+    assert.equal(orderRow.collection_fee_xof, 1500);
+    assert.equal(orderRow.delivery_fee_xof, 1000);
+    assert.equal(orderRow.ticket_label, row.declared_ticket_label);
+    assert.equal(orderRow.collection_date, isoPlusDays(1));
+    assert.equal(orderRow.delivery_date, isoPlusDays(3));
+    const canonical = orderRow.lines;
+    assert.equal(canonical.length, 2);
+    assert.equal(Number(canonical[0].subtotal), 3000);
+    assert.equal(Number(canonical[1].subtotal), 1800);
+    assert.equal(Number(canonical[1].quantity), 1.5);
+
+    const ordersAfter = await db.query(
+      `select count(*)::int as c from public.orders where shop_id = '${bridge.shopA1}'`
+    );
+    assert.equal(ordersAfter.rows[0].c, ordersBefore.rows[0].c + 1);
+
+    const pickupRow = await db.query(
+      `select location_recorded_at from public.pickup_requests where id = $1`,
+      [row.id]
+    );
+    bridgeWorkflowRecordedAt = pickupRow.rows[0].location_recorded_at;
+  });
+
+  await check('ramassage avec vêtements : reprise idempotente sans doublon de commande ni de demande', async () => {
+    const ordersBefore = await db.query(
+      `select count(*)::int as c from public.orders where shop_id = '${bridge.shopA1}'`
+    );
+    const call = pickupWithOrderCall('workflow-pickup-1', workflowLines, {
+      // Même horodatage GPS que la création : la reprise est à l'identique.
+      recordedAt: new Date(bridgeWorkflowRecordedAt).toISOString(),
+    });
+    const replay = await queryAs(bridge.client, call.sql, call.params);
+    assert.equal(replay.rows[0].id, bridgeWorkflowPickupId);
+    assert.equal(replay.rows[0].declared_order_id, bridgeWorkflowOrderId);
+    const ordersAfter = await db.query(
+      `select count(*)::int as c from public.orders where shop_id = '${bridge.shopA1}'`
+    );
+    assert.equal(ordersAfter.rows[0].c, ordersBefore.rows[0].c);
+  });
+
+  await expectFailure('ramassage avec vêtements : même clé mais adresse différente', async () => {
+    const call = pickupWithOrderCall('workflow-pickup-1', workflowLines, {
+      address: '99 autre rue, Cocody',
+      recordedAt: new Date(bridgeWorkflowRecordedAt).toISOString(),
+    });
+    await queryAs(bridge.client, call.sql, call.params);
+  }, /clé d’idempotence/i);
+
+  await check('ramassage avec vêtements : prestation inconnue annule tout (aucune demande orphelle)', async () => {
+    const ordersBefore = await db.query(
+      `select count(*)::int as c from public.orders where shop_id = '${bridge.shopA1}'`
+    );
+    const call = pickupWithOrderCall('workflow-pickup-unknown', [
+      { legacy_key: 'pressing:lavage:introuvable', quantity: 1 },
+    ]);
+    await assert.rejects(
+      queryAs(bridge.client, call.sql, call.params),
+      /absente ou inactive|introuvable/i
+    );
+    const ordersAfter = await db.query(
+      `select count(*)::int as c from public.orders where shop_id = '${bridge.shopA1}'`
+    );
+    assert.equal(ordersAfter.rows[0].c, ordersBefore.rows[0].c);
+    const orphan = await db.query(
+      `select id from public.pickup_requests where idempotency_key = 'workflow-pickup-unknown'`
+    );
+    assert.equal(orphan.rows.length, 0);
+  });
+
+  await expectFailure('ramassage avec vêtements : quantité fractionnaire refusée à la pièce', async () => {
+    const call = pickupWithOrderCall('workflow-pickup-frac', [
+      { legacy_key: 'pressing:lavage:c1', quantity: 1.5 },
+    ]);
+    await queryAs(bridge.client, call.sql, call.params);
+  }, /quantité entière/i);
+
+  await expectFailure('ramassage avec vêtements : retour avant le ramassage refusé', async () => {
+    const call = pickupWithOrderCall('workflow-pickup-return', workflowLines, {
+      promisedAt: `${isoPlusDays(1)}T12:00:00Z`,
+      deliveryDate: isoPlusDays(1),
+      requestedDate: isoPlusDays(2),
+    });
+    await queryAs(bridge.client, call.sql, call.params);
+  }, /retour souhaitée/i);
+
+  await expectFailure('ramassage avec vêtements : fiche non liée refusée', async () => {
+    const call = pickupWithOrderCall('workflow-pickup-unliked', workflowLines);
+    await queryAs(bridge.otherClient, call.sql, call.params);
+  }, /non rattachée|introuvable/i);
+
+  await check('ramassage avec vêtements sans GPS : demande manuelle liée, GPS absent', async () => {
+    const call = pickupWithOrderCall('workflow-pickup-nogps', [
+      { legacy_key: 'pressing:lavage:c1', quantity: 1 },
+    ], { withoutGps: true });
+    const created = await queryAs(bridge.client, call.sql, call.params);
+    assert.ok(created.rows[0].declared_order_id);
+    assert.equal(created.rows[0].location_latitude, null);
+    assert.equal(created.rows[0].location_longitude, null);
+    // 1500 − 75 (5 %) + 1500 (réglage agence) + 1000 = 3925.
+    assert.equal(created.rows[0].declared_total_xof, 3925);
+  });
+
   console.log(`\nPhase 0 PGlite : ${passed} vérifications réussies.`);
 } catch (error) {
   console.error(`\nÉchec Phase 0 PGlite : ${error?.message ?? error}`);

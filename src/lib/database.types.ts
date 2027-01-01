@@ -1908,6 +1908,10 @@ export type Database = {
           "location_accuracy_m": number | null;
           "location_source": string | null;
           "location_recorded_at": string | null;
+          "declared_order_id": string | null;
+          "declared_total_xof": number | null;
+          "declared_ticket_label": string | null;
+          "declared_lines_count": number | null;
         };
         Insert: {
           "id"?: string;
@@ -1936,6 +1940,10 @@ export type Database = {
           "location_accuracy_m"?: number | null;
           "location_source"?: string | null;
           "location_recorded_at"?: string | null;
+          "declared_order_id"?: string | null;
+          "declared_total_xof"?: number | null;
+          "declared_ticket_label"?: string | null;
+          "declared_lines_count"?: number | null;
         };
         Update: {
           "id"?: string;
@@ -1964,8 +1972,19 @@ export type Database = {
           "location_accuracy_m"?: number | null;
           "location_source"?: string | null;
           "location_recorded_at"?: string | null;
+          "declared_order_id"?: string | null;
+          "declared_total_xof"?: number | null;
+          "declared_ticket_label"?: string | null;
+          "declared_lines_count"?: number | null;
         };
         Relationships: [
+          {
+            foreignKeyName: "pickup_requests_declared_order_id_fkey";
+            columns: ["declared_order_id"];
+            isOneToOne: false;
+            referencedRelation: "orders";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "pickup_requests_organization_id_customer_id_fkey";
             columns: ["organization_id","customer_id"];
@@ -3705,6 +3724,29 @@ export type Database = {
         Args: {
           "p_shop_id": string;
           "p_customer_id": string;
+          "p_address": string;
+          "p_address_details": string;
+          "p_requested_date": string;
+          "p_requested_time_slot": string;
+          "p_estimated_bags": number;
+          "p_instructions": string;
+          "p_idempotency_key": string;
+          "p_location_latitude": number;
+          "p_location_longitude": number;
+          "p_location_accuracy_m": number;
+          "p_location_source": string;
+          "p_location_recorded_at": string;
+        };
+        Returns: Database["public"]["Tables"]["pickup_requests"]["Row"];
+      };
+      "create_my_pickup_with_order": {
+        Args: {
+          "p_shop_id": string;
+          "p_customer_id": string;
+          "p_lines": Json;
+          "p_promised_at": string;
+          "p_delivery_date": string;
+          "p_delivery_time_slot": string;
           "p_address": string;
           "p_address_details": string;
           "p_requested_date": string;
