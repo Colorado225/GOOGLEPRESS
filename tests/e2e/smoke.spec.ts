@@ -199,6 +199,9 @@ test.describe('PressingPro — parcours critiques', () => {
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
     const pdfText = (await readFile(pdfPath!)).toString('latin1');
     expect(pdfText.startsWith('%PDF')).toBe(true);
+    // Un PDF vectoriel de ticket complet pèse plusieurs Ko (un PDF blanc
+    // issu d'une capture transparente serait quasi vide).
+    expect(pdfText.length).toBeGreaterThan(3000);
     const mediaBox = pdfText.match(/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/);
     expect(mediaBox).not.toBeNull();
     const [pageWidthPt, pageHeightPt] = [Number(mediaBox![1]), Number(mediaBox![2])];

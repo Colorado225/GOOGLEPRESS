@@ -325,6 +325,9 @@ export const ReceiptTicket: React.FC<ReceiptTicketProps> = ({ order, variant, cu
                       ? ` • Poids couvert : ${formatQty(line.weightKg)} kg`
                       : ''}
                     {line.color ? ` • Couleur : ${line.color}` : ''}
+                    {line.finishes && line.finishes.length > 0
+                      ? ` • ${line.finishes.map((finish) => finish.label).join(', ')}`
+                      : ''}
                   </p>
                   {line.notes && (
                     <p className="text-[10.5px] italic text-zinc-700 dark:text-zinc-300">↳ {line.notes}</p>
