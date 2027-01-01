@@ -125,8 +125,8 @@ export async function syncRemoteCatalog(
   // des prix (le catalogue reste utilisable, sans photo côté client).
   try {
     await syncRemoteCatalogImages(shopId, shopSettings, resolved);
-  } catch {
-    // Volontairement silencieux : voir commentaire ci-dessus.
+  } catch (imageError) {
+    console.warn('[catalogue] photos du catalogue client non synchronisées', imageError);
   }
 
   return {
@@ -141,21 +141,28 @@ export async function syncRemoteCatalog(
 export const MAX_CATALOG_IMAGE_CHARS = 262144;
 
 /**
- * Miniatures des vêtements personnalisés avec photo, par clé de catalogue
- * (`pressing:<service>:<vêtement>`). Les photos trop lourdes sont ignorées.
+ * Miniatures du comptoir, par clé de catalogue (`pressing:<service>:<vêtement>`).
+ *
+ * Source : le catalogue complet (`getGarmentCatalog`), donc les photos ajoutées
+ * aux vêtements standard (surcharges `catalogOverrides`) comme aux vêtements
+ * personnalisés. Les photos trop lourdes sont ignorées et comptées.
  */
 export const buildRemoteCatalogImages = (
   shopSettings: ShopSettings
-): Array<{ legacy_key: string; image_url: string }> => {
+): { images: Array<{ legacy_key: string; image_url: string }>; skipped: number } => {
+  const garments = getGarmentCatalog(shopSettings);
   const pressingKeys = new Set(
-    buildPressingCatalogEntries(getGarmentCatalog(shopSettings), shopSettings.pressing).map(
-      (entry) => entry.legacyKey
-    )
+    buildPressingCatalogEntries(garments, shopSettings.pressing).map((entry) => entry.legacyKey)
   );
   const images: Array<{ legacy_key: string; image_url: string }> = [];
-  for (const garment of shopSettings.customGarments) {
-    const image = garment.imageDataUrl;
-    if (!image || image.length > MAX_CATALOG_IMAGE_CHARS) continue;
+  let skipped = 0;
+  for (const garment of garments) {
+    const image = garment.image;
+    if (!image) continue;
+    if (image.length > MAX_CATALOG_IMAGE_CHARS) {
+      skipped += 1;
+      continue;
+    }
     for (const service of shopSettings.pressing.services) {
       const legacyKey = `pressing:${service.id}:${garment.id}`;
       if (pressingKeys.has(legacyKey)) {
@@ -163,7 +170,7 @@ export const buildRemoteCatalogImages = (
       }
     }
   }
-  return images;
+  return { images, skipped };
 };
 
 /** Pousse les miniatures du comptoir vers le catalogue client (personnel habilité). */
@@ -173,7 +180,10 @@ export async function syncRemoteCatalogImages(
   client?: Client | null
 ): Promise<number> {
   const resolved = requireSupabaseClient(client);
-  const images = buildRemoteCatalogImages(shopSettings);
+  const { images, skipped } = buildRemoteCatalogImages(shopSettings);
+  if (skipped > 0) {
+    console.warn(`[catalogue] ${skipped} photo(s) trop lourde(s) ignorée(s) pour le catalogue client`);
+  }
   if (images.length === 0) return 0;
   // La RPC n'est pas dans les types générés tant que la migration n'est pas appliquée.
   const { data, error } = await (
