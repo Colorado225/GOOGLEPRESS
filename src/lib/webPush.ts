@@ -27,6 +27,29 @@ export const urlBase64ToUint8Array = (base64: string): Uint8Array<ArrayBuffer> =
   return output;
 };
 
+/**
+ * Colonnes que le rôle « authenticated » peut modifier sur push_subscriptions
+ * (migration 20261028090300_phase0_rls.sql). Toute autre colonne est refusée.
+ */
+export const PUSH_SUBSCRIPTION_UPDATABLE_COLUMNS = [
+  'subscription_keys',
+  'user_agent',
+  'device_label',
+  'is_revoked',
+  'last_seen_at',
+] as const;
+
+export const buildPushSubscriptionUpdate = (input: {
+  keys: { p256dh: string; auth: string };
+  userAgent: string;
+  now: string;
+}) => ({
+  subscription_keys: input.keys,
+  user_agent: input.userAgent,
+  is_revoked: false,
+  last_seen_at: input.now,
+});
+
 /** Le téléphone ou le poste est-il déjà abonné aux alertes ? */
 export const hasPushSubscription = async (): Promise<boolean> => {
   if (!isWebPushSupported() || !isWebPushConfigured()) return false;
@@ -64,18 +87,42 @@ export const subscribeStaffDevice = async (): Promise<'subscribed' | 'denied'> =
   if (!keys?.p256dh || !keys?.auth) throw new Error('Abonnement push incomplet.');
 
   const now = new Date().toISOString();
-  const { error } = await supabase.from('push_subscriptions').upsert(
-    {
+  const keysJson = { p256dh: keys.p256dh, auth: keys.auth };
+  const userAgent = navigator.userAgent.slice(0, 300);
+
+  // Le rôle « authenticated » ne peut modifier que certaines colonnes de
+  // push_subscriptions (pas user_id ni updated_at) : on ne fait donc pas
+  // d'upsert. Abonnement existant -> mise à jour limitée ; sinon insertion.
+  const { data: existing, error: lookupError } = await supabase
+    .from('push_subscriptions')
+    .select('id')
+    .eq('endpoint', subscription.endpoint)
+    .maybeSingle();
+  if (lookupError) throw new Error(lookupError.message);
+
+  if (existing) {
+    const { error } = await supabase
+      .from('push_subscriptions')
+      .update(buildPushSubscriptionUpdate({ keys: keysJson, userAgent, now }))
+      .eq('id', existing.id);
+    if (error) throw new Error(error.message);
+  } else {
+    const { error } = await supabase.from('push_subscriptions').insert({
       user_id: userId,
       endpoint: subscription.endpoint,
-      subscription_keys: { p256dh: keys.p256dh, auth: keys.auth },
-      user_agent: navigator.userAgent.slice(0, 300),
+      subscription_keys: keysJson,
+      user_agent: userAgent,
       is_revoked: false,
       last_seen_at: now,
       updated_at: now,
-    },
-    { onConflict: 'endpoint' }
-  );
-  if (error) throw new Error(error.message);
+    });
+    if (error) {
+      throw new Error(
+        error.code === '23505'
+          ? 'Cet appareil est déjà lié à un autre compte. Déconnectez-le puis réessayez.'
+          : error.message
+      );
+    }
+  }
   return 'subscribed';
 };
