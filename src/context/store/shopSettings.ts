@@ -179,7 +179,17 @@ export const useShopSettingsStore = ({
         return;
       }
       if (result.hasSnapshot) {
-        if (!settingsTouchedRef.current) setShopSettings(result.settings);
+        if (!settingsTouchedRef.current) {
+          setShopSettings(result.settings);
+          // Catalogue client (prix et photos) remis à niveau à chaque ouverture
+          // du comptoir : les photos des vêtements personnalisés remontent sans
+          // action manuelle. Sauté si une modification locale est en attente.
+          try {
+            await syncRemoteCatalog(shopId, result.settings);
+          } catch (catalogError) {
+            console.warn("[catalogue] synchronisation à l'ouverture ignorée", catalogError);
+          }
+        }
         setSettingsSync({
           status: "saved",
           error: null,
