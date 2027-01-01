@@ -14,6 +14,11 @@ import {
   readPressingSlugFromSearch,
   validateCustomerLogin,
   validateCustomerRegistration,
+  clearPendingInvitationToken,
+  normalizeInvitationToken,
+  readInvitationTokenFromSearch,
+  readPendingInvitationToken,
+  savePendingInvitationToken,
   validateNewPassword,
 } from '../../src/lib/customerAuth';
 
@@ -146,5 +151,58 @@ describe('customerAuth slug public pressing', () => {
       '/client?tab=orders&pressing=alpha-cocody'
     );
     expect(buildCustomerPathWithPressing('/client', 'bad slug!')).toBe('/client');
+  });
+});
+
+
+describe('customerAuth lien de rattachement unique', () => {
+  const validToken = 'aB3-_'.repeat(9).slice(0, 43);
+
+  it('normalise et rejette les jetons malformés', () => {
+    expect(normalizeInvitationToken(validToken)).toBe(validToken);
+    expect(normalizeInvitationToken(`  ${validToken}  `)).toBe(validToken);
+    expect(normalizeInvitationToken('trop-court')).toBeNull();
+    expect(normalizeInvitationToken('a'.repeat(39))).toBeNull();
+    expect(normalizeInvitationToken(`${'a'.repeat(43)}!`)).toBeNull();
+    expect(normalizeInvitationToken(null)).toBeNull();
+    expect(normalizeInvitationToken(undefined)).toBeNull();
+  });
+
+  it('lit le jeton depuis la chaîne de requête', () => {
+    expect(
+      readInvitationTokenFromSearch(`?invitation=${validToken}&pressing=alpha`)
+    ).toBe(validToken);
+    expect(readInvitationTokenFromSearch('?pressing=alpha')).toBeNull();
+    expect(readInvitationTokenFromSearch('')).toBeNull();
+  });
+
+  it('conserve le jeton en attente dans le stockage local puis l’efface', () => {
+    const store = new Map<string, string>();
+    const fakeWindow = {
+      localStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          store.set(key, value);
+        },
+        removeItem: (key: string) => {
+          store.delete(key);
+        },
+      },
+    };
+    const holder = globalThis as Record<string, unknown>;
+    const hadWindow = 'window' in holder;
+    const previous = holder.window;
+    holder.window = fakeWindow;
+    try {
+      savePendingInvitationToken(validToken);
+      expect(readPendingInvitationToken()).toBe(validToken);
+      savePendingInvitationToken('invalide!');
+      expect(readPendingInvitationToken()).toBe(validToken);
+      clearPendingInvitationToken();
+      expect(readPendingInvitationToken()).toBeNull();
+    } finally {
+      if (hadWindow) holder.window = previous;
+      else delete holder.window;
+    }
   });
 });

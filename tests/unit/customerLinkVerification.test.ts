@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildCustomerInvitationUrl,
+  buildCustomerLinkInvitationUrl,
+  generateCustomerLinkInvitationToken,
+  hashCustomerLinkInvitationToken,
   canManageCustomerLinkRequests,
   countUnreadNotifications,
   formatPhoneDisplay,
@@ -109,5 +112,37 @@ describe('customerLinkVerification lien d’invitation pressing', () => {
       buildCustomerInvitationUrl('https://pressing.example', 'INVALID!')
     ).toBeNull();
     expect(buildCustomerInvitationUrl('', 'alpha-cocody')).toBeNull();
+  });
+});
+
+
+describe('customerLinkVerification liens uniques', () => {
+  it('génère des jetons opaques uniques de 43 caractères', () => {
+    const first = generateCustomerLinkInvitationToken();
+    const second = generateCustomerLinkInvitationToken();
+    expect(first).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(second).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(first).not.toBe(second);
+  });
+
+  it('hache les jetons en SHA-256 hexadécimal déterministe', async () => {
+    const digest = await hashCustomerLinkInvitationToken('abc');
+    expect(digest).toBe(
+      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+    );
+    expect(digest).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('construit le lien de rattachement pointant vers l’inscription', () => {
+    const token = generateCustomerLinkInvitationToken();
+    expect(
+      buildCustomerLinkInvitationUrl('https://pressing.example/', token)
+    ).toBe(
+      `https://pressing.example/client/inscription?invitation=${token}`
+    );
+    expect(
+      buildCustomerLinkInvitationUrl('https://pressing.example', 'trop-court')
+    ).toBeNull();
+    expect(buildCustomerLinkInvitationUrl('', token)).toBeNull();
   });
 });

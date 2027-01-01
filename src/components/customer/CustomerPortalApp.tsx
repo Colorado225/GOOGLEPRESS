@@ -7,8 +7,10 @@ import {
   CUSTOMER_PASSWORD_PATH,
   buildCustomerPathWithPressing,
   getCustomerRouteTitle,
+  readInvitationTokenFromSearch,
   readPendingPressingSlug,
   readPressingSlugFromSearch,
+  savePendingInvitationToken,
   savePendingPressingSlug,
   type CustomerRoute,
 } from '../../lib/customerAuth';
@@ -46,6 +48,10 @@ export const CustomerPortalApp: React.FC<CustomerPortalAppProps> = ({
     const slugFromUrl = readPressingSlugFromSearch(window.location.search);
     if (slugFromUrl) {
       savePendingPressingSlug(slugFromUrl);
+    }
+    const invitationToken = readInvitationTokenFromSearch(window.location.search);
+    if (invitationToken) {
+      savePendingInvitationToken(invitationToken);
     }
   }, [route]);
 

@@ -124,8 +124,8 @@ try {
       join pg_namespace n on n.oid = c.relnamespace
       where n.nspname = 'public' and c.relkind = 'r'
     `);
-    assert.equal(result.rows[0].total, 57);
-    assert.equal(result.rows[0].protected, 57);
+    assert.equal(result.rows[0].total, 58);
+    assert.equal(result.rows[0].protected, 58);
   });
 
   await check('chaque propriétaire ne voit que ses agences', async () => {
@@ -3143,6 +3143,220 @@ try {
     assert.equal(delivered.rows[0].status, 'delivered');
     assert.ok(delivered.rows[0].delivered_at);
   });
+
+
+  // ---------------------------------------------------------------------------
+  // Liens de rattachement uniques émis par le pressing
+  // ---------------------------------------------------------------------------
+
+  const invTestIds = {
+    clientFresh: '00000000-0000-4000-8000-000000000601',
+    clientLimit: '00000000-0000-4000-8000-000000000602',
+    ownerC: '00000000-0000-4000-8000-000000000603',
+    custInvA: '60000000-0000-4000-8000-000000000601',
+    custInvA2: '60000000-0000-4000-8000-000000000602',
+    custInvLimitA: '60000000-0000-4000-8000-000000000604',
+    custInvLimitB: '60000000-0000-4000-8000-000000000605',
+    custInvLimitB2: '60000000-0000-4000-8000-000000000606',
+    custInvLimitC: '60000000-0000-4000-8000-000000000607',
+    orgC: '10000000-0000-4000-8000-000000006001',
+    shopC1: '20000000-0000-4000-8000-000000006001',
+  };
+  const invHash = (ch) => ch.repeat(64);
+
+  await db.exec(`
+    insert into auth.users (id, email, phone, raw_user_meta_data) values
+      ('${invTestIds.clientFresh}', 'lien-unique@example.test', '+2250700000601', '{"full_name":"Cliente Lien Unique"}'::jsonb),
+      ('${invTestIds.clientLimit}', 'cliente-limite@example.test', '+2250700000612', '{"full_name":"Cliente Limite"}'::jsonb),
+      ('${invTestIds.ownerC}', 'proprietaire-c@example.test', '+2250700000603', '{"full_name":"Propriétaire C"}'::jsonb);
+
+    insert into public.profiles (user_id, display_name) values
+      ('${invTestIds.clientFresh}', 'Cliente Lien Unique'),
+      ('${invTestIds.clientLimit}', 'Cliente Limite'),
+      ('${invTestIds.ownerC}', 'Propriétaire C')
+    on conflict (user_id) do nothing;
+
+    insert into public.organizations (id, name, slug) values
+      ('${invTestIds.orgC}', 'Pressing Gamma Fictif', 'gamma-fictif');
+
+    insert into public.shops (id, organization_id, name, slug, country_code, opening_hours, time_zone) values
+      ('${invTestIds.shopC1}', '${invTestIds.orgC}', 'Gamma Plateau', 'gamma-plateau-fictif', 'CI', '{}'::jsonb, 'Africa/Abidjan');
+
+    insert into public.memberships (organization_id, shop_id, user_id, role) values
+      ('${invTestIds.orgC}', null, '${invTestIds.ownerC}', 'organization_owner');
+
+    insert into public.customers (id, organization_id, full_name, phone_display, phone_e164, address) values
+      ('${invTestIds.custInvA}', '${linkTestIds.orgA}', 'Cliente Lien Unique', '07 00 00 06 01', '+2250700000601', 'Cocody'),
+      ('${invTestIds.custInvA2}', '${linkTestIds.orgA}', 'Autre Fiche A', '07 00 00 06 02', '+2250700000602', 'Cocody'),
+      ('${invTestIds.custInvLimitA}', '${linkTestIds.orgA}', 'Limite A', '07 00 00 06 04', '+2250700000604', 'Cocody'),
+      ('${invTestIds.custInvLimitB}', '${linkTestIds.orgB}', 'Limite B', '07 00 00 06 05', '+2250700000605', 'Marcory'),
+      ('${invTestIds.custInvLimitB2}', '${linkTestIds.orgB}', 'Limite B2', '07 00 00 06 06', '+2250700000606', 'Marcory'),
+      ('${invTestIds.custInvLimitC}', '${invTestIds.orgC}', 'Limite C', '07 00 00 06 07', '+2250700000607', 'Plateau');
+  `);
+
+  await expectFailure('un anonyme ne peut pas émettre de lien unique', async () => {
+    await asRole('anon', null, () =>
+      db.query(`select public.create_customer_link_invitation('${linkTestIds.shopA1}', '${invTestIds.custInvA}', '${invHash('a')}')`)
+    );
+  }, /permission denied|Session/i);
+
+  await expectFailure('un caissier ne peut pas émettre de lien unique', async () => {
+    await queryAs(users.cashierA1, `select public.create_customer_link_invitation('${linkTestIds.shopA1}', '${invTestIds.custInvA}', '${invHash('a')}')`);
+  }, /non émissible/i);
+
+  await expectFailure('l’émission refuse une fiche sans numéro E.164', async () => {
+    await queryAs(linkTestIds.managerA1, `select public.create_customer_link_invitation('${linkTestIds.shopA1}', '${linkTestIds.custNoPhoneA}', '${invHash('b')}')`);
+  }, /numéro de téléphone normalisé/i);
+
+  await expectFailure('un compte authentifié ne peut pas insérer directement un lien unique', async () => {
+    await queryAs(linkTestIds.managerA1, `
+      insert into public.customer_link_invitations (organization_id, shop_id, customer_id, token_hash, created_by, expires_at)
+      values ('${linkTestIds.orgA}', '${linkTestIds.shopA1}', '${invTestIds.custInvA}', '${invHash('d')}', '${linkTestIds.managerA1}', now() + interval '1 hour')
+    `);
+  }, /permission denied/i);
+
+  let invAcceptedId;
+  await check('l’émission stocke l’empreinte seule et supplante les liens en attente', async () => {
+    const first = await queryAs(linkTestIds.managerA1, `select public.create_customer_link_invitation('${linkTestIds.shopA1}', '${invTestIds.custInvA}', '${invHash('d')}') as res`);
+    assert.ok(first.rows[0].res.id);
+    assert.ok(first.rows[0].res.expires_at);
+    const second = await queryAs(linkTestIds.managerA1, `select public.create_customer_link_invitation('${linkTestIds.shopA1}', '${invTestIds.custInvA}', '${invHash('e')}') as res`);
+    invAcceptedId = second.rows[0].res.id;
+    const rows = await queryAs(linkTestIds.managerA1, `
+      select token_hash, invited_phone_e164, revoked_at, accepted_at
+      from public.customer_link_invitations
+      where customer_id = '${invTestIds.custInvA}'
+      order by created_at
+    `);
+    assert.equal(rows.rows.length, 2);
+    assert.equal(rows.rows[0].token_hash, invHash('d'));
+    assert.ok(rows.rows[0].revoked_at, 'le premier lien doit être supplanté (révoqué)');
+    assert.equal(rows.rows[1].token_hash, invHash('e'));
+    assert.equal(rows.rows[1].invited_phone_e164, '+2250700000601');
+    assert.equal(rows.rows[1].accepted_at, null);
+  });
+
+  await expectFailure('l’activation exige une session authentifiée', async () => {
+    await asRole('anon', null, () =>
+      db.query(`select public.accept_customer_link_invitation('${invHash('e')}')`)
+    );
+  }, /permission denied|Session/i);
+
+  await expectFailure('l’émetteur ne peut pas activer son propre lien', async () => {
+    await queryAs(linkTestIds.managerA1, `select public.accept_customer_link_invitation('${invHash('e')}')`);
+  }, /propre compte/i);
+
+  await check('l’activation relie le compte à la fiche préparée et notifie le client', async () => {
+    const res = await queryAs(invTestIds.clientFresh, `select public.accept_customer_link_invitation('${invHash('e')}') as res`);
+    assert.equal(res.rows[0].res.already_linked, false);
+    assert.equal(res.rows[0].res.organization_name, 'Pressing Alpha Fictif');
+    const links = await queryAs(invTestIds.clientFresh, `
+      select verified_phone_e164, status from public.customer_account_links
+      where customer_id = '${invTestIds.custInvA}'
+    `);
+    assert.equal(links.rows.length, 1);
+    assert.equal(links.rows[0].verified_phone_e164, '+2250700000601');
+    assert.equal(links.rows[0].status, 'active');
+    const notif = await db.query(
+      `select payload ->> 'event_type' as event_type
+       from public.notification_outbox
+       where event_key = $1`,
+      [`customer-link-invitation-accepted:${invAcceptedId}`]
+    );
+    assert.equal(notif.rows.length, 1);
+    assert.equal(notif.rows[0].event_type, 'customer_link_request.invitation_accepted');
+  });
+
+  await expectFailure('l’émission refuse une fiche déjà rattachée par un lien actif', async () => {
+    await queryAs(linkTestIds.managerA1, `select public.create_customer_link_invitation('${linkTestIds.shopA1}', '${invTestIds.custInvA}', '${invHash('c')}')`);
+  }, /déjà rattachée/i);
+
+  await check('la réutilisation par le même client est idempotente', async () => {
+    const res = await queryAs(invTestIds.clientFresh, `select public.accept_customer_link_invitation('${invHash('e')}') as res`);
+    assert.equal(res.rows[0].res.already_linked, true);
+  });
+
+  await expectFailure('un autre compte ne peut pas réutiliser un lien consommé', async () => {
+    await queryAs(invTestIds.clientLimit, `select public.accept_customer_link_invitation('${invHash('e')}')`);
+  }, /déjà été utilisé/i);
+
+  await check('la révocation par l’émetteur invalide le lien', async () => {
+    const created = await queryAs(linkTestIds.managerA1, `select public.create_customer_link_invitation('${linkTestIds.shopA1}', '${invTestIds.custInvA2}', '${invHash('1')}') as res`);
+    const res = await queryAs(linkTestIds.managerA1, `select public.revoke_customer_link_invitation('${created.rows[0].res.id}') as res`);
+    assert.equal(res.rows[0].res.revoked, true);
+  });
+
+  await expectFailure('un lien révoqué ne peut plus être activé', async () => {
+    await queryAs(invTestIds.clientLimit, `select public.accept_customer_link_invitation('${invHash('1')}')`);
+  }, /révoqué/i);
+
+  await expectFailure('la révocation est refusée hors de l’agence émettrice', async () => {
+    const created = await queryAs(linkTestIds.managerA1, `select public.create_customer_link_invitation('${linkTestIds.shopA1}', '${invTestIds.custInvA2}', '${invHash('2')}') as res`);
+    await queryAs(users.ownerB, `select public.revoke_customer_link_invitation('${created.rows[0].res.id}')`);
+  }, /introuvable ou inaccessible/i);
+
+  await db.exec(`
+    insert into public.customer_link_invitations (organization_id, shop_id, customer_id, invited_phone_e164, token_hash, created_by, expires_at, created_at)
+    values ('${linkTestIds.orgA}', '${linkTestIds.shopA1}', '${linkTestIds.custReorderedA}', '+2250787654321', '${invHash('3')}', '${users.ownerA}', now() - interval '1 day', now() - interval '2 days')
+  `);
+
+  await expectFailure('un lien expiré ne peut plus être activé', async () => {
+    await queryAs(invTestIds.clientLimit, `select public.accept_customer_link_invitation('${invHash('3')}')`);
+  }, /expiré/i);
+
+  await db.exec(`
+    insert into public.customer_account_links (organization_id, customer_id, user_id, verified_phone_e164, status)
+    values
+      ('${linkTestIds.orgA}', '${invTestIds.custInvLimitA}', '${invTestIds.clientLimit}', '+2250700000604', 'active'),
+      ('${linkTestIds.orgB}', '${invTestIds.custInvLimitB}', '${invTestIds.clientLimit}', '+2250700000605', 'active')
+  `);
+
+  await expectFailure('le déclencheur refuse une troisième organisation même en insertion directe', async () => {
+    await db.exec(`
+      insert into public.customer_account_links (organization_id, customer_id, user_id, verified_phone_e164, status)
+      values ('${invTestIds.orgC}', '${invTestIds.custInvLimitC}', '${invTestIds.clientLimit}', '+2250700000607', 'active')
+    `);
+  }, /Limite de 2 pressings/i);
+
+  await check('le propriétaire B émet un lien pour une seconde fiche de son pressing', async () => {
+    const created = await queryAs(users.ownerB, `select public.create_customer_link_invitation('${linkTestIds.shopB1}', '${invTestIds.custInvLimitB2}', '${invHash('4')}') as res`);
+    assert.ok(created.rows[0].res.id);
+  });
+
+  await expectFailure('l’activation refuse une seconde fiche du même pressing', async () => {
+    await queryAs(invTestIds.clientLimit, `select public.accept_customer_link_invitation('${invHash('4')}')`);
+  }, /déjà rattaché à une autre fiche/i);
+
+  await check('après révocation de l’ancienne liaison B, le lien B2 s’active', async () => {
+    await db.exec(`
+      update public.customer_account_links
+      set status = 'revoked', revoked_at = now()
+      where customer_id = '${invTestIds.custInvLimitB}'
+    `);
+    const res = await queryAs(invTestIds.clientLimit, `select public.accept_customer_link_invitation('${invHash('4')}') as res`);
+    assert.equal(res.rows[0].res.already_linked, false);
+  });
+
+  await check('le propriétaire C émet un lien pour son pressing', async () => {
+    const created = await queryAs(invTestIds.ownerC, `select public.create_customer_link_invitation('${invTestIds.shopC1}', '${invTestIds.custInvLimitC}', '${invHash('5')}') as res`);
+    assert.ok(created.rows[0].res.id);
+  });
+
+  await expectFailure('à 2 pressings reliés, un troisième lien est refusé avec le motif de limite', async () => {
+    await queryAs(invTestIds.clientLimit, `select public.accept_customer_link_invitation('${invHash('5')}')`);
+  }, /Limite de 2 pressings/i);
+
+  await check('la liste des liens est visible par le gérant de l’agence', async () => {
+    const res = await queryAs(linkTestIds.managerA1, `select public.list_customer_link_invitations('${invTestIds.custInvA}') as res`);
+    const rows = res.rows[0].res;
+    assert.ok(Array.isArray(rows));
+    assert.ok(rows.some((r) => r.status === 'accepted'));
+    assert.ok(rows.some((r) => r.status === 'revoked'));
+  });
+
+  await expectFailure('la liste est refusée à un propriétaire d’une autre organisation', async () => {
+    await queryAs(users.ownerB, `select public.list_customer_link_invitations('${invTestIds.custInvA}')`);
+  }, /introuvable ou inaccessible/i);
 
   console.log(`\nPhase 0 PGlite : ${passed} vérifications réussies.`);
 } catch (error) {
