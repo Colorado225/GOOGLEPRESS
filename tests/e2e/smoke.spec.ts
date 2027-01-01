@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 test.describe('PressingPro — parcours critiques', () => {
@@ -187,6 +188,25 @@ test.describe('PressingPro — parcours critiques', () => {
     await expect(chemiseRows.nth(1).getByText('Express 24h', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: /Confirmer & enregistrer/ }).click();
     await expect(page.getByRole('dialog', { name: /Reçu du ticket #TK-/ })).toBeVisible();
+
+    // Le PDF du ticket se télécharge : une seule page, tenue sur une feuille.
+    const downloadPromise = page.waitForEvent('download', { timeout: 30_000 });
+    await page.getByRole('button', { name: 'PDF', exact: true }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/^ticket_#TK-\d+\.pdf$/);
+    const pdfPath = await download.path();
+    expect(pdfPath).toBeTruthy();
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    const pdfText = (await readFile(pdfPath!)).toString('latin1');
+    expect(pdfText.startsWith('%PDF')).toBe(true);
+    const mediaBox = pdfText.match(/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/);
+    expect(mediaBox).not.toBeNull();
+    const [pageWidthPt, pageHeightPt] = [Number(mediaBox![1]), Number(mediaBox![2])];
+    // 80 mm ≈ 226,8 pt de large ; hauteur ≤ 275 mm ≈ 779,5 pt (+ marge d’arrondi).
+    expect(pageWidthPt).toBeGreaterThan(220);
+    expect(pageWidthPt).toBeLessThan(235);
+    expect(pageHeightPt).toBeGreaterThan(0);
+    expect(pageHeightPt).toBeLessThanOrEqual(790);
 
     // Une seule commande est créée, avec trois lignes et le seul supplément Express.
     await expect.poll(() => page.evaluate(() => {

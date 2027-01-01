@@ -306,7 +306,7 @@ export const ReceiptTicket: React.FC<ReceiptTicketProps> = ({ order, variant, cu
                     ? `${formatQty(line.quantity)} × ${formatFCFA(line.unitPrice)}`
                     : formatFCFA(line.unitPrice);
               return (
-                <div key={line.id ?? idx} className="py-1.5">
+                <div key={line.id ?? idx} className="receipt-line py-1.5">
                   <div className="flex justify-between gap-3">
                     <p className="min-w-0">
                       <span className="font-bold">{qtyLabel}</span> {line.name}
