@@ -1,17 +1,22 @@
 import type {
   ClothingItem,
+  FinishCategory,
+  FinishOptionDefinition,
+  GarmentFamily,
   PressingPricingMode,
   PressingServiceType,
   PressingSettings,
   PricingType,
+  ProcessingServiceKind,
 } from '../types';
+import { DEFAULT_FINISH_OPTIONS } from './treatmentCatalog';
 
 /**
  * Prestations du pressing : traitement, modèle de facturation et tarifs.
  * « Express 24h » reste un délai ligne par ligne, jamais une prestation.
  */
 
-export const MAX_PRESSING_SERVICES = 8;
+export const MAX_PRESSING_SERVICES = 20;
 export const MAX_PRESSING_PRICE_XOF = 1_000_000;
 export const MAX_PRESSING_WEIGHT_KG = 1_000;
 
@@ -26,6 +31,8 @@ export const DEFAULT_PRESSING_SERVICES: readonly PressingServiceType[] = [
 export const EMPTY_PRESSING_SETTINGS: PressingSettings = {
   services: DEFAULT_PRESSING_SERVICES.map((service) => ({ ...service })),
   prices: {},
+  finishes: DEFAULT_FINISH_OPTIONS.map((finish) => ({ ...finish })),
+  finishPrices: {},
 };
 
 /** Clé du prix d'un article pour une prestation à la pièce. */
@@ -60,6 +67,62 @@ export const getPressingPricingMode = (
   service: Pick<PressingServiceType, 'pricingMode'> | undefined
 ): PressingPricingMode => service?.pricingMode ?? 'unit';
 
+const FINISH_CATEGORIES = new Set<string>(['starch', 'care', 'protection', 'presentation', 'other']);
+const SERVICE_KINDS = new Set<string>(['wash', 'dry_clean', 'iron', 'specialty', 'shoe_leather', 'sewing']);
+const GARMENT_FAMILIES = new Set<string>([
+  'shirting', 'tops', 'trousers', 'skirts', 'dresses', 'suits', 'traditional',
+  'delicate', 'home', 'shoes', 'accessories', 'workwear', 'other',
+]);
+
+const toStringList = (value: unknown, validValues?: ReadonlySet<string>): string[] | undefined => {
+  if (!Array.isArray(value)) return undefined;
+  const values = value
+    .map((entry) => (typeof entry === 'string' ? entry.trim() : ''))
+    .filter((entry) => entry.length > 0 && (!validValues || validValues.has(entry)))
+    .slice(0, 200);
+  return values.length > 0 ? [...new Set(values)] : undefined;
+};
+
+/**
+ * Nettoie les finitions lues depuis la sauvegarde locale. Absent = référentiel
+ * par défaut ; un tableau présent fait foi (le propriétaire peut désactiver
+ * une finition via `isActive: false` plutôt que la supprimer).
+ */
+export const normalizeFinishOptions = (value: unknown): FinishOptionDefinition[] => {
+  if (value === undefined) return DEFAULT_FINISH_OPTIONS.map((finish) => ({ ...finish }));
+  if (!Array.isArray(value)) return [];
+  const seenIds = new Set<string>();
+  const finishes: FinishOptionDefinition[] = [];
+  for (const rawFinish of value) {
+    if (!rawFinish || typeof rawFinish !== 'object') continue;
+    const candidate = rawFinish as FinishOptionDefinition;
+    const id = toText(candidate.id);
+    const label = toText(candidate.label);
+    if (!id || !label || seenIds.has(id)) continue;
+    seenIds.add(id);
+    const category = FINISH_CATEGORIES.has(candidate.category)
+      ? (candidate.category as FinishCategory)
+      : 'other';
+    finishes.push({
+      id,
+      label,
+      ...(toText(candidate.description) ? { description: toText(candidate.description) } : {}),
+      category,
+      ...(candidate.billingMode === 'per_garment' ? { billingMode: 'per_garment' as const } : {}),
+      ...(toStringList(candidate.compatibleTreatmentIds) ? { compatibleTreatmentIds: toStringList(candidate.compatibleTreatmentIds) } : {}),
+      ...(toStringList(candidate.compatibleGarmentIds) ? { compatibleGarmentIds: toStringList(candidate.compatibleGarmentIds) } : {}),
+      ...(toStringList(candidate.excludedGarmentIds) ? { excludedGarmentIds: toStringList(candidate.excludedGarmentIds) } : {}),
+      ...(toStringList(candidate.compatibleFamilies, GARMENT_FAMILIES)
+        ? { compatibleFamilies: toStringList(candidate.compatibleFamilies, GARMENT_FAMILIES) as GarmentFamily[] }
+        : {}),
+      ...(candidate.isActive === false ? { isActive: false } : {}),
+      ...(Number.isInteger(candidate.sortOrder) ? { sortOrder: candidate.sortOrder as number } : {}),
+    });
+    if (finishes.length >= 40) break;
+  }
+  return finishes;
+};
+
 /**
  * Nettoie les prestations lues depuis la sauvegarde locale. L'absence de
  * `pricingMode` conserve exactement l'ancienne facturation à la pièce.
@@ -80,6 +143,25 @@ export const normalizePressingSettings = (value: unknown): PressingSettings => {
     seenIds.add(id);
 
     const mode = getPressingPricingMode(candidate);
+    const extras: Partial<PressingServiceType> = {};
+    const description = toText(candidate.description);
+    if (description) extras.description = description;
+    if (SERVICE_KINDS.has(candidate.serviceKind as string)) {
+      extras.serviceKind = candidate.serviceKind as ProcessingServiceKind;
+    }
+    if (candidate.isActive === false) extras.isActive = false;
+    const compatibleGarmentIds = toStringList(candidate.compatibleGarmentIds);
+    if (compatibleGarmentIds) extras.compatibleGarmentIds = compatibleGarmentIds;
+    const excludedGarmentIds = toStringList(candidate.excludedGarmentIds);
+    if (excludedGarmentIds) extras.excludedGarmentIds = excludedGarmentIds;
+    const compatibleFamilies = toStringList(candidate.compatibleFamilies, GARMENT_FAMILIES);
+    if (compatibleFamilies) extras.compatibleFamilies = compatibleFamilies as GarmentFamily[];
+    const compatibleMaterials = toStringList(candidate.compatibleMaterials);
+    if (compatibleMaterials) extras.compatibleMaterials = compatibleMaterials;
+    const excludedMaterials = toStringList(candidate.excludedMaterials);
+    if (excludedMaterials) extras.excludedMaterials = excludedMaterials;
+    if (candidate.requiresInspection === true) extras.requiresInspection = true;
+    if (candidate.requiresApproval === true) extras.requiresApproval = true;
     if (mode === 'kilo') {
       const kiloPrice = toPrice(candidate.kiloPrice);
       services.push({
@@ -87,6 +169,7 @@ export const normalizePressingSettings = (value: unknown): PressingSettings => {
         label,
         pricingMode: 'kilo',
         ...(kiloPrice !== null ? { kiloPrice } : {}),
+        ...extras,
       });
     } else if (mode === 'forfait') {
       const packageWeightKg = toWeight(candidate.packageWeightKg);
@@ -99,9 +182,10 @@ export const normalizePressingSettings = (value: unknown): PressingSettings => {
         ...(packageWeightKg !== null ? { packageWeightKg } : {}),
         ...(packagePrice !== null ? { packagePrice } : {}),
         ...(extraKiloPrice !== null ? { extraKiloPrice } : {}),
+        ...extras,
       });
     } else {
-      services.push({ id, label });
+      services.push({ id, label, ...extras });
     }
     if (services.length >= MAX_PRESSING_SERVICES) break;
   }
@@ -119,9 +203,24 @@ export const normalizePressingSettings = (value: unknown): PressingSettings => {
     prices[key] = price;
   }
 
+  const finishes = normalizeFinishOptions(source.finishes);
+  const rawFinishPrices = (
+    source.finishPrices && typeof source.finishPrices === 'object' ? source.finishPrices : {}
+  ) as Record<string, unknown>;
+  const finishPrices: Record<string, number> = {};
+  for (const [key, rawPrice] of Object.entries(rawFinishPrices)) {
+    const separator = key.lastIndexOf(':');
+    if (separator <= 0 || separator === key.length - 1) continue;
+    const price = toPrice(rawPrice);
+    if (price === null) continue;
+    finishPrices[key] = price;
+  }
+
   return {
     services: services.length > 0 ? services : DEFAULT_PRESSING_SERVICES.map((service) => ({ ...service })),
     prices,
+    finishes,
+    finishPrices,
   };
 };
 
@@ -166,6 +265,23 @@ export const validatePressingSettings = (settings: PressingSettings): string | n
   for (const [key, price] of Object.entries(settings.prices)) {
     if (!Number.isInteger(price) || price < 0 || price > MAX_PRESSING_PRICE_XOF) {
       return `Prix invalide pour ${key}.`;
+    }
+  }
+  const finishIds = new Set<string>();
+  const finishLabels = new Set<string>();
+  for (const finish of settings.finishes ?? []) {
+    const label = finish.label.trim();
+    if (!finish.id.trim()) return 'Identifiant de finition manquant.';
+    if (finishIds.has(finish.id)) return `La finition « ${label} » est en double.`;
+    finishIds.add(finish.id);
+    if (!label) return 'Chaque finition doit avoir un nom.';
+    const normalizedLabel = label.toLowerCase();
+    if (finishLabels.has(normalizedLabel)) return `La finition « ${label} » existe déjà.`;
+    finishLabels.add(normalizedLabel);
+  }
+  for (const [key, price] of Object.entries(settings.finishPrices ?? {})) {
+    if (!Number.isInteger(price) || price < 0 || price > MAX_PRESSING_PRICE_XOF) {
+      return `Prix de finition invalide pour ${key}.`;
     }
   }
   return null;

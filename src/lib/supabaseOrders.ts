@@ -58,6 +58,14 @@ export interface CreateRemoteOrderLineInput {
   quantity: number;
   color?: string | null;
   serviceType?: string | null;
+  /**
+   * Identifiant stable du traitement principal (ex. `wash_iron`). Préparé
+   * pour la persistance des finitions (phase SQL suivante) : le serveur
+   * l'ignore encore, le libellé `serviceType` reste l'instantané actuel.
+   */
+  treatmentId?: string | null;
+  /** Références des finitions de la ligne (prix jamais acceptés du navigateur). */
+  finishes?: Array<{ finishId: string; label?: string | null; unitPrice?: number | null }> | null;
   /** Délai de cette ligne ; absent = repli sur l'option globale historique. */
   isExpress?: boolean | null;
 }
@@ -252,6 +260,8 @@ export async function createRemoteOrder(
     color: line.color?.trim() || null,
     serviceType: line.serviceType?.trim() || null,
     isExpress: line.isExpress ?? null,
+    ...(line.treatmentId ? { treatmentId: line.treatmentId } : {}),
+    ...(line.finishes && line.finishes.length > 0 ? { finishes: line.finishes } : {}),
   })) as unknown as Json;
 
   const { data, error } = await resolved.rpc('create_order', {
@@ -320,6 +330,8 @@ export async function createCustomerOrder(
     color: line.color?.trim() || null,
     serviceType: line.serviceType?.trim() || null,
     isExpress: line.isExpress ?? null,
+    ...(line.treatmentId ? { treatmentId: line.treatmentId } : {}),
+    ...(line.finishes && line.finishes.length > 0 ? { finishes: line.finishes } : {}),
   })) as unknown as Json;
 
   const { data, error } = await resolved.rpc('create_customer_order', {
