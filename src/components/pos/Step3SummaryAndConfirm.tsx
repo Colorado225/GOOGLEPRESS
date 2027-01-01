@@ -50,6 +50,8 @@ export const Step3SummaryAndConfirm: React.FC = () => {
     setDepositAmount,
     paymentMethod,
     setPaymentMethod,
+    paymentReference,
+    setPaymentReference,
     submitNewOrder,
     resetNewOrderFlow,
     showToast,
@@ -94,12 +96,12 @@ export const Step3SummaryAndConfirm: React.FC = () => {
 
   const depositDateStr = `Aujourd'hui, ${formatLongDateTime(new Date())}`;
 
-  const handleConfirmOrder = () => {
+  const handleConfirmOrder = async () => {
     if (isSubmitting) return; // Prevent double clicks
     setIsSubmitting(true);
 
     try {
-      const order = submitNewOrder();
+      const order = await submitNewOrder();
       if (order) {
         // Le ticket reste ouvert en aperçu ; derrière lui, une nouvelle
         // réception repart proprement à l'étape client avec le même service.
@@ -429,6 +431,27 @@ export const Step3SummaryAndConfirm: React.FC = () => {
                 Orange Money
               </button>
             </div>
+
+            {/* Référence du paiement mobile money (acompte > 0) */}
+            {paymentMethod !== 'especes' && depositAmount > 0 && (
+              <div>
+                <label htmlFor="pos-payment-reference" className="pos-field-label">
+                  Référence {paymentMethod === 'wave' ? 'Wave' : paymentMethod === 'momo' ? 'MTN MoMo' : 'Orange Money'} vérifiée sur votre terminal :
+                </label>
+                <input
+                  id="pos-payment-reference"
+                  type="text"
+                  value={paymentReference}
+                  onChange={(e) => setPaymentReference(e.target.value.slice(0, 160))}
+                  placeholder="Ex. identifiant de transaction reçu du client"
+                  className="pos-field text-[14px]"
+                  autoComplete="off"
+                />
+                <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                  Obligatoire en espace réel : sans elle, l’acompte ne peut pas être journalisé sur le serveur.
+                </p>
+              </div>
+            )}
 
             {/* Deposit amount input + remaining balance */}
             <div className="flex items-center gap-3 pt-1">

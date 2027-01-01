@@ -22,6 +22,8 @@ export const OrderCartTicket: React.FC = () => {
     setDepositAmount,
     paymentMethod,
     setPaymentMethod,
+    paymentReference,
+    setPaymentReference,
     submitNewOrder,
     nextTicketNumber,
     pendingPickupTask,
@@ -331,6 +333,23 @@ export const OrderCartTicket: React.FC = () => {
           </div>
         </div>
 
+        {paymentMethod !== 'especes' && depositAmount > 0 && (
+          <div>
+            <input
+              type="text"
+              aria-label="Référence du paiement mobile money"
+              value={paymentReference}
+              onChange={(e) => setPaymentReference(e.target.value.slice(0, 160))}
+              placeholder="Référence mobile money vérifiée"
+              className="pos-field text-[13px]"
+              autoComplete="off"
+            />
+            <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+              Référence du paiement vérifiée sur votre terminal (obligatoire en espace réel).
+            </p>
+          </div>
+        )}
+
         {deliveryDetailsMissing && (
           <p className="flex items-start gap-1.5 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950 px-2.5 py-2 text-[11.5px] font-medium text-amber-800 dark:text-amber-200">
             <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -341,7 +360,7 @@ export const OrderCartTicket: React.FC = () => {
         {/* Validation CTA Button with Confetti */}
         <ConfettiButton
           type="button"
-          onClick={() => submitNewOrder()}
+          onClick={() => { void submitNewOrder(); }}
           disabled={cartLines.length === 0 || deliveryDetailsMissing}
           options={{
             particleCount: 80,

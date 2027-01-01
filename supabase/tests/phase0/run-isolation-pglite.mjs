@@ -2898,6 +2898,252 @@ try {
     assert.equal(revokedByManager.rows[0].res.status, 'revoked');
   });
 
+
+  // ---------------------------------------------------------------------------
+  // Pont comptoir / espace client (migration 20261030170000)
+  // ---------------------------------------------------------------------------
+  const bridge = {
+    orgA: '10000000-0000-4000-8000-000000000001',
+    shopA1: '20000000-0000-4000-8000-000000000001',
+    customerA: '40000000-0000-4000-8000-000000000001',
+    customerOther: '40000000-0000-4000-8000-000000000003',
+    client: users.sharedCustomer,
+    otherClient: users.otherCustomer,
+    cashier: users.cashierA1,
+  };
+  let bridgePickupId;
+  let bridgeOrderId;
+  let bridgeOrderRefundedId;
+
+  await check('sync_service_catalog pousse les prix des Paramètres et refuse un caissier', async () => {
+    await expectFailure('un caissier ne peut pas synchroniser le catalogue', async () => {
+      await queryAs(
+        bridge.cashier,
+        `select public.sync_service_catalog('${bridge.shopA1}', $1::jsonb)`,
+        [JSON.stringify([{ legacy_key: 'pressing:lavage:c1', name: 'Chemise', service_category: 'pressing', pricing_type: 'unit', unit_price_xof: 1500, audience_category: 'all' }])]
+      );
+    }, /non modifiable|introuvable/i);
+
+    const synced = await queryAs(
+      users.ownerA,
+      `select public.sync_service_catalog('${bridge.shopA1}', $1::jsonb) as res`,
+      [JSON.stringify([
+        { legacy_key: 'pressing:lavage:c1', name: 'Chemise', service_category: 'pressing', pricing_type: 'unit', unit_price_xof: 1500, audience_category: 'men', sort_order: 1 },
+        { legacy_key: 'pressing:lavage:kilo', name: 'Lavage au kilo', service_category: 'pressing', pricing_type: 'kilo', unit_price_xof: 1200, audience_category: 'all', sort_order: 2 },
+      ])]
+    );
+    assert.equal(synced.rows[0].res.synced_count, 2);
+
+    // Relecture cliente : aucun prix n'est inventé, c'est celui synchronisé.
+    const listed = await queryAs(
+      bridge.client,
+      `select public.list_my_service_catalog('${bridge.shopA1}') as rows`
+    );
+    const chemise = listed.rows[0].rows.find((row) => row.legacy_key === 'pressing:lavage:c1');
+    assert.ok(chemise, 'la ligne synchronisée doit être listée pour la cliente liée');
+    assert.equal(Number(chemise.unit_price_xof), 1500);
+    assert.equal(chemise.audience_category, 'men');
+  });
+
+  await check('create_customer_order crée une commande portail au prix serveur, avec notification', async () => {
+    const before = await db.query(
+      `select count(*)::int as c from public.notification_outbox where aggregate_type = 'order'`
+    );
+    const created = await queryAs(
+      bridge.client,
+      `
+        select
+          id, origin, status, promised_at,
+          total_xof::int as total_xof,
+          deposit_paid_xof::int as deposit_paid_xof
+        from public.create_customer_order(
+          '${bridge.shopA1}'::uuid,
+          '${bridge.customerA}'::uuid,
+          '[{\"legacy_key\":\"pressing:lavage:c1\",\"quantity\":2,\"isExpress\":false}]'::jsonb,
+          now() + interval '3 days',
+          'bridge-portal-order-1',
+          'pressing', 'standard', null, 'customer_portal', 'counter_pickup'
+        )
+      `
+    );
+    const order = created.rows[0];
+    assert.equal(order.origin, 'customer_portal');
+    assert.equal(order.total_xof, 2850); // 3000 - 5 % fidélité de la fiche fixture
+    assert.equal(order.deposit_paid_xof, 0);
+    assert.equal(order.status, 'received');
+    bridgeOrderId = order.id;
+
+    // Idempotent : même clé, même contenu ⇒ même commande.
+    const replay = await queryAs(
+      bridge.client,
+      `
+        select id, promised_at
+        from public.create_customer_order(
+          '${bridge.shopA1}'::uuid,
+          '${bridge.customerA}'::uuid,
+          '[{\"legacy_key\":\"pressing:lavage:c1\",\"quantity\":2,\"isExpress\":false}]'::jsonb,
+          $1::timestamptz,
+          'bridge-portal-order-1',
+          'pressing', 'standard', null, 'customer_portal', 'counter_pickup'
+        )
+      `,
+      [order.promised_at]
+    );
+    assert.equal(replay.rows[0].id, order.id);
+
+    const after = await db.query(
+      `select count(*)::int as c from public.notification_outbox where aggregate_type = 'order'`
+    );
+    assert.equal(after.rows[0].c, before.rows[0].c + 1);
+
+    // Une fiche non liée ne peut pas commander pour la cliente.
+    await expectFailure('create_customer_order refuse une fiche non liée au compte', async () => {
+      await queryAs(
+        bridge.otherClient,
+        `select public.create_customer_order(
+           '${bridge.shopA1}', '${bridge.customerA}',
+           $1::jsonb, now() + interval '3 days', 'bridge-portal-order-2',
+           'pressing', 'standard', null, 'customer_portal', 'counter_pickup'
+         )`,
+        [JSON.stringify([{ legacy_key: 'pressing:lavage:c1', quantity: 1 }])]
+      );
+    }, /non rattachée|introuvable|activation|portail/i);
+  });
+
+  await check('create_order comptoir utilise le catalogue synchronisé et reste refusé sans rôle', async () => {
+    const created = await queryAs(
+      bridge.cashier,
+      `
+        select id, total_xof::int as total_xof
+        from public.create_order(
+          '${bridge.shopA1}'::uuid,
+          '${bridge.customerOther}'::uuid,
+          '[{\"legacy_key\":\"pressing:lavage:c1\",\"quantity\":1}]'::jsonb,
+          now() + interval '2 days',
+          'bridge-pos-order-1',
+          'pressing', 'standard', 0, null, null, null, 'counter'
+        )
+      `
+    );
+    assert.equal(created.rows[0].total_xof, 1500);
+    bridgeOrderRefundedId = created.rows[0].id;
+
+    await expectFailure('create_customer_order refuse un montant de remise libre', async () => {
+      await queryAs(
+        bridge.client,
+        `select public.create_customer_order(
+           '${bridge.shopA1}', '${bridge.customerA}',
+           $1::jsonb, now() + interval '3 days', 'bridge-portal-order-3',
+           'pressing', 'standard', null, 'counter', 'counter_pickup'
+         )`,
+        [JSON.stringify([{ legacy_key: 'pressing:lavage:c1', quantity: 1 }])]
+      );
+    }, /origine espace client/i);
+  });
+
+  // bridgeOrderId est déjà posé par la création portail ci-dessus.
+
+  await check('demandes de ramassage en ligne : création, idempotence, revue comptoir', async () => {
+    const created = await queryAs(
+      bridge.client,
+      `
+        select id, status, source
+        from public.create_my_pickup_request(
+          '${bridge.shopA1}'::uuid, '${bridge.customerA}'::uuid,
+          '12 rue Fictive, Cocody', null, current_date + 1, '08:00-10:00', 2,
+          'Appeler à l’arrivée', 'bridge-pickup-1'
+        )
+      `
+    );
+    assert.equal(created.rows[0].status, 'pending');
+    assert.equal(created.rows[0].source, 'customer_portal');
+    bridgePickupId = created.rows[0].id;
+
+    const replay = await queryAs(
+      bridge.client,
+      `
+        select id
+        from public.create_my_pickup_request(
+          '${bridge.shopA1}'::uuid, '${bridge.customerA}'::uuid,
+          '12 rue Fictive, Cocody', null, current_date + 1, '08:00-10:00', 2,
+          'Appeler à l’arrivée', 'bridge-pickup-1'
+        )
+      `
+    );
+    assert.equal(replay.rows[0].id, bridgePickupId);
+
+    const clientCancel = await queryAs(
+      bridge.client,
+      `
+        select id
+        from public.create_my_pickup_request(
+          '${bridge.shopA1}'::uuid, '${bridge.customerA}'::uuid,
+          '99 avenue Annulée, Cocody', null, current_date + 2, '10:00-12:00', 1,
+          null, 'bridge-pickup-cancel'
+        )
+      `
+    );
+    const cancelled = await queryAs(
+      bridge.client,
+      `
+        select status
+        from public.cancel_my_pickup_request('${clientCancel.rows[0].id}'::uuid)
+      `
+    );
+    assert.equal(cancelled.rows[0].status, 'cancelled');
+
+    const reviewed = await queryAs(
+      bridge.cashier,
+      `
+        select status, staff_notes
+        from public.review_pickup_request('${bridgePickupId}'::uuid, 'confirmed', 'Nous passerons à 8 h.')
+      `
+    );
+    assert.equal(reviewed.rows[0].status, 'confirmed');
+    assert.match(reviewed.rows[0].staff_notes ?? '', /8 h/);
+
+    const notifications = await db.query(
+      `select count(*)::int as c from public.notification_outbox
+        where aggregate_type = 'pickup_request'`
+    );
+    assert.ok(notifications.rows[0].c >= 2, 'création et confirmation doivent notifier la cliente');
+  });
+
+  await check('mark_order_delivered exige une commande prête et soldée', async () => {
+    await expectFailure('une commande non soldée ne peut pas être remise', async () => {
+      await queryAs(bridge.cashier, `select public.mark_order_delivered('${bridgeOrderId}')`);
+    }, /soldée|prête/i);
+
+    // Solde intégral via le journal, puis prêt, puis remise.
+    await queryAs(
+      bridge.cashier,
+      `select public.record_order_payment(
+         '${bridgeOrderId}', 2850, 'cash', 'cash', 'bridge-settle-1', null, '{}'::jsonb
+       )`
+    );
+    await queryAs(
+      bridge.cashier,
+      `select public.transition_order_status('${bridgeOrderId}', 'washing', 'received', null, 'customer')`
+    );
+    await queryAs(
+      bridge.cashier,
+      `select public.transition_order_status('${bridgeOrderId}', 'ironing', 'washing', null, 'customer')`
+    );
+    await queryAs(
+      bridge.cashier,
+      `select public.transition_order_status('${bridgeOrderId}', 'ready', 'ironing', null, 'customer')`
+    );
+    const delivered = await queryAs(
+      bridge.cashier,
+      `
+        select status, delivered_at
+        from public.mark_order_delivered('${bridgeOrderId}'::uuid)
+      `
+    );
+    assert.equal(delivered.rows[0].status, 'delivered');
+    assert.ok(delivered.rows[0].delivered_at);
+  });
+
   console.log(`\nPhase 0 PGlite : ${passed} vérifications réussies.`);
 } catch (error) {
   console.error(`\nÉchec Phase 0 PGlite : ${error?.message ?? error}`);

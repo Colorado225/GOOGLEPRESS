@@ -65,6 +65,13 @@ export interface PosDraftStore {
   setDepositAmount: (amt: number) => void;
   paymentMethod: 'especes' | 'wave' | 'momo' | 'om';
   setPaymentMethod: (pm: 'especes' | 'wave' | 'momo' | 'om') => void;
+  /**
+   * Référence fournisseur de l'acompte non-espèces, saisie par le caissier
+   * après vérification sur son terminal. Exigée par `record_order_payment`
+   * pour Wave / Orange Money / MTN MoMo en espace réel.
+   */
+  paymentReference: string;
+  setPaymentReference: (reference: string) => void;
   selectedServiceFilter: string;
   setSelectedServiceFilter: (srv: string) => void;
   selectedServiceCategory: ServiceCategory | null;
@@ -97,6 +104,7 @@ interface PosDraftSnapshot {
   selectedServiceFilter: string;
   paymentMethod: 'especes' | 'wave' | 'momo' | 'om';
   depositAmount: number;
+  paymentReference: string;
 }
 
 const createDefaultSnapshot = (
@@ -121,6 +129,7 @@ const createDefaultSnapshot = (
   selectedServiceFilter: 'Lavage + Repassage',
   paymentMethod: 'wave',
   depositAmount: liveWorkspace ? 0 : 5000,
+  paymentReference: '',
 });
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -228,6 +237,10 @@ const loadSnapshot = (key: string, fallback: PosDraftSnapshot): PosDraftSnapshot
       typeof saved.depositAmount === 'number' && Number.isFinite(saved.depositAmount)
         ? Math.max(0, saved.depositAmount)
         : fallback.depositAmount,
+    paymentReference: readString(
+      saved.paymentReference,
+      fallback.paymentReference
+    ).slice(0, 160),
   };
 };
 
@@ -298,6 +311,9 @@ export const usePosDraft = ({
     initialDraft.paymentMethod
   );
   const [depositAmount, setDepositAmount] = useState<number>(initialDraft.depositAmount);
+  const [paymentReference, setPaymentReference] = useState<string>(
+    initialDraft.paymentReference
+  );
 
   const pendingPickupTask = pendingPickupTaskId
     ? logisticsTasks.find((task) => task.id === pendingPickupTaskId) ?? null
@@ -331,6 +347,9 @@ export const usePosDraft = ({
     setDeliveryTimeSlotState(getDefaultDeliveryTimeSlot(option));
     setPendingPickupTaskId(null);
     setPromisedDateISO(null);
+    // Nouvelle réception : l'ancienne référence fournisseur ne doit jamais
+    // être réutilisée pour un autre encaissement.
+    setPaymentReference('');
   };
 
   // Tant que le créneau n'a pas été choisi manuellement, la livraison suit la
@@ -362,6 +381,7 @@ export const usePosDraft = ({
       selectedServiceFilter,
       paymentMethod,
       depositAmount,
+      paymentReference,
     };
     persistState(draftStorageKey, snapshot);
   }, [
@@ -382,6 +402,7 @@ export const usePosDraft = ({
     selectedServiceFilter,
     paymentMethod,
     depositAmount,
+    paymentReference,
   ]);
 
   return {
@@ -412,6 +433,8 @@ export const usePosDraft = ({
     setDepositAmount,
     paymentMethod,
     setPaymentMethod,
+    paymentReference,
+    setPaymentReference,
     selectedServiceFilter,
     setSelectedServiceFilter,
     selectedServiceCategory,

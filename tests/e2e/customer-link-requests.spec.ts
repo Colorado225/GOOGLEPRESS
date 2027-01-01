@@ -27,6 +27,7 @@ test.describe('Rattachement client — parcours QR et garde-fous locaux', () => 
   });
 
   test('ignore silencieusement un identifiant ?pressing= invalide', async ({ page }) => {
+    await page.goto('/');
     await page.evaluate(() => localStorage.removeItem('pressingpro_pending_pressing_slug'));
     await page.goto('/client/inscription?pressing=INVALID!SLUG');
 

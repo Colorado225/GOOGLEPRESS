@@ -32,6 +32,8 @@ export const HandoverSection: React.FC = () => {
     boutons: false,
   });
   const [storageModalOpen, setStorageModalOpen] = useState(false);
+  const [settleMethod, setSettleMethod] = useState<'especes' | 'wave' | 'momo' | 'om'>('especes');
+  const [settleReference, setSettleReference] = useState('');
 
   // Toujours relire la version courante de la commande : l’objet sélectionné
   // peut dater d’avant un encaissement ou une livraison.
@@ -136,7 +138,16 @@ export const HandoverSection: React.FC = () => {
   };
 
   const handleSettle = (method: 'especes' | 'wave' | 'momo' | 'om') => {
-    settleAndDeliverOrder(order.id, method);
+    setSettleMethod(method);
+    if (method !== 'especes' && order.remainingBalance > 0) {
+      // La référence est demandée juste au-dessus des boutons avant l'appel.
+      return;
+    }
+    settleAndDeliverOrder(order.id, method, settleReference.trim() || undefined);
+  };
+
+  const handleSettleWithReference = () => {
+    settleAndDeliverOrder(order.id, settleMethod, settleReference.trim() || undefined);
   };
 
   const storageLabel = getOrderStorageLabel(order);
@@ -331,6 +342,30 @@ export const HandoverSection: React.FC = () => {
               );
             })}
           </ul>
+        </div>
+      )}
+
+      {order.remainingBalance > 0 && settleMethod !== 'especes' && (
+        <div className="mt-3 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 px-3 py-2.5">
+          <label htmlFor="handover-settle-reference" className="text-[11.5px] font-bold text-amber-900 dark:text-amber-200">
+            Référence {PAYMENT_METHOD_LABELS[settleMethod]} vérifiée avant remise :
+          </label>
+          <input
+            id="handover-settle-reference"
+            type="text"
+            value={settleReference}
+            onChange={(e) => setSettleReference(e.target.value.slice(0, 160))}
+            placeholder="Identifiant de transaction reçu du client"
+            className="mt-1 w-full rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 px-3 py-2 text-[13px] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+            autoComplete="off"
+          />
+          <button
+            type="button"
+            onClick={handleSettleWithReference}
+            className="mt-2 w-full min-h-[42px] rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[12.5px] font-bold transition-colors"
+          >
+            confirmer le solde {PAYMENT_METHOD_LABELS[settleMethod]} et remettre la commande
+          </button>
         </div>
       )}
 

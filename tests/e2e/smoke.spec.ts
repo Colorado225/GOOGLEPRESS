@@ -6,14 +6,15 @@ test.describe('PressingPro — parcours critiques', () => {
   });
 
   test('le tableau de bord n’affiche pas les anciens libellés figés', async ({ page }) => {
-    await expect(page.getByText("Chiffre d'affaires — 7 derniers jours")).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Chiffre d’affaires' })).toBeVisible();
+    await expect(page.getByText('7 derniers jours · en FCFA')).toBeVisible();
     await expect(page.getByText('+18 %')).toHaveCount(0);
     await expect(page.getByText('11 clients notifiés SMS')).toHaveCount(0);
     await expect(page.getByText('Contrats hôtels')).toHaveCount(0);
     await expect(page.getByText('Stock détachant bas')).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Mois' }).click();
-    await expect(page.getByText("Chiffre d'affaires — Mois en cours")).toBeVisible();
+    await expect(page.getByText('Mois en cours · en FCFA')).toBeVisible();
   });
 
   test('le thème clair/sombre est actif, mémorisé et accessible sur mobile', async ({ page }) => {
@@ -184,8 +185,8 @@ test.describe('PressingPro — parcours critiques', () => {
     const chemiseRows = page.getByRole('row').filter({ hasText: 'Chemise' });
     await expect(chemiseRows.nth(0).getByText('Normal', { exact: true })).toBeVisible();
     await expect(chemiseRows.nth(1).getByText('Express 24h', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: /Confirmer & Enregistrer la commande/ }).click();
-    await expect(page.getByText(/Reçu du ticket #TK-/)).toBeVisible();
+    await page.getByRole('button', { name: /Confirmer & enregistrer/ }).click();
+    await expect(page.getByRole('dialog', { name: /Reçu du ticket #TK-/ })).toBeVisible();
 
     // Une seule commande est créée, avec trois lignes et le seul supplément Express.
     await expect.poll(() => page.evaluate(() => {
@@ -298,8 +299,8 @@ test.describe('PressingPro — parcours critiques', () => {
     await expect(page.getByText('Priorité Express 24h :', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Vérifier la commande', exact: true }).click();
     await expect(page.getByText(/Forfait 5 kg — Forfait famille/)).toBeVisible();
-    await page.getByRole('button', { name: /Confirmer & Enregistrer la commande/ }).click();
-    await expect(page.getByText(/Reçu du ticket #TK-/)).toBeVisible();
+    await page.getByRole('button', { name: /Confirmer & enregistrer/ }).click();
+    await expect(page.getByRole('dialog', { name: /Reçu du ticket #TK-/ })).toBeVisible();
 
     await expect.poll(() => page.evaluate(() => {
       const raw = localStorage.getItem('pressingpro_orders');
@@ -383,9 +384,9 @@ test.describe('PressingPro — parcours critiques', () => {
     await expect(page.getByText('Étape 4 • Paiement & validation', { exact: true })).toBeVisible();
     await expect(page.getByText('Chemise', { exact: true })).toBeVisible();
     await expect(page.getByRole('spinbutton')).toHaveValue('1000');
-    await page.getByRole('button', { name: /Confirmer & Enregistrer la commande/ }).click();
+    await page.getByRole('button', { name: /Confirmer & enregistrer/ }).click();
 
-    await expect(page.getByText(/Reçu du ticket #TK-/)).toBeVisible();
+    await expect(page.getByRole('dialog', { name: /Reçu du ticket #TK-/ })).toBeVisible();
     await page.getByRole('tab', { name: 'Fiche atelier' }).click();
     await expect(page.getByRole('tab', { name: 'Fiche atelier' })).toHaveAttribute('aria-selected', 'true');
     await page.getByRole('button', { name: 'Fermer l’aperçu du reçu' }).click();
@@ -481,7 +482,7 @@ test.describe('PressingPro — parcours critiques', () => {
     await page.getByRole('button', { name: /Production & Remise/ }).click();
 
     await expect(
-      page.getByRole('button', { name: /Marquer \d+ prête\(s\) comme notifiée\(s\)/ })
+      page.getByRole('button', { name: /Notifier \d+ prête\(s\)/ })
     ).toBeVisible();
     await expect(page.getByText('Tout notifier (11 SMS)')).toHaveCount(0);
     await expect(page.getByText('Machines : L1')).toHaveCount(0);
@@ -512,8 +513,9 @@ test.describe('PressingPro — parcours critiques', () => {
       .click();
     await expect(page).toHaveURL(/\/$/);
     await expect(
-      page.getByText("Chiffre d'affaires — 7 derniers jours")
+      page.getByRole('heading', { name: 'Chiffre d’affaires' })
     ).toBeVisible();
+    await expect(page.getByText('7 derniers jours · en FCFA')).toBeVisible();
   });
 
   test('le suivi distant explique l’absence de configuration et ouvre le backend', async ({ page }) => {

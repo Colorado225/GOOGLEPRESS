@@ -167,6 +167,26 @@ export async function listCustomerAccountLinks(
   return data ?? [];
 }
 
+/**
+ * Résout l'identifiant normalisé d'une fiche POS depuis son `legacy_id`
+ * (miroir snapshot → `public.customers`). Aucun repli par nom ou téléphone :
+ * une ambiguïté ne doit jamais créer une commande sur la mauvaise fiche.
+ */
+export async function resolveRemoteCustomerId(
+  input: { organizationId: string; legacyCustomerId: string },
+  client?: Client | null
+): Promise<string | null> {
+  const resolved = requireSupabaseClient(client);
+  const { data, error } = await resolved
+    .from('customers')
+    .select('id')
+    .eq('organization_id', input.organizationId)
+    .eq('legacy_id', input.legacyCustomerId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data?.id ?? null;
+}
+
 export async function listLinkedCustomers(
   customerIds: readonly string[],
   client?: Client | null

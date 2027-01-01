@@ -32,6 +32,23 @@ import { appendOrderPayment, creditCashRegister } from '../../lib/cashRegister';
 import { countOrdersInMonth, guardMonthlyOrderCount } from '../../lib/planAccess';
 import type { SubscriptionPlanId } from '../../lib/subscription';
 import { createLocalId as genId } from '../../lib/localPersistence';
+import {
+  createRemoteOrder,
+  markRemoteOrderDelivered,
+  transitionRemoteOrderStatus,
+  type RemoteOrder,
+} from '../../lib/supabaseOrders';
+import { recordRemoteOrderPayment } from '../../lib/supabasePayments';
+import { resolveRemoteCustomerId } from '../../lib/supabaseCustomer';
+import { syncRemoteCatalog } from '../../lib/supabaseCatalog';
+import {
+  buildPosRemoteOrderInput,
+  clearPosOrderIntentKey,
+  fingerprintPosOrderIntent,
+  getOrCreatePosOrderIntentKey,
+  mapLocalPaymentToRemote,
+  remoteOrderLinesToOrderLines,
+} from '../../lib/posRemoteOrder';
 import type { NotifyFn } from './types';
 
 export interface OrderActionsDeps {
@@ -56,6 +73,18 @@ export interface OrderActionsDeps {
   setPreviewTicket: (order: LaundryOrder | null) => void;
   paymentMethod: 'especes' | 'wave' | 'momo' | 'om';
   depositAmount: number;
+  /** Référence fournisseur de l'acompte non-espèces (vérifiée au comptoir). */
+  paymentReference: string;
+  /**
+   * Branchement serveur de l'espace réel : quand il est actif, la commande
+   * est créée par `create_order` AVANT l'enregistrement local, et un échec
+   * distant bloque la vente (panier conservé) plutôt que de simuler un
+   * succès purement local.
+   */
+  remoteEnabled: boolean;
+  remoteShopId: string | null;
+  remoteOrganizationId: string | null;
+  storageKey: (name: string) => string;
   orderNotes: string;
   selectedServiceCategory: ServiceCategory | null;
   effectivePlanId: SubscriptionPlanId;
@@ -69,9 +98,13 @@ export interface OrderActionsDeps {
 }
 
 export interface OrderActions {
-  submitNewOrder: () => LaundryOrder | null;
+  submitNewOrder: () => Promise<LaundryOrder | null>;
   moveOrderStatus: (orderId: string, newStatus: OrderStatus) => void;
-  settleAndDeliverOrder: (orderId: string, method: 'especes' | 'wave' | 'momo' | 'om') => void;
+  settleAndDeliverOrder: (
+    orderId: string,
+    method: 'especes' | 'wave' | 'momo' | 'om',
+    externalReference?: string
+  ) => void;
 }
 
 /**
@@ -103,6 +136,11 @@ export const createOrderActions = (deps: OrderActionsDeps): OrderActions => {
     setPreviewTicket,
     paymentMethod,
     depositAmount,
+    paymentReference,
+    remoteEnabled,
+    remoteShopId,
+    remoteOrganizationId,
+    storageKey,
     orderNotes,
     selectedServiceCategory,
     effectivePlanId,
@@ -115,7 +153,7 @@ export const createOrderActions = (deps: OrderActionsDeps): OrderActions => {
     notify,
   } = deps;
 
-  const submitNewOrder = (): LaundryOrder | null => {
+  const submitNewOrder = async (): Promise<LaundryOrder | null> => {
     const monthlyGuard = guardMonthlyOrderCount(
       countOrdersInMonth(orders),
       effectivePlanId
@@ -180,20 +218,150 @@ export const createOrderActions = (deps: OrderActionsDeps): OrderActions => {
       ? normalizeLogisticsFee(shopSettings.deliveryFee)
       : 0;
 
-    const { subtotal, expressFee, discountAmount: discount, total, deposit, remaining } =
-      calculateOrderTotals(cartLines, {
+    const localTotals = calculateOrderTotals(cartLines, {
         pickupOption,
         loyaltyDiscountPercent: customer.loyaltyDiscountPercent,
         depositAmount,
         collectionFee,
         deliveryFee,
       });
+    const deposit = localTotals.deposit;
+    const cleanPaymentReference = paymentReference.trim();
 
-    const nextTicketNum = `#TK-${nextTicketNumber}`;
+    // En espace réel, un acompte mobile money sans référence vérifiée ne
+    // sera jamais enregistré côté serveur : on bloque avant toute création
+    // pour ne pas produire une commande distante orpheline de son encaissement.
+    if (remoteEnabled && deposit > 0 && paymentMethod !== 'especes' && !cleanPaymentReference) {
+      notify(
+        'Saisissez la référence du paiement mobile money (vérifiée sur votre terminal) avant de valider : elle est obligatoire pour enregistrer l’acompte sur le serveur.'
+      );
+      return null;
+    }
+
     const promisedDate = resolvePromisedDate(effectivePickupOption, promisedDateISO);
     const promised = formatPromised(promisedDate);
     const orderId = genId('ord');
     const nowIso = nowISODateTime();
+
+    let remoteOrder: RemoteOrder | null = null;
+    let remoteDepositPaymentId: string | undefined;
+    let recordedDeposit = deposit;
+    let remoteWarning = '';
+
+    if (remoteEnabled) {
+      if (!remoteShopId || !remoteOrganizationId) {
+        notify('Agence non résolue pour cet espace : reconnectez-vous puis réessayez. Votre panier est conservé.');
+        return null;
+      }
+      try {
+        // Le catalogue des Paramètres est poussé avant la vente. Un caissier
+        // ne peut pas le modifier : `create_order` reste alors l'autorité
+        // sur le catalogue déjà synchronisé par un gérant.
+        try {
+          await syncRemoteCatalog(remoteShopId, shopSettings);
+        } catch {
+          /* catalogue déjà en base ou rôle sans droit d'écriture */
+        }
+
+        const remoteCustomerId =
+          customer.remoteCustomerId ??
+          (await resolveRemoteCustomerId({
+            organizationId: remoteOrganizationId,
+            legacyCustomerId: customer.id,
+          }));
+        if (!remoteCustomerId) {
+          throw new Error(
+            'la fiche cliente n’est pas encore synchronisée dans le CRM. Enregistrez-la depuis l’écran Clients (elle alimente le CRM), puis réessayez : aucun doublon ne sera créé.'
+          );
+        }
+        if (!customer.remoteCustomerId) {
+          setCustomers((prev) =>
+            prev.map((c) => (c.id === customer.id ? { ...c, remoteCustomerId } : c))
+          );
+        }
+
+        const fingerprint = fingerprintPosOrderIntent({
+          shopId: remoteShopId,
+          localCustomerId: customer.id,
+          lines: cartLines,
+          total: localTotals.total,
+          deposit,
+          paymentMethod,
+        });
+        const idempotencyKey = getOrCreatePosOrderIntentKey({
+          storageKey,
+          shopId: remoteShopId,
+          fingerprint,
+        });
+        const serviceCategory = selectedServiceCategory || 'pressing';
+
+        remoteOrder = await createRemoteOrder(
+          buildPosRemoteOrderInput({
+            remoteCustomerId,
+            cartLines,
+            shopSettings,
+            shopId: remoteShopId,
+            promisedAt: promisedDate.toISOString(),
+            idempotencyKey,
+            serviceCategory,
+            pickupOption: effectivePickupOption,
+            discountPercent: null,
+            collectionFeeXof: sourcePickupTask ? collectionFee : null,
+            deliveryFeeXof: wantsHomeDelivery ? deliveryFee : null,
+            notes: orderNotes.trim() ? orderNotes : null,
+            origin: sourcePickupTask ? 'home_pickup' : 'counter',
+            fulfillmentMethod: orderFulfillmentMethod,
+            collectionAddress: sourcePickupTask?.address ?? null,
+            collectionAddressDetails: sourcePickupTask?.addressDetails ?? null,
+            collectionDate: sourcePickupTask?.scheduledDate ?? null,
+            collectionTimeSlot: sourcePickupTask?.timeSlot ?? null,
+            deliveryAddress: wantsHomeDelivery ? cleanDeliveryAddress : null,
+            deliveryAddressDetails: wantsHomeDelivery ? cleanDeliveryDetails || null : null,
+            deliveryDate: wantsHomeDelivery ? deliveryDateISO : null,
+            deliveryTimeSlot: wantsHomeDelivery ? deliveryTimeSlot : null,
+          })
+        );
+
+        if (deposit > 0) {
+          if (deposit <= remoteOrder.total_xof) {
+            const mapped = mapLocalPaymentToRemote(paymentMethod);
+            const payment = await recordRemoteOrderPayment({
+              orderId: remoteOrder.id,
+              amountXof: deposit,
+              method: mapped.method,
+              provider: mapped.provider,
+              idempotencyKey: `pospay-${fingerprint}`.slice(0, 120),
+              externalReference: paymentMethod === 'especes' ? null : cleanPaymentReference,
+              metadata: { note: 'Acompte comptoir' },
+            });
+            remoteDepositPaymentId = payment.id;
+          } else {
+            recordedDeposit = 0;
+            remoteWarning =
+              ' Attention : l’acompte saisi dépasse le total calculé par le serveur ; aucun encaissement distant n’a été enregistré, à régulariser au comptoir.';
+          }
+        }
+
+        clearPosOrderIntentKey({ storageKey, shopId: remoteShopId });
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : 'erreur réseau inconnue';
+        notify(
+          remoteOrder
+            ? `Commande ${remoteOrder.ticket_label} créée sur le serveur, mais son acompte n’a pas pu être enregistré (${detail}). Réessayez sans changer le panier : la même commande sera reprise, sans doublon.`
+            : `Commande non enregistrée sur le serveur : ${detail} Votre panier est conservé.`
+        );
+        return null;
+      }
+    }
+
+    const ticketLabel = remoteOrder?.ticket_label ?? `#TK-${nextTicketNumber}`;
+    const subtotal = remoteOrder?.subtotal_xof ?? localTotals.subtotal;
+    const expressFee = remoteOrder?.service_fees_xof ?? localTotals.expressFee;
+    const discount = remoteOrder?.discount_xof ?? localTotals.discountAmount;
+    const total = remoteOrder?.total_xof ?? localTotals.total;
+    const finalDeposit = remoteOrder ? recordedDeposit : deposit;
+    const remaining = Math.max(0, total - finalDeposit);
+    const remoteLines = remoteOrder ? remoteOrderLinesToOrderLines(remoteOrder) : null;
 
     const deliveryTask: LogisticsTask | null = wantsHomeDelivery
       ? {
@@ -208,7 +376,7 @@ export const createOrderActions = (deps: OrderActionsDeps): OrderActions => {
           scheduledDate: deliveryDateISO,
           timeSlot: deliveryTimeSlot,
           orderId,
-          orderTicketNumber: nextTicketNum,
+          orderTicketNumber: ticketLabel,
           // Code communiqué au client, saisi par le coursier à la remise.
           deliveryCode: generateDeliveryCode(),
           fee: deliveryFee,
@@ -219,36 +387,44 @@ export const createOrderActions = (deps: OrderActionsDeps): OrderActions => {
 
     const newOrder: LaundryOrder = {
       id: orderId,
-      ticketNumber: nextTicketNum,
+      remoteOrderId: remoteOrder?.id,
+      ticketNumber: ticketLabel,
       serviceCategory: selectedServiceCategory || 'pressing',
       customerId: customer.id,
       customerName: customer.name,
       customerPhone: customer.phone,
       customerAddress: customer.address,
-      lines: [...cartLines],
+      lines: remoteLines ?? [...cartLines],
       subtotal,
       serviceFees: expressFee,
       discount,
       total,
-      depositPaid: deposit,
+      depositPaid: finalDeposit,
       remainingBalance: remaining,
       paymentMethod,
       payments:
-        deposit > 0
+        finalDeposit > 0
           ? [
               {
                 id: genId('pay'),
-                amount: deposit,
+                amount: finalDeposit,
                 method: paymentMethod,
-                kind: deposit >= total ? 'settlement' : 'deposit',
+                kind: finalDeposit >= total ? 'settlement' : 'deposit',
                 recordedAt: nowIso,
+                externalReference:
+                  paymentMethod !== 'especes' && cleanPaymentReference
+                    ? cleanPaymentReference
+                    : undefined,
+                remotePaymentId: remoteDepositPaymentId,
               },
             ]
           : [],
       status: 'received',
       // Une commande mixte reste unique, mais l'atelier doit la repérer dès
       // qu'au moins une ligne exige le circuit Express 24h.
-      isUrgent: cartLines.some((line) => isOrderLineExpress(line, pickupOption)),
+      isUrgent:
+        remoteOrder?.is_urgent ??
+        cartLines.some((line) => isOrderLineExpress(line, pickupOption)),
       receivedAt: nowDateTime(),
       promisedAt: promised,
       promisedAtISO: promisedDate.toISOString(),
@@ -280,7 +456,7 @@ export const createOrderActions = (deps: OrderActionsDeps): OrderActions => {
               ? {
                   ...task,
                   orderId,
-                  orderTicketNumber: nextTicketNum,
+                  orderTicketNumber: ticketLabel,
                   updatedAt: nowISODateTime(),
                 }
               : task
@@ -291,8 +467,8 @@ export const createOrderActions = (deps: OrderActionsDeps): OrderActions => {
     setNextTicketNumber((n) => n + 1);
 
     // Update cash register if deposit received (avec bascule automatique de journée)
-    if (deposit > 0) {
-      setCashRegister((prev) => creditCashRegister(prev, deposit, paymentMethod, todayISO()));
+    if (finalDeposit > 0) {
+      setCashRegister((prev) => creditCashRegister(prev, finalDeposit, paymentMethod, todayISO()));
     }
 
     // Update customer deposits
@@ -316,9 +492,11 @@ export const createOrderActions = (deps: OrderActionsDeps): OrderActions => {
     clearCart();
     resetLogisticsDraft();
     notify(
-      wantsHomeDelivery
-        ? `✓ Commande ${newOrder.ticketNumber} enregistrée — livraison à programmer dans Tournées.`
-        : `✓ Commande ${newOrder.ticketNumber} enregistrée avec succès! 🎉`
+      `${
+        wantsHomeDelivery
+          ? `✓ Commande ${newOrder.ticketNumber} enregistrée — livraison à programmer dans Tournées.`
+          : `✓ Commande ${newOrder.ticketNumber} enregistrée avec succès! 🎉`
+      }${remoteOrder ? ' (synchronisée sur le serveur)' : ''}${remoteWarning}`
     );
     return newOrder;
   };
@@ -359,6 +537,7 @@ export const createOrderActions = (deps: OrderActionsDeps): OrderActions => {
 
     const now = nowDateTime();
     const leavingReady = order.status === 'ready' && newStatus !== 'ready';
+    const applyLocalTransition = () => {
     const clearedStorageFields = {
       rackLocation: undefined,
       storageLocationId: undefined,
@@ -396,9 +575,39 @@ export const createOrderActions = (deps: OrderActionsDeps): OrderActions => {
           ? `✓ ${order.ticketNumber} est prête — pensez à la ranger dans l’onglet Rangement.`
           : 'Statut mis à jour'
     );
+    };
+
+    // Commande créée sur le serveur : la transition RPC fait foi (étapes
+    // adjacentes, casier requis, livraison en cours). Un refus serveur ne
+    // change donc pas l'état local.
+    if (remoteEnabled && order.remoteOrderId) {
+      const remoteOrderId = order.remoteOrderId;
+      void (async () => {
+        try {
+          await transitionRemoteOrderStatus({
+            orderId: remoteOrderId,
+            targetStatus: newStatus,
+            expectedStatus: order.status,
+            note: leavingReady ? 'Retour en production' : undefined,
+          });
+          applyLocalTransition();
+        } catch (error) {
+          notify(
+            `Statut refusé par le serveur : ${error instanceof Error ? error.message : 'erreur inconnue'}`
+          );
+        }
+      })();
+      return;
+    }
+
+    applyLocalTransition();
   };
 
-  const settleAndDeliverOrder = (orderId: string, method: 'especes' | 'wave' | 'momo' | 'om') => {
+  const settleAndDeliverOrder = (
+    orderId: string,
+    method: 'especes' | 'wave' | 'momo' | 'om',
+    externalReference?: string
+  ) => {
     // Lecture de la commande AVANT toute mise à jour d'état : les updaters
     // React doivent rester des fonctions pures. L'ancienne version appelait
     // setCashRegister à l'intérieur de l'updater de setOrders, ce qui pouvait
@@ -416,7 +625,9 @@ export const createOrderActions = (deps: OrderActionsDeps): OrderActions => {
     const balance = order.remainingBalance;
     const deliveredAt = nowDateTime();
     const paidAtISO = nowISODateTime();
+    const cleanReference = externalReference?.trim() ?? '';
 
+    const applyLocalSettlement = (remotePaymentId?: string) => {
     setOrders((prev) =>
       prev.map((ord) =>
         ord.id === orderId
@@ -435,6 +646,9 @@ export const createOrderActions = (deps: OrderActionsDeps): OrderActions => {
                       kind: 'balance',
                       recordedAt: paidAtISO,
                       note: 'Remise comptoir',
+                      externalReference:
+                        method !== 'especes' && cleanReference ? cleanReference : undefined,
+                      remotePaymentId,
                     })
                   : ord.payments ?? [],
             }
@@ -459,6 +673,51 @@ export const createOrderActions = (deps: OrderActionsDeps): OrderActions => {
         ? `✓ Commande remise au client et solde encaissé via ${PAYMENT_METHOD_LABELS[method]} !`
         : '✓ Commande remise au client (déjà soldée).'
     );
+    };
+
+    // Commande distante : l'encaissement du solde puis la remise sont des
+    // RPC idempotentes. La référence mobile money est exigée avant tout
+    // appel ; un échec ne remet le linge qu'après régularisation serveur.
+    if (remoteEnabled && order.remoteOrderId) {
+      const remoteOrderId = order.remoteOrderId;
+      if (balance > 0 && method !== 'especes' && !cleanReference) {
+        notify(
+          'Saisissez la référence du paiement mobile money dans l’écran de remise avant de confirmer : elle est obligatoire pour solder la commande sur le serveur.'
+        );
+        return;
+      }
+      void (async () => {
+        let paymentRecorded = false;
+        try {
+          let remotePaymentId: string | undefined;
+          if (balance > 0) {
+            const mapped = mapLocalPaymentToRemote(method);
+            const payment = await recordRemoteOrderPayment({
+              orderId: remoteOrderId,
+              amountXof: balance,
+              method: mapped.method,
+              provider: mapped.provider,
+              idempotencyKey: `settle-${remoteOrderId.slice(0, 13)}-${balance}-${method}`.slice(0, 120),
+              externalReference: method === 'especes' ? null : cleanReference,
+              metadata: { note: 'Remise comptoir' },
+            });
+            remotePaymentId = payment.id;
+            paymentRecorded = true;
+          }
+          await markRemoteOrderDelivered(remoteOrderId);
+          applyLocalSettlement(remotePaymentId);
+        } catch (error) {
+          notify(
+            paymentRecorded
+              ? `Solde enregistré sur le serveur, mais la remise a échoué (${error instanceof Error ? error.message : 'erreur inconnue'}). Reconfirmez la remise : le paiement ne sera pas doublé.`
+              : `Remise non enregistrée sur le serveur : ${error instanceof Error ? error.message : 'erreur inconnue'}`
+          );
+        }
+      })();
+      return;
+    }
+
+    applyLocalSettlement();
   };
 
   return { submitNewOrder, moveOrderStatus, settleAndDeliverOrder };

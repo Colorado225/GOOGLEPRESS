@@ -172,6 +172,9 @@ export interface AppContextType {
   setDepositAmount: (amt: number) => void;
   paymentMethod: 'especes' | 'wave' | 'momo' | 'om';
   setPaymentMethod: (pm: 'especes' | 'wave' | 'momo' | 'om') => void;
+  /** Référence fournisseur de l'acompte non-espèces au comptoir. */
+  paymentReference: string;
+  setPaymentReference: (reference: string) => void;
   selectedServiceFilter: string;
   setSelectedServiceFilter: (srv: string) => void;
   previewTicket: LaundryOrder | null;
@@ -182,9 +185,13 @@ export interface AppContextType {
   setNewCustomerModalOpen: (open: boolean) => void;
   smsModalData: { isOpen: boolean; order?: LaundryOrder; text?: string } | null;
   setSmsModalData: (data: { isOpen: boolean; order?: LaundryOrder; text?: string } | null) => void;
-  submitNewOrder: () => LaundryOrder | null;
+  submitNewOrder: () => Promise<LaundryOrder | null>;
   moveOrderStatus: (orderId: string, newStatus: OrderStatus) => void;
-  settleAndDeliverOrder: (orderId: string, method: 'especes' | 'wave' | 'momo' | 'om') => void;
+  settleAndDeliverOrder: (
+    orderId: string,
+    method: 'especes' | 'wave' | 'momo' | 'om',
+    externalReference?: string
+  ) => void;
   // --- Rangement atelier des commandes terminées ---
   storageLocations: StorageLocation[];
   createStorageLocation: (

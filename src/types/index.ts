@@ -26,6 +26,14 @@ export interface OrderPayment {
   recordedAt: string;
   recordedBy?: string;
   note?: string;
+  /**
+   * Référence fournisseur vérifiée au comptoir (Wave, Orange Money, MTN
+   * MoMo…) pour un encaissement non-espèces. Jamais inventée : absente =
+   * acompte non-espèces non enregistré côté serveur.
+   */
+  externalReference?: string;
+  /** Identifiant de l'écriture du journal `payments` distant, si créée. */
+  remotePaymentId?: string;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -352,11 +360,23 @@ export interface Customer {
   balance: number;
   loyaltyDiscountPercent: number;
   isVip?: boolean;
+  /**
+   * Identifiant UUID de la fiche normalisée `public.customers` résolu via
+   * `legacy_id`, renseigné dès la première commande distante réussie. Le
+   * miroir snapshot→CRM reste la source de création de cette fiche.
+   */
+  remoteCustomerId?: string;
 }
 
 export interface LaundryOrder {
   id: string;
-  ticketNumber: string; // e.g., "#TK-2854"
+  /**
+   * Identifiant UUID de la commande normalisée créée sur Supabase (POS réel
+   * branché). Absent en démonstration et sur les commandes locales
+   * historiques : leurs transitions restent purement locales.
+   */
+  remoteOrderId?: string;
+  ticketNumber: string; // e.g., "#TK-2854" (ticket serveur quand la commande est distante)
   serviceCategory?: ServiceCategory;
   customerId: string;
   customerName: string;
