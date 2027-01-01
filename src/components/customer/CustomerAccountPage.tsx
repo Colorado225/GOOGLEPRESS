@@ -1,31 +1,62 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import {
+  AlertCircle,
+  Ban,
+  Bell,
   Building2,
+  CheckCheck,
   CheckCircle2,
   Clock3,
   History,
+  Link2,
   Loader2,
   LogOut,
   PackageCheck,
   Phone,
+  Plus,
   RadioTower,
   RefreshCw,
   Save,
+  Search,
   ShieldCheck,
   Truck,
   UserRound,
   Wallet,
+  XCircle,
 } from 'lucide-react';
 import { Badge, type BadgeVariant } from '../common/DataTable';
 import { formatFCFA } from '../../data/demoData';
 import { formatLongDateTime, formatPromisedLong, parseStoredDateTime } from '../../lib/dates';
 import {
+  clearPendingPressingSlug,
   CUSTOMER_LOGIN_PATH,
   getMetadataString,
   mapSupabaseAuthError,
   normalizePhoneToE164,
+  normalizePressingSlug,
+  readPendingPressingSlug,
+  readPressingSlugFromSearch,
+  savePendingPressingSlug,
 } from '../../lib/customerAuth';
+import {
+  cancelCustomerLinkRequest,
+  countUnreadNotifications,
+  formatPhoneDisplay,
+  LINK_REQUEST_STATUS_LABELS,
+  listMyCustomerLinkRequests,
+  listMyCustomerNotifications,
+  lookupPressingByPublicSlug,
+  markAllCustomerNotificationsRead,
+  markCustomerNotificationRead,
+  NOTIFICATION_STATUS_LABELS,
+  submitCustomerLinkRequest,
+  subscribeToCustomerLinkRequests,
+  type CustomerLinkRequestStatus,
+  type CustomerNotificationItem,
+  type MyCustomerLinkRequest,
+  type PublicPressingInfo,
+} from '../../lib/customerLinkVerification';
 import {
   formatLogisticsSchedule,
   LOGISTICS_STATUS_LABELS,
@@ -95,6 +126,13 @@ const REALTIME_LABELS: Record<RemoteTrackingRealtimeStatus, string> = {
   subscribed: 'Suivi temps réel connecté',
   closed: 'Suivi temps réel fermé',
   error: 'Suivi temps réel en erreur',
+};
+
+const LINK_REQUEST_BADGE_VARIANTS: Record<CustomerLinkRequestStatus, BadgeVariant> = {
+  pending: 'warning',
+  approved: 'success',
+  rejected: 'destructive',
+  cancelled: 'secondary',
 };
 
 const formatRemoteDateTime = (value: string | null | undefined): string => {
@@ -173,8 +211,23 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
   const [profilePhone, setProfilePhone] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [linkRequests, setLinkRequests] = useState<MyCustomerLinkRequest[]>([]);
+  const [pressingInput, setPressingInput] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    return readPressingSlugFromSearch(window.location.search) ?? readPendingPressingSlug() ?? '';
+  });
+  const [previewPressing, setPreviewPressing] = useState<PublicPressingInfo | null>(null);
+  const [lookupBusy, setLookupBusy] = useState(false);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [submittingLinkRequest, setSubmittingLinkRequest] = useState(false);
+  const [cancellingRequestId, setCancellingRequestId] = useState<string | null>(null);
+  const [showNewRequestForm, setShowNewRequestForm] = useState(false);
+  const [notifications, setNotifications] = useState<CustomerNotificationItem[]>([]);
+  const [markingNotificationId, setMarkingNotificationId] = useState<string | null>(null);
+  const [markingAllRead, setMarkingAllRead] = useState(false);
   const loadSequenceRef = useRef(0);
   const profileFormInitializedRef = useRef(false);
+  const initialLookupDoneRef = useRef(false);
 
   const metadataName = getMetadataString(session.user.user_metadata, ['full_name', 'name']);
   const metadataPhone = getMetadataString(session.user.user_metadata, ['phone_e164', 'phone']);
@@ -186,11 +239,14 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
       if (showSpinner) setLoading(true);
 
       try {
-        const [profileRow, linkRows, membershipRows] = await Promise.all([
-          getCustomerProfile(session.user.id),
-          listCustomerAccountLinks(session.user.id),
-          listCurrentMemberships(session.user.id),
-        ]);
+        const [profileRow, linkRows, membershipRows, myRequestRows, notificationRows] =
+          await Promise.all([
+            getCustomerProfile(session.user.id),
+            listCustomerAccountLinks(session.user.id),
+            listCurrentMemberships(session.user.id),
+            listMyCustomerLinkRequests(),
+            listMyCustomerNotifications(30),
+          ]);
         if (sequence !== loadSequenceRef.current) return;
 
         const customerIds = [...new Set(linkRows.map((link) => link.customer_id))];
@@ -216,6 +272,8 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
 
         setProfile(profileRow);
         setLinks(linkRows);
+        setLinkRequests(myRequestRows);
+        setNotifications(notificationRows);
         setCustomers(customerRows);
         setOrganizations(organizationRows);
         setMemberships(membershipRows);
@@ -264,6 +322,65 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
       onStatus: setRealtimeStatus,
     });
   }, [loadAccount]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    return subscribeToCustomerLinkRequests({
+      filter: `user_id=eq.${session.user.id}`,
+      onChange: () => {
+        void loadAccount(false, false);
+      },
+    });
+  }, [loadAccount, session.user.id]);
+
+  const handleLookupPressing = useCallback(async (slugToLookup: string) => {
+    const normalized = normalizePressingSlug(slugToLookup);
+    if (!normalized) {
+      setPreviewPressing(null);
+      setLookupError('Saisissez un identifiant de pressing valide (ex. alpha-cocody-fictif).');
+      return;
+    }
+    setLookupBusy(true);
+    setLookupError(null);
+    try {
+      const found = await lookupPressingByPublicSlug(normalized);
+      if (!found) {
+        setPreviewPressing(null);
+        setLookupError('Aucun pressing actif ne correspond à cet identifiant.');
+        return;
+      }
+      setPreviewPressing(found);
+      savePendingPressingSlug(found.publicSlug);
+    } catch (lookupErr: unknown) {
+      setPreviewPressing(null);
+      setLookupError(
+        lookupErr instanceof Error
+          ? lookupErr.message
+          : 'Impossible de vérifier cet identifiant de pressing.'
+      );
+    } finally {
+      setLookupBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (initialLookupDoneRef.current) return;
+    initialLookupDoneRef.current = true;
+    const urlSlug =
+      typeof window !== 'undefined' ? readPressingSlugFromSearch(window.location.search) : null;
+    if (urlSlug) {
+      savePendingPressingSlug(urlSlug);
+      setPressingInput(urlSlug);
+      setShowNewRequestForm(true);
+      void handleLookupPressing(urlSlug);
+      return;
+    }
+    const storedSlug = readPendingPressingSlug();
+    if (storedSlug) {
+      setPressingInput(storedSlug);
+      void handleLookupPressing(storedSlug);
+    }
+  }, [handleLookupPressing]);
 
   const selectedOrder = useMemo(
     () => orders.find((order) => order.id === selectedOrderId) ?? null,
@@ -328,6 +445,66 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
   const hasStaffMembership = memberships.some((membership) => membership.status === 'active');
   const accountDisplayName = profile?.display_name ?? metadataName ?? session.user.email ?? 'Mon compte';
   const selectedTasks = selectedOrder ? tasksByOrderId.get(selectedOrder.id) ?? [] : [];
+  const pendingRequests = useMemo(
+    () => linkRequests.filter((request) => request.status === 'pending'),
+    [linkRequests]
+  );
+  const pastRequests = useMemo(
+    () => linkRequests.filter((request) => request.status !== 'pending'),
+    [linkRequests]
+  );
+  const hasProfilePhone = Boolean(profile?.phone_e164);
+  const unreadNotificationsCount = useMemo(
+    () => countUnreadNotifications(notifications),
+    [notifications]
+  );
+
+  const handleMarkNotificationRead = async (deliveryId: string) => {
+    if (!supabase || markingNotificationId) return;
+    setMarkingNotificationId(deliveryId);
+    setError(null);
+    try {
+      await markCustomerNotificationRead(deliveryId);
+      setNotifications((current) =>
+        current.map((item) =>
+          item.deliveryId === deliveryId
+            ? { ...item, status: 'read', readAt: item.readAt ?? new Date().toISOString() }
+            : item
+        )
+      );
+    } catch (markError: unknown) {
+      setError(
+        markError instanceof Error
+          ? markError.message
+          : 'Impossible de marquer cette notification comme lue.'
+      );
+    } finally {
+      setMarkingNotificationId(null);
+    }
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    if (!supabase || markingAllRead || unreadNotificationsCount === 0) return;
+    setMarkingAllRead(true);
+    setError(null);
+    try {
+      await markAllCustomerNotificationsRead();
+      const nowIso = new Date().toISOString();
+      setNotifications((current) =>
+        current.map((item) =>
+          item.status === 'read' ? item : { ...item, status: 'read', readAt: item.readAt ?? nowIso }
+        )
+      );
+    } catch (markError: unknown) {
+      setError(
+        markError instanceof Error
+          ? markError.message
+          : 'Impossible de marquer vos notifications comme lues.'
+      );
+    } finally {
+      setMarkingAllRead(false);
+    }
+  };
 
   const saveProfile = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -364,6 +541,67 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
       setError(mapSupabaseAuthError(saveError));
     } finally {
       setSavingProfile(false);
+    }
+  };
+
+  const handleSubmitLinkRequest = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!supabase || submittingLinkRequest) return;
+
+    const normalized = normalizePressingSlug(pressingInput);
+    if (!normalized) {
+      setLookupError('Saisissez un identifiant de pressing valide (lettres minuscules, chiffres et tirets).');
+      return;
+    }
+    if (!profile?.phone_e164) {
+      setError('Enregistrez d’abord votre numéro de téléphone dans « Mes coordonnées » avant d’envoyer une demande.');
+      return;
+    }
+
+    setSubmittingLinkRequest(true);
+    setError(null);
+    setMessage(null);
+    setLookupError(null);
+    try {
+      const result = await submitCustomerLinkRequest(normalized);
+      clearPendingPressingSlug();
+      setPreviewPressing(null);
+      setPressingInput('');
+      setShowNewRequestForm(false);
+      await loadAccount(false, false);
+      setMessage(
+        result.alreadyPending
+          ? `Une demande est déjà en cours de vérification chez ${result.shopName}.`
+          : `Demande envoyée à ${result.shopName}. Votre rattachement sera actif après vérification humaine de votre numéro.`
+      );
+    } catch (submitError: unknown) {
+      setError(
+        submitError instanceof Error
+          ? submitError.message
+          : 'Impossible d’envoyer votre demande de rattachement.'
+      );
+    } finally {
+      setSubmittingLinkRequest(false);
+    }
+  };
+
+  const handleCancelLinkRequest = async (requestId: string) => {
+    if (!supabase || cancellingRequestId) return;
+    setCancellingRequestId(requestId);
+    setError(null);
+    setMessage(null);
+    try {
+      await cancelCustomerLinkRequest(requestId);
+      await loadAccount(false, false);
+      setMessage('Votre demande de rattachement a été annulée.');
+    } catch (cancelError: unknown) {
+      setError(
+        cancelError instanceof Error
+          ? cancelError.message
+          : 'Impossible d’annuler cette demande.'
+      );
+    } finally {
+      setCancellingRequestId(null);
     }
   };
 
@@ -546,70 +784,419 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
               </section>
 
               <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
-                <h2 className="flex items-center gap-2 text-[15px] font-black">
-                  <Building2 className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden="true" />
-                  Pressings liés à mon compte
-                </h2>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="flex items-center gap-2 text-[15px] font-black">
+                    <Link2 className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden="true" />
+                    Mes rattachements aux pressings
+                  </h2>
+                  {links.length > 0 && !showNewRequestForm && (
+                    <button
+                      type="button"
+                      onClick={() => setShowNewRequestForm(true)}
+                      className={authSecondaryButtonClassName}
+                    >
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      Rattacher un autre pressing
+                    </button>
+                  )}
+                </div>
 
-                {links.length === 0 ? (
+                {/* Cas 1 : aucun rattachement actif et aucune demande en attente */}
+                {links.length === 0 && pendingRequests.length === 0 && (
                   <div className="mt-4 rounded-2xl border border-dashed border-amber-300 bg-amber-50 p-4 text-[13px] leading-relaxed text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
-                    <p className="font-black">Liaison en attente de vérification</p>
+                    <p className="font-black">Votre compte est créé</p>
                     <p className="mt-1.5">
-                      Aucune fiche client n’est encore reliée à ce compte.
-                      Présentez au pressing l’e-mail du compte et le numéro
-                      enregistré ci-contre ; après contrôle, l’équipe pourra
-                      activer la liaison et vos commandes apparaîtront ici.
+                      Votre compte est créé. Pour retrouver vos commandes, vous devez le rattacher à votre pressing.
                     </p>
                     <p className="mt-2 flex items-center gap-2 font-semibold">
                       <Phone className="h-4 w-4" aria-hidden="true" />
-                      {profile?.phone_e164 ?? metadataPhone ?? 'Numéro non renseigné'}
+                      {profile?.phone_e164
+                        ? formatPhoneDisplay(profile.phone_e164)
+                        : metadataPhone
+                          ? `${metadataPhone} (à enregistrer ci-contre)`
+                          : 'Numéro non renseigné'}
                     </p>
                     {hasStaffMembership && (
                       <p className="mt-3 border-t border-amber-200 pt-3 dark:border-amber-800">
-                        Ce compte possède un rôle équipe : utilisez
-                        l’application métier pour le travail du pressing, et
-                        cet espace uniquement pour vos commandes personnelles liées.
+                        Ce compte possède un rôle équipe : utilisez l’application métier pour le travail du pressing, et cet espace uniquement pour vos commandes personnelles liées.
                       </p>
                     )}
                   </div>
-                ) : (
-                  <ul className="mt-4 space-y-3">
-                    {links.map((link) => {
-                      const customer = customersById.get(link.customer_id);
-                      const organization = organizationsById.get(link.organization_id);
-                      return (
+                )}
+
+                {/* Cas 4 & 5 : liaisons actives (multi-pressings indépendants) */}
+                {links.length > 0 && (
+                  <div className="mt-4 space-y-2.5">
+                    <p className="text-[12px] font-black uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                      Pressings liés ({links.length})
+                    </p>
+                    <ul className="space-y-3">
+                      {links.map((link) => {
+                        const customer = customersById.get(link.customer_id);
+                        const organization = organizationsById.get(link.organization_id);
+                        return (
+                          <li
+                            key={link.id}
+                            className="rounded-2xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-800"
+                          >
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div>
+                                <p className="font-black text-zinc-950 dark:text-zinc-50">
+                                  {organization?.name ?? 'Pressing lié'}
+                                </p>
+                                <p className="mt-0.5 text-[12.5px] text-zinc-500 dark:text-zinc-400">
+                                  Fiche : {customer?.full_name ?? 'Nom non renseigné'} ·{' '}
+                                  {customer?.phone_display ?? formatPhoneDisplay(link.verified_phone_e164)}
+                                </p>
+                              </div>
+                              <Badge variant="success" size="sm">
+                                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                Numéro vérifié
+                              </Badge>
+                            </div>
+                            {customer && (
+                              <p className="mt-2 text-[12.5px] font-semibold tabular-nums text-zinc-600 dark:text-zinc-300">
+                                {customer.deposits_count} dépôt(s) · Solde de la fiche :{' '}
+                                {formatFCFA(customer.balance_xof)}
+                              </p>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
+
+                {/* Cas 2 : demandes en attente */}
+                {pendingRequests.length > 0 && (
+                  <div className="mt-4 space-y-2.5">
+                    <p className="text-[12px] font-black uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                      Demandes en cours ({pendingRequests.length})
+                    </p>
+                    <ul className="space-y-3">
+                      {pendingRequests.map((request) => (
                         <li
-                          key={link.id}
-                          className="rounded-2xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-800"
+                          key={request.id}
+                          className="rounded-2xl border border-amber-200 bg-amber-50/80 p-4 dark:border-amber-800/80 dark:bg-amber-950/30"
                         >
                           <div className="flex flex-wrap items-start justify-between gap-2">
-                            <div>
+                            <div className="min-w-0">
                               <p className="font-black text-zinc-950 dark:text-zinc-50">
-                                {organization?.name ?? 'Pressing lié'}
+                                {request.shopName}
+                                {request.shopCity ? ` · ${request.shopCity}` : ''}
                               </p>
-                              <p className="mt-0.5 text-[12.5px] text-zinc-500 dark:text-zinc-400">
-                                Fiche : {customer?.full_name ?? 'Nom non renseigné'} ·{' '}
-                                {customer?.phone_display ?? link.verified_phone_e164}
+                              <p className="mt-0.5 text-[12.5px] text-amber-900 dark:text-amber-100">
+                                Votre demande de rattachement est en cours de vérification par le pressing.
+                              </p>
+                              <p className="mt-1.5 text-[12px] text-zinc-600 dark:text-zinc-300">
+                                Numéro déclaré : <span className="font-mono font-semibold">{formatPhoneDisplay(request.submittedPhoneE164)}</span> · Envoyée le {formatRemoteDateTime(request.createdAt)}
                               </p>
                             </div>
-                            <Badge variant="success" size="sm">
-                              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                              Numéro vérifié
+                            <Badge variant={LINK_REQUEST_BADGE_VARIANTS[request.status]} size="sm">
+                              <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
+                              {LINK_REQUEST_STATUS_LABELS[request.status]}
                             </Badge>
                           </div>
-                          {customer && (
-                            <p className="mt-2 text-[12.5px] font-semibold tabular-nums text-zinc-600 dark:text-zinc-300">
-                              {customer.deposits_count} dépôt(s) · Solde de la fiche :{' '}
-                              {formatFCFA(customer.balance_xof)}
-                            </p>
-                          )}
+                          <div className="mt-3 flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => void handleCancelLinkRequest(request.id)}
+                              disabled={cancellingRequestId === request.id}
+                              className={authSecondaryButtonClassName}
+                            >
+                              {cancellingRequestId === request.id ? (
+                                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                              ) : (
+                                <Ban className="h-4 w-4" aria-hidden="true" />
+                              )}
+                              Annuler la demande
+                            </button>
+                          </div>
                         </li>
-                      );
-                    })}
-                  </ul>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {/* Formulaire explicite de demande de rattachement */}
+                {(links.length === 0 || showNewRequestForm) && (
+                  <form
+                    onSubmit={(event) => void handleSubmitLinkRequest(event)}
+                    className="mt-4 space-y-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-800/70"
+                    noValidate
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-[13px] font-black text-zinc-950 dark:text-zinc-50">
+                          Envoyer une demande à un pressing
+                        </p>
+                        <p className="mt-0.5 text-[12px] text-zinc-500 dark:text-zinc-400">
+                          Saisissez l’identifiant public communiqué par votre pressing (ou ouvrez le lien / QR code reçu au comptoir).
+                        </p>
+                      </div>
+                      {links.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowNewRequestForm(false);
+                            setLookupError(null);
+                          }}
+                          className="text-[12px] font-semibold text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                        >
+                          Fermer
+                        </button>
+                      )}
+                    </div>
+
+                    {!hasProfilePhone && (
+                      <AuthAlert tone="warning">
+                        Enregistrez d’abord votre numéro de téléphone dans « Mes coordonnées » avant d’envoyer votre demande.
+                      </AuthAlert>
+                    )}
+
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <input
+                        id="customer-pressing-slug"
+                        type="text"
+                        value={pressingInput}
+                        onChange={(event) => {
+                          setPressingInput(event.target.value);
+                          setLookupError(null);
+                          setPreviewPressing(null);
+                        }}
+                        placeholder="Ex. alpha-cocody-fictif"
+                        disabled={submittingLinkRequest || lookupBusy}
+                        aria-label="Identifiant public du pressing"
+                        className={`${authInputClassName} flex-1`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void handleLookupPressing(pressingInput)}
+                        disabled={lookupBusy || submittingLinkRequest || !pressingInput.trim()}
+                        className={authSecondaryButtonClassName}
+                      >
+                        {lookupBusy ? (
+                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Search className="h-4 w-4" aria-hidden="true" />
+                        )}
+                        Vérifier
+                      </button>
+                    </div>
+
+                    {lookupError && (
+                      <p className="flex items-start gap-1.5 text-[12px] font-semibold text-rose-700 dark:text-rose-300">
+                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                        {lookupError}
+                      </p>
+                    )}
+
+                    {previewPressing && (
+                      <div className="rounded-xl border border-teal-200 bg-teal-50/80 p-3 text-[12.5px] text-teal-950 dark:border-teal-800 dark:bg-teal-950/35 dark:text-teal-100">
+                        <p className="font-black">
+                          {previewPressing.shopName}
+                          {previewPressing.city ? ` · ${previewPressing.city}` : ''}
+                        </p>
+                        <p className="mt-0.5 text-[12px] opacity-85">
+                          Organisation : {previewPressing.organizationName} ({previewPressing.publicSlug})
+                        </p>
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={
+                        submittingLinkRequest ||
+                        !pressingInput.trim() ||
+                        !hasProfilePhone
+                      }
+                      className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-[13px] font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {submittingLinkRequest ? (
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Link2 className="h-4 w-4" aria-hidden="true" />
+                      )}
+                      Envoyer la demande de rattachement
+                    </button>
+                  </form>
+                )}
+
+                {/* Cas 3 : historique des demandes refusées / annulées / approuvées */}
+                {pastRequests.length > 0 && (
+                  <div className="mt-4 space-y-2.5 border-t border-zinc-100 pt-4 dark:border-zinc-800">
+                    <p className="text-[12px] font-black uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                      Historique des demandes ({pastRequests.length})
+                    </p>
+                    <ul className="space-y-2.5">
+                      {pastRequests.map((request) => (
+                        <li
+                          key={request.id}
+                          className="rounded-2xl border border-zinc-200 bg-zinc-50/70 p-3.5 text-[12.5px] dark:border-zinc-700 dark:bg-zinc-800/50"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-bold text-zinc-950 dark:text-zinc-50">
+                                {request.shopName}
+                                {request.shopCity ? ` · ${request.shopCity}` : ''}
+                              </p>
+                              <p className="mt-0.5 text-[11.5px] text-zinc-500 dark:text-zinc-400">
+                                {formatRemoteDateTime(request.createdAt)}
+                                {request.reviewedAt
+                                  ? ` · Traitée le ${formatRemoteDateTime(request.reviewedAt)}`
+                                  : ''}
+                              </p>
+                            </div>
+                            <Badge variant={LINK_REQUEST_BADGE_VARIANTS[request.status]} size="sm">
+                              {request.status === 'rejected' ? (
+                                <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                              ) : request.status === 'approved' ? (
+                                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              ) : (
+                                <Ban className="h-3.5 w-3.5" aria-hidden="true" />
+                              )}
+                              {LINK_REQUEST_STATUS_LABELS[request.status]}
+                            </Badge>
+                          </div>
+
+                          {request.status === 'rejected' && (
+                            <div className="mt-2 rounded-xl border border-rose-200 bg-rose-50/80 p-2.5 text-rose-900 dark:border-rose-900/70 dark:bg-rose-950/35 dark:text-rose-100">
+                              <p className="font-semibold">
+                                Motif : {request.rejectionReasonLabel ?? 'Demande refusée'}
+                              </p>
+                              {request.rejectionMessage && (
+                                <p className="mt-1 text-[12px]">{request.rejectionMessage}</p>
+                              )}
+                              {request.shopPublicSlug && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPressingInput(request.shopPublicSlug ?? '');
+                                    setShowNewRequestForm(true);
+                                    void handleLookupPressing(request.shopPublicSlug ?? '');
+                                  }}
+                                  className="mt-2 text-[12px] font-bold text-rose-800 underline underline-offset-2 hover:text-rose-950 dark:text-rose-200"
+                                >
+                                  Soumettre une nouvelle demande à ce pressing
+                                </button>
+                              )}
+                            </div>
+                          )}
+
+                          {request.notificationStatus === 'delivered' ||
+                          request.notificationStatus === 'read' ? (
+                            <p className="mt-2 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                              Notification dans l’application :{' '}
+                              {NOTIFICATION_STATUS_LABELS[request.notificationStatus]}.
+                            </p>
+                          ) : request.notificationStatus === 'pending' ? (
+                            <p className="mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                              Notification enregistrée en file d’attente interne (l’envoi externe e-mail/SMS/push n’est pas encore activé sur cette installation).
+                            </p>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
               </section>
             </div>
+
+            {notifications.length > 0 && (
+              <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="flex items-center gap-2 text-[15px] font-black">
+                    <Bell className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden="true" />
+                    Mes notifications
+                    {unreadNotificationsCount > 0 && (
+                      <Badge variant="info" size="sm">
+                        {unreadNotificationsCount} non lue{unreadNotificationsCount > 1 ? 's' : ''}
+                      </Badge>
+                    )}
+                  </h2>
+                  {unreadNotificationsCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => void handleMarkAllNotificationsRead()}
+                      disabled={markingAllRead}
+                      className={authSecondaryButtonClassName}
+                    >
+                      {markingAllRead ? (
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <CheckCheck className="h-4 w-4" aria-hidden="true" />
+                      )}
+                      Tout marquer comme lu
+                    </button>
+                  )}
+                </div>
+
+                <ul className="mt-4 space-y-2.5">
+                  {notifications.map((item) => {
+                    const isUnread = item.status !== 'read';
+                    return (
+                      <li
+                        key={item.deliveryId}
+                        className={`rounded-2xl border p-4 text-[13px] transition ${
+                          isUnread
+                            ? 'border-blue-200 bg-blue-50/70 dark:border-blue-800 dark:bg-blue-950/30'
+                            : 'border-zinc-200 bg-zinc-50/70 dark:border-zinc-700 dark:bg-zinc-800/50'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="font-black text-zinc-950 dark:text-zinc-50">
+                                {item.title}
+                              </p>
+                              <Badge
+                                variant={
+                                  item.eventType === 'customer_link_request.approved'
+                                    ? 'success'
+                                    : item.eventType === 'customer_link_request.rejected'
+                                      ? 'destructive'
+                                      : 'secondary'
+                                }
+                                size="sm"
+                              >
+                                {isUnread ? 'Non lue' : 'Lue'}
+                              </Badge>
+                            </div>
+                            {item.body && (
+                              <p className="leading-relaxed text-zinc-700 dark:text-zinc-200">
+                                {item.body}
+                              </p>
+                            )}
+                            <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400">
+                              {formatRemoteDateTime(item.deliveredAt ?? item.createdAt)}
+                              {item.shopName ? ` · ${item.shopName}` : ''}
+                              {item.externalPushPending
+                                ? ' · Notification Web Push en attente d’un service externe configuré.'
+                                : ''}
+                            </p>
+                          </div>
+                          {isUnread && (
+                            <button
+                              type="button"
+                              onClick={() => void handleMarkNotificationRead(item.deliveryId)}
+                              disabled={markingNotificationId === item.deliveryId}
+                              className={authSecondaryButtonClassName}
+                            >
+                              {markingNotificationId === item.deliveryId ? (
+                                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                              ) : (
+                                <CheckCheck className="h-4 w-4" aria-hidden="true" />
+                              )}
+                              Marquer comme lue
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
 
             {links.length > 0 && (
               <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)]">

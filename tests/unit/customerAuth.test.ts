@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getPasswordStrength } from '../../src/lib/passwordStrength';
 import {
+  buildCustomerPathWithPressing,
   getCanonicalCustomerPath,
   getCustomerRouteTitle,
   getMetadataString,
@@ -8,7 +9,9 @@ import {
   isValidEmail,
   mapSupabaseAuthError,
   normalizePhoneToE164,
+  normalizePressingSlug,
   parseCustomerRoute,
+  readPressingSlugFromSearch,
   validateCustomerLogin,
   validateCustomerRegistration,
   validateNewPassword,
@@ -119,5 +122,29 @@ describe('passwordStrength partagé', () => {
     const score = getPasswordStrength('Une-Phrase-Très-Longue-2026!').score;
     expect(score).toBeGreaterThanOrEqual(0);
     expect(score).toBeLessThanOrEqual(4);
+  });
+});
+
+describe('customerAuth slug public pressing', () => {
+  it('normalise et valide un public_slug conforme', () => {
+    expect(normalizePressingSlug('  Alpha-Cocody-01 ')).toBe('alpha-cocody-01');
+    expect(normalizePressingSlug('')).toBeNull();
+    expect(normalizePressingSlug('alpha_cocody')).toBeNull();
+    expect(normalizePressingSlug('alpha/../../evil')).toBeNull();
+    expect(normalizePressingSlug('a'.repeat(101))).toBeNull();
+  });
+
+  it('lit et conserve le paramètre ?pressing= dans les liens', () => {
+    expect(readPressingSlugFromSearch('?pressing=Alpha-Cocody-Fictif')).toBe(
+      'alpha-cocody-fictif'
+    );
+    expect(readPressingSlugFromSearch('?pressing=INVALID!')).toBeNull();
+    expect(buildCustomerPathWithPressing('/client/inscription', 'alpha-cocody')).toBe(
+      '/client/inscription?pressing=alpha-cocody'
+    );
+    expect(buildCustomerPathWithPressing('/client?tab=orders', 'alpha-cocody')).toBe(
+      '/client?tab=orders&pressing=alpha-cocody'
+    );
+    expect(buildCustomerPathWithPressing('/client', 'bad slug!')).toBe('/client');
   });
 });

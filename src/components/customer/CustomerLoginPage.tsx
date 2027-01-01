@@ -5,8 +5,12 @@ import {
   CUSTOMER_LOGIN_PATH,
   CUSTOMER_PASSWORD_PATH,
   CUSTOMER_REGISTER_PATH,
+  buildCustomerPathWithPressing,
   isValidEmail,
   mapSupabaseAuthError,
+  readPendingPressingSlug,
+  readPressingSlugFromSearch,
+  savePendingPressingSlug,
   validateCustomerLogin,
 } from '../../lib/customerAuth';
 import { getSupabaseConfigStatus, supabase } from '../../lib/supabase';
@@ -48,6 +52,18 @@ export const CustomerLoginPage: React.FC<CustomerLoginPageProps> = ({ onNavigate
   const [resetSentTo, setResetSentTo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pressingSlug] = useState<string | null>(() => {
+    const fromUrl = readPressingSlugFromSearch(window.location.search);
+    if (fromUrl) {
+      savePendingPressingSlug(fromUrl);
+      return fromUrl;
+    }
+    return readPendingPressingSlug();
+  });
+
+  const loginPath = buildCustomerPathWithPressing(CUSTOMER_LOGIN_PATH, pressingSlug);
+  const registerPath = buildCustomerPathWithPressing(CUSTOMER_REGISTER_PATH, pressingSlug);
+  const homePath = buildCustomerPathWithPressing(CUSTOMER_HOME_PATH, pressingSlug);
 
   useEffect(() => {
     document.title = VIEW_TITLES[view];
@@ -89,7 +105,7 @@ export const CustomerLoginPage: React.FC<CustomerLoginPageProps> = ({ onNavigate
         return;
       }
       setPassword('');
-      if (data.session) onNavigate(CUSTOMER_HOME_PATH, { replace: true });
+      if (data.session) onNavigate(homePath, { replace: true });
     } catch (unexpectedError) {
       setError(mapSupabaseAuthError(unexpectedError));
     } finally {
@@ -130,8 +146,8 @@ export const CustomerLoginPage: React.FC<CustomerLoginPageProps> = ({ onNavigate
   const tabs = (
     <AuthTabs
       items={[
-        { label: 'Connexion', href: CUSTOMER_LOGIN_PATH, active: true },
-        { label: 'Inscription', href: CUSTOMER_REGISTER_PATH, active: false },
+        { label: 'Connexion', href: loginPath, active: true },
+        { label: 'Inscription', href: registerPath, active: false },
       ]}
       onNavigate={onNavigate}
     />
@@ -142,7 +158,7 @@ export const CustomerLoginPage: React.FC<CustomerLoginPageProps> = ({ onNavigate
       <p className="text-center text-[12.5px] leading-relaxed text-[#6B7280] dark:text-zinc-400">
         Pas encore de compte ?{' '}
         <AuthLink
-          href={CUSTOMER_REGISTER_PATH}
+          href={registerPath}
           onNavigate={onNavigate}
           className={authLinkClassName}
         >

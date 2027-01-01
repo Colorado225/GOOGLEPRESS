@@ -7,6 +7,59 @@ export const CUSTOMER_HOME_PATH = '/client';
 export const CUSTOMER_LOGIN_PATH = '/client/connexion';
 export const CUSTOMER_REGISTER_PATH = '/client/inscription';
 export const CUSTOMER_PASSWORD_PATH = '/client/nouveau-mot-de-passe';
+export const CUSTOMER_PRESSING_QUERY_PARAM = 'pressing';
+
+const PENDING_PRESSING_STORAGE_KEY = 'pressingpro_pending_pressing_slug';
+const PUBLIC_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+export const normalizePressingSlug = (raw: string | null | undefined): string | null => {
+  if (!raw) return null;
+  const cleaned = raw.trim().toLowerCase();
+  if (!cleaned || cleaned.length > 100) return null;
+  return PUBLIC_SLUG_PATTERN.test(cleaned) ? cleaned : null;
+};
+
+export const readPressingSlugFromSearch = (search: string): string | null => {
+  if (!search) return null;
+  const params = new URLSearchParams(search);
+  return normalizePressingSlug(params.get(CUSTOMER_PRESSING_QUERY_PARAM));
+};
+
+export const buildCustomerPathWithPressing = (
+  path: string,
+  slug: string | null | undefined
+): string => {
+  const normalizedSlug = normalizePressingSlug(slug);
+  if (!normalizedSlug) return path;
+  const separator = path.includes('?') ? '&' : '?';
+  return `${path}${separator}${CUSTOMER_PRESSING_QUERY_PARAM}=${encodeURIComponent(normalizedSlug)}`;
+};
+
+export const savePendingPressingSlug = (slug: string | null | undefined): void => {
+  const normalizedSlug = normalizePressingSlug(slug);
+  if (!normalizedSlug) return;
+  try {
+    window.localStorage.setItem(PENDING_PRESSING_STORAGE_KEY, normalizedSlug);
+  } catch {
+    // Stockage local indisponible (mode privé strict) : l'URL reste la source principale.
+  }
+};
+
+export const readPendingPressingSlug = (): string | null => {
+  try {
+    return normalizePressingSlug(window.localStorage.getItem(PENDING_PRESSING_STORAGE_KEY));
+  } catch {
+    return null;
+  }
+};
+
+export const clearPendingPressingSlug = (): void => {
+  try {
+    window.localStorage.removeItem(PENDING_PRESSING_STORAGE_KEY);
+  } catch {
+    // Ignorer si le stockage local n'est pas accessible.
+  }
+};
 
 export type CustomerRoute =
   | { kind: 'account' }

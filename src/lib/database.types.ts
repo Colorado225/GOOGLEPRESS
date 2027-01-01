@@ -516,6 +516,95 @@ export type Database = {
           }
         ];
       };
+      "customer_link_requests": {
+        Row: {
+          "id": string;
+          "organization_id": string;
+          "shop_id": string;
+          "user_id": string;
+          "submitted_name": string;
+          "submitted_email": string;
+          "submitted_phone_e164": string;
+          "matched_customer_id": string | null;
+          "status": string;
+          "verification_method": string | null;
+          "verified_phone_e164": string | null;
+          "reviewed_by": string | null;
+          "reviewed_at": string | null;
+          "rejection_reason_code": string | null;
+          "rejection_message": string | null;
+          "created_at": string;
+          "updated_at": string;
+        };
+        Insert: {
+          "id"?: string;
+          "organization_id": string;
+          "shop_id": string;
+          "user_id": string;
+          "submitted_name": string;
+          "submitted_email": string;
+          "submitted_phone_e164": string;
+          "matched_customer_id"?: string | null;
+          "status"?: string;
+          "verification_method"?: string | null;
+          "verified_phone_e164"?: string | null;
+          "reviewed_by"?: string | null;
+          "reviewed_at"?: string | null;
+          "rejection_reason_code"?: string | null;
+          "rejection_message"?: string | null;
+          "created_at"?: string;
+          "updated_at"?: string;
+        };
+        Update: {
+          "id"?: string;
+          "organization_id"?: string;
+          "shop_id"?: string;
+          "user_id"?: string;
+          "submitted_name"?: string;
+          "submitted_email"?: string;
+          "submitted_phone_e164"?: string;
+          "matched_customer_id"?: string | null;
+          "status"?: string;
+          "verification_method"?: string | null;
+          "verified_phone_e164"?: string | null;
+          "reviewed_by"?: string | null;
+          "reviewed_at"?: string | null;
+          "rejection_reason_code"?: string | null;
+          "rejection_message"?: string | null;
+          "created_at"?: string;
+          "updated_at"?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "customer_link_requests_org_customer_fk";
+            columns: ["organization_id","matched_customer_id"];
+            isOneToOne: false;
+            referencedRelation: "customers";
+            referencedColumns: ["organization_id","id"];
+          },
+          {
+            foreignKeyName: "customer_link_requests_org_shop_fk";
+            columns: ["organization_id","shop_id"];
+            isOneToOne: false;
+            referencedRelation: "shops";
+            referencedColumns: ["organization_id","id"];
+          },
+          {
+            foreignKeyName: "customer_link_requests_reviewed_by_fkey";
+            columns: ["reviewed_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "customer_link_requests_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          }
+        ];
+      };
       "customers": {
         Row: {
           "id": string;
@@ -3461,6 +3550,21 @@ export type Database = {
         };
         Returns: Json;
       };
+      "approve_customer_link_request": {
+        Args: {
+          "p_request_id": string;
+          "p_customer_id": string;
+          "p_verification_method": string;
+          "p_human_verification_confirmed": boolean;
+        };
+        Returns: Json;
+      };
+      "cancel_customer_link_request": {
+        Args: {
+          "p_request_id": string;
+        };
+        Returns: Json;
+      };
       "create_my_organization": {
         Args: {
           "p_organization_name": string;
@@ -3545,6 +3649,49 @@ export type Database = {
         };
         Returns: Json;
       };
+      "list_active_customer_links": {
+        Args: {
+          "p_organization_id": string;
+        };
+        Returns: Json;
+      };
+      "list_customer_link_candidates": {
+        Args: {
+          "p_request_id": string;
+          "p_search"?: string | null;
+        };
+        Returns: Json;
+      };
+      "list_my_customer_link_requests": {
+        Args: {
+          [_ in never]: never;
+        };
+        Returns: Json;
+      };
+      "list_my_customer_notifications": {
+        Args: {
+          "p_limit"?: number | null;
+        };
+        Returns: Json;
+      };
+      "lookup_pressing_by_public_slug": {
+        Args: {
+          "p_public_slug": string;
+        };
+        Returns: Json;
+      };
+      "mark_all_customer_notifications_read": {
+        Args: {
+          [_ in never]: never;
+        };
+        Returns: Json;
+      };
+      "mark_customer_notification_read": {
+        Args: {
+          "p_delivery_id": string;
+        };
+        Returns: Json;
+      };
       "record_order_payment": {
         Args: {
           "p_order_id": string;
@@ -3567,10 +3714,24 @@ export type Database = {
         };
         Returns: Database["public"]["Tables"]["payments"]["Row"];
       };
+      "reject_customer_link_request": {
+        Args: {
+          "p_request_id": string;
+          "p_reason_code": string;
+          "p_rejection_message"?: string | null;
+        };
+        Returns: Json;
+      };
       "request_subscription_plan": {
         Args: {
           "p_shop_id": string;
           "p_plan": string;
+        };
+        Returns: Json;
+      };
+      "revoke_customer_link": {
+        Args: {
+          "p_link_id": string;
         };
         Returns: Json;
       };
@@ -3585,6 +3746,12 @@ export type Database = {
           "target_shop_id": string;
           "patch": Json;
           "expected_version": number;
+        };
+        Returns: Json;
+      };
+      "submit_customer_link_request": {
+        Args: {
+          "p_public_slug": string;
         };
         Returns: Json;
       };

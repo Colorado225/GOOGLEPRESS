@@ -1,7 +1,9 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
+import { useWorkspaceScope } from '../../context/WorkspaceScopeContext';
 import { formatFCFA } from '../../data/demoData';
 import { downloadCsv } from '../../lib/csv';
+import { formatLongDateTime, parseStoredDateTime } from '../../lib/dates';
 import { normalizeText } from '../../lib/utils';
 import {
   Search,
@@ -17,14 +19,42 @@ import {
   MessageCircle,
   PackageCheck,
   UserCheck,
+  RefreshCw,
+  Loader2,
+  Building2,
+  Clock3,
 } from 'lucide-react';
 import { Tabs } from '../common/Tabs';
-import { TablePaginationFooter } from '../common/DataTable';
+import { SegmentedControl } from '../common/SegmentedControl';
+import { Badge, TablePaginationFooter, type BadgeVariant } from '../common/DataTable';
 import { KpiCard } from '../common/ModuleCommon';
 import { usePagination } from '../../lib/pagination';
 import { Customer } from '../../types';
-import { listPendingCustomerLinks, type PendingCustomerLink } from '../../lib/customerLinkVerification';
+import {
+  canManageCustomerLinkRequests,
+  countPendingCustomerLinkRequests,
+  formatRelativeRequestAge,
+  LINK_REQUEST_STATUS_LABELS,
+  listCustomerLinkRequests,
+  REJECTION_REASON_LABELS,
+  subscribeToCustomerLinkRequests,
+  type CustomerLinkRequestItem,
+  type CustomerLinkRequestStatus,
+} from '../../lib/customerLinkVerification';
 import { CustomerLinkVerificationModal } from './CustomerLinkVerificationModal';
+import { PressingInvitationCard } from './PressingInvitationCard';
+
+const REQUEST_STATUS_BADGE_VARIANTS: Record<CustomerLinkRequestStatus, BadgeVariant> = {
+  pending: 'warning',
+  approved: 'success',
+  rejected: 'destructive',
+  cancelled: 'secondary',
+};
+
+const formatRequestDate = (value: string): string => {
+  const date = parseStoredDateTime(value);
+  return date ? formatLongDateTime(date) : 'Non renseigné';
+};
 
 const buildWhatsAppLink = (phone: string, message: string): string | null => {
   const digits = phone.replace(/\D/g, '');
@@ -44,19 +74,77 @@ export const ClientsPage: React.FC = () => {
     setNewCustomerModalOpen,
     showToast,
   } = useApp();
+  const workspaceScope = useWorkspaceScope();
   const [searchTerm, setSearchTerm] = useState('');
-  const [tab, setTab] = useState<'all' | 'loyalty' | 'ready' | 'due' | 'pending'>('all');
-  const [pendingLinks, setPendingLinks] = useState<PendingCustomerLink[]>([]);
-  const [selectedPendingLink, setSelectedPendingLink] = useState<PendingCustomerLink | null>(null);
+  const [tab, setTab] = useState<'all' | 'loyalty' | 'ready' | 'due' | 'requests'>('all');
+  const [requestStatusFilter, setRequestStatusFilter] = useState<CustomerLinkRequestStatus | 'all'>('pending');
+  const [linkRequests, setLinkRequests] = useState<CustomerLinkRequestItem[]>([]);
+  const [pendingRequestCount, setPendingRequestCount] = useState(0);
+  const [requestsLoading, setRequestsLoading] = useState(false);
+  const [requestsError, setRequestsError] = useState<string | null>(null);
+  const [selectedRequest, setSelectedRequest] = useState<CustomerLinkRequestItem | null>(null);
   const [verificationModalOpen, setVerificationModalOpen] = useState(false);
 
-  useEffect(() => {
-    listPendingCustomerLinks().then(setPendingLinks).catch(console.error);
-  }, []);
+  const isLiveScope = workspaceScope.mode === 'live';
+  const canManageRequests = isLiveScope && canManageCustomerLinkRequests(workspaceScope.userRole);
+  const scopedShopId =
+    workspaceScope.userRole === 'shop_manager' ? workspaceScope.shopId : null;
 
-  const refreshPendingLinks = () => {
-    listPendingCustomerLinks().then(setPendingLinks).catch(console.error);
-  };
+  const refreshLinkRequests = useCallback(async () => {
+    if (!canManageRequests) {
+      setLinkRequests([]);
+      setPendingRequestCount(0);
+      setRequestsError(null);
+      return;
+    }
+    setRequestsLoading(true);
+    setRequestsError(null);
+    try {
+      const [rows, pendingCount] = await Promise.all([
+        listCustomerLinkRequests({
+          status: requestStatusFilter,
+          shopId: scopedShopId,
+        }),
+        countPendingCustomerLinkRequests({ shopId: scopedShopId }),
+      ]);
+      setLinkRequests(rows);
+      setPendingRequestCount(pendingCount);
+    } catch (err: unknown) {
+      setRequestsError(
+        err instanceof Error
+          ? err.message
+          : 'Impossible de charger les demandes de liaison.'
+      );
+    } finally {
+      setRequestsLoading(false);
+    }
+  }, [canManageRequests, requestStatusFilter, scopedShopId]);
+
+  useEffect(() => {
+    void refreshLinkRequests();
+  }, [refreshLinkRequests]);
+
+  useEffect(() => {
+    if (!canManageRequests) return;
+    const filter =
+      workspaceScope.userRole === 'shop_manager' && workspaceScope.shopId
+        ? `shop_id=eq.${workspaceScope.shopId}`
+        : workspaceScope.organizationId
+          ? `organization_id=eq.${workspaceScope.organizationId}`
+          : undefined;
+    return subscribeToCustomerLinkRequests({
+      filter,
+      onChange: () => {
+        void refreshLinkRequests();
+      },
+    });
+  }, [
+    canManageRequests,
+    refreshLinkRequests,
+    workspaceScope.organizationId,
+    workspaceScope.shopId,
+    workspaceScope.userRole,
+  ]);
 
   // Index des commandes prêtes non retirées par client (relance proactive).
   const readyCountByCustomer = useMemo(() => {
@@ -110,16 +198,24 @@ export const ClientsPage: React.FC = () => {
     }
   };
   const countFor = (t: typeof tab) => {
-    if (t === 'pending') return pendingLinks.length;
+    if (t === 'requests') return pendingRequestCount;
     return searchedCustomers.filter((c) => inTab(c, t)).length;
   };
-  const filteredCustomers = searchedCustomers.filter((c) => tab !== 'pending' && inTab(c, tab));
+  const filteredCustomers = searchedCustomers.filter((c) => tab !== 'requests' && inTab(c, tab));
   // Grille 3 colonnes (2 en tablette) : 12 cartes par page = rangées complètes.
   const { page, pageCount, setPage, pageItems: pagedCustomers, rangeStart, rangeEnd } = usePagination(
     filteredCustomers,
     12,
     [searchTerm, tab]
   );
+  const {
+    page: reqPage,
+    pageCount: reqPageCount,
+    setPage: setReqPage,
+    pageItems: pagedRequests,
+    rangeStart: reqRangeStart,
+    rangeEnd: reqRangeEnd,
+  } = usePagination(linkRequests, 10, [requestStatusFilter, tab]);
 
   const handleStartOrder = (cust: Customer) => {
     setSelectedCustomer(cust);
@@ -232,59 +328,162 @@ export const ClientsPage: React.FC = () => {
           { id: 'loyalty', label: 'VIP & fidélité', icon: <Star className="w-4 h-4" aria-hidden="true" />, badge: countFor('loyalty') },
           { id: 'ready', label: 'Prêts à retirer', icon: <PackageCheck className="w-4 h-4" aria-hidden="true" />, badge: countFor('ready') },
           { id: 'due', label: 'Soldes dus', icon: <Wallet className="w-4 h-4" aria-hidden="true" />, badge: countFor('due') },
-          { id: 'pending', label: 'En attente validation', icon: <UserCheck className="w-4 h-4" aria-hidden="true" />, badge: countFor('pending') },
+          { id: 'requests', label: 'Demandes de liaison', icon: <UserCheck className="w-4 h-4" aria-hidden="true" />, badge: countFor('requests') },
         ]}
       />
 
-      {tab === 'pending' ? (
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-700/90 rounded-xl overflow-hidden shadow-2xs">
-          <div className="p-3 border-b border-zinc-200 dark:border-zinc-700">
-            <p className="text-[12px] text-zinc-500 dark:text-zinc-400 font-medium">
-              {pendingLinks.length} demande{pendingLinks.length > 1 ? 's' : ''} de validation en attente
-            </p>
-          </div>
-          {pendingLinks.length === 0 ? (
-            <p className="p-6 text-center text-[13px] text-zinc-500 dark:text-zinc-400">
-              Aucune demande de validation en attente. Les clients qui s'inscrivent depuis le portail client apparaîtront ici.
-            </p>
-          ) : (
-            <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
-              {pendingLinks.map((link) => (
-                <div key={link.profileId} className="p-4 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors">
-                  <div className="flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-200 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300 text-sm font-medium shrink-0">
-                        {(link.displayName || link.email).charAt(0).toUpperCase()}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-medium text-zinc-900 dark:text-zinc-100 text-sm truncate">
-                          {link.displayName || 'Sans nom'}
-                        </p>
-                        <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                          {link.email} · {link.phoneDisplay}
-                        </p>
-                        {link.linkedCustomers.length > 0 && (
-                          <p className="text-xs text-green-600 dark:text-green-400 mt-0.5">
-                            {link.linkedCustomers.length} correspondance{link.linkedCustomers.length > 1 ? 's' : ''} trouvée{link.linkedCustomers.length > 1 ? 's' : ''}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => {
-                        setSelectedPendingLink(link);
-                        setVerificationModalOpen(true);
-                      }}
-                      className="shrink-0 rounded-lg bg-blue-600 hover:bg-blue-700 px-3 py-2 text-xs font-medium text-white transition-colors"
-                    >
-                      Valider
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
+      {tab === 'requests' ? (
+        <>
+          {canManageRequests && (
+            <PressingInvitationCard
+              organizationId={workspaceScope.organizationId}
+              scopedShopId={scopedShopId}
+              onNotify={showToast}
+            />
           )}
-        </div>
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-700/90 rounded-xl overflow-hidden shadow-2xs">
+          {!isLiveScope ? (
+            <div className="p-6 text-center space-y-1.5">
+              <p className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
+                Mode démonstration locale actif
+              </p>
+              <p className="text-[12.5px] text-zinc-500 dark:text-zinc-400">
+                Les demandes de liaison client sont traitées uniquement sur un espace connecté à Supabase. Aucune demande fictive n’est affichée.
+              </p>
+            </div>
+          ) : !canManageRequests ? (
+            <div className="p-6 text-center space-y-1.5">
+              <p className="text-[13.5px] font-semibold text-zinc-900 dark:text-zinc-100">
+                Accès réservé à la direction
+              </p>
+              <p className="text-[12.5px] text-zinc-500 dark:text-zinc-400">
+                Seuls le propriétaire du pressing et le gérant de l’agence concernée peuvent consulter et traiter les demandes de liaison de comptes clients.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="p-3 border-b border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-2.5">
+                <SegmentedControl<CustomerLinkRequestStatus | 'all'>
+                  ariaLabel="Filtrer les demandes par statut"
+                  value={requestStatusFilter}
+                  onChange={setRequestStatusFilter}
+                  options={[
+                    { id: 'pending', label: 'En attente' },
+                    { id: 'approved', label: 'Approuvées' },
+                    { id: 'rejected', label: 'Refusées' },
+                    { id: 'cancelled', label: 'Annulées' },
+                    { id: 'all', label: 'Historique' },
+                  ]}
+                />
+                <button
+                  type="button"
+                  onClick={() => void refreshLinkRequests()}
+                  disabled={requestsLoading}
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 text-[12px] font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 disabled:opacity-50"
+                >
+                  {requestsLoading ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                  Actualiser
+                </button>
+              </div>
+
+              {requestsError ? (
+                <div className="m-4 rounded-xl border border-rose-200 bg-rose-50 dark:border-rose-900 dark:bg-rose-950/40 p-4 text-[13px] text-rose-800 dark:text-rose-200">
+                  {requestsError}
+                </div>
+              ) : requestsLoading && linkRequests.length === 0 ? (
+                <p className="p-6 flex items-center justify-center gap-2 text-[13px] text-zinc-500 dark:text-zinc-400">
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  Chargement des demandes…
+                </p>
+              ) : linkRequests.length === 0 ? (
+                <p className="p-6 text-center text-[13px] text-zinc-500 dark:text-zinc-400">
+                  {requestStatusFilter === 'pending'
+                    ? 'Aucune demande de liaison en attente. Les clients qui envoient une demande explicite depuis leur espace client apparaîtront ici.'
+                    : 'Aucune demande trouvée pour ce filtre.'}
+                </p>
+              ) : (
+                <>
+                  <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                    {pagedRequests.map((req) => (
+                      <div
+                        key={req.id}
+                        className="p-4 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="flex items-start gap-3 min-w-0">
+                            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200 text-sm font-bold shrink-0">
+                              {(req.submittedName || req.submittedEmail).charAt(0).toUpperCase()}
+                            </div>
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="font-bold text-zinc-900 dark:text-zinc-100 text-[14px] truncate">
+                                  {req.submittedName}
+                                </p>
+                                <Badge variant={REQUEST_STATUS_BADGE_VARIANTS[req.status]} size="sm">
+                                  {LINK_REQUEST_STATUS_LABELS[req.status]}
+                                </Badge>
+                              </div>
+                              <p className="text-[12px] text-zinc-600 dark:text-zinc-400 truncate">
+                                {req.submittedEmail} ·{' '}
+                                <span className="font-mono tabular-nums font-semibold">
+                                  {req.submittedPhoneDisplay}
+                                </span>
+                              </p>
+                              <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11.5px] text-zinc-500 dark:text-zinc-400">
+                                <span className="inline-flex items-center gap-1">
+                                  <Building2 className="w-3 h-3" aria-hidden="true" />
+                                  {req.shopName}
+                                </span>
+                                <span className="inline-flex items-center gap-1">
+                                  <Clock3 className="w-3 h-3" aria-hidden="true" />
+                                  {formatRequestDate(req.createdAt)} · {formatRelativeRequestAge(req.createdAt)}
+                                </span>
+                              </p>
+                              {req.status === 'rejected' && req.rejectionReasonCode && (
+                                <p className="text-[11.5px] font-medium text-rose-700 dark:text-rose-300">
+                                  Motif : {REJECTION_REASON_LABELS[req.rejectionReasonCode]}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedRequest(req);
+                              setVerificationModalOpen(true);
+                            }}
+                            className={
+                              req.status === 'pending'
+                                ? 'shrink-0 min-h-[38px] rounded-lg bg-blue-600 hover:bg-blue-700 px-3.5 text-[12.5px] font-semibold text-white transition-colors'
+                                : 'shrink-0 min-h-[38px] rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 px-3.5 text-[12.5px] font-semibold text-zinc-700 dark:text-zinc-200 transition-colors'
+                            }
+                          >
+                            {req.status === 'pending' ? 'Examiner' : 'Voir le détail'}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <TablePaginationFooter
+                    page={reqPage}
+                    pageCount={reqPageCount}
+                    onPageChange={setReqPage}
+                    rangeStart={reqRangeStart}
+                    rangeEnd={reqRangeEnd}
+                    total={linkRequests.length}
+                    label="demande(s)"
+                    className="border-t border-zinc-200 dark:border-zinc-700"
+                  />
+                </>
+              )}
+            </>
+          )}
+          </div>
+        </>
       ) : (
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-700/90 rounded-xl overflow-hidden shadow-2xs">
           <div className="p-3 border-b border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-2">
@@ -415,12 +614,12 @@ export const ClientsPage: React.FC = () => {
           open={verificationModalOpen}
           onClose={() => {
             setVerificationModalOpen(false);
-            setSelectedPendingLink(null);
+            setSelectedRequest(null);
           }}
-          pendingLink={selectedPendingLink}
-          onVerified={() => {
-            showToast('✓ Client lié avec succès !');
-            refreshPendingLinks();
+          request={selectedRequest}
+          onCompleted={(toastMessage) => {
+            showToast(toastMessage);
+            void refreshLinkRequests();
           }}
         />
       )}

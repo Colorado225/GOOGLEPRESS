@@ -4,12 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { SubscriptionPlanCard } from '../../src/components/layout/SubscriptionPlanCard';
 import type { SubscriptionState } from '../../src/lib/subscription';
 
+const nowMs = Date.now();
 const trialState: SubscriptionState = {
   plan: 'free',
   status: 'essai',
   renewsOn: null,
-  trialStartedAt: '2026-10-20T08:00:00.000Z',
-  trialEndsAt: '2026-11-03T08:00:00.000Z',
+  trialStartedAt: new Date(nowMs - 4 * 24 * 60 * 60 * 1000).toISOString(),
+  trialEndsAt: new Date(nowMs + 10 * 24 * 60 * 60 * 1000).toISOString(),
   effectivePlan: 'pro',
   requestedPlan: null,
 };

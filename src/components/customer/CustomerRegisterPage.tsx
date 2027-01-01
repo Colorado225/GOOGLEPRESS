@@ -12,10 +12,18 @@ import {
   CUSTOMER_HOME_PATH,
   CUSTOMER_LOGIN_PATH,
   CUSTOMER_REGISTER_PATH,
+  buildCustomerPathWithPressing,
   mapSupabaseAuthError,
   normalizePhoneToE164,
+  readPendingPressingSlug,
+  readPressingSlugFromSearch,
+  savePendingPressingSlug,
   validateCustomerRegistration,
 } from '../../lib/customerAuth';
+import {
+  lookupPressingByPublicSlug,
+  type PublicPressingInfo,
+} from '../../lib/customerLinkVerification';
 import {
   PRIVACY_POLICY_PATH,
   TERMS_OF_USE_PATH,
@@ -53,10 +61,42 @@ export const CustomerRegisterPage: React.FC<CustomerRegisterPageProps> = ({ onNa
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [awaitingConfirmation, setAwaitingConfirmation] = useState<string | null>(null);
+  const [pressingSlug] = useState<string | null>(() => {
+    const fromUrl = readPressingSlugFromSearch(window.location.search);
+    if (fromUrl) {
+      savePendingPressingSlug(fromUrl);
+      return fromUrl;
+    }
+    return readPendingPressingSlug();
+  });
+  const [pressingInfo, setPressingInfo] = useState<PublicPressingInfo | null>(null);
+  const [pressingLookupDone, setPressingLookupDone] = useState(false);
+
+  const loginPath = buildCustomerPathWithPressing(CUSTOMER_LOGIN_PATH, pressingSlug);
+  const registerPath = buildCustomerPathWithPressing(CUSTOMER_REGISTER_PATH, pressingSlug);
+  const homePath = buildCustomerPathWithPressing(CUSTOMER_HOME_PATH, pressingSlug);
 
   useEffect(() => {
     document.title = 'Inscription — Espace client PressingPro CI';
   }, []);
+
+  useEffect(() => {
+    if (!pressingSlug || !config.configured) return;
+    let cancelled = false;
+    void lookupPressingByPublicSlug(pressingSlug)
+      .then((info) => {
+        if (!cancelled) setPressingInfo(info);
+      })
+      .catch(() => {
+        if (!cancelled) setPressingInfo(null);
+      })
+      .finally(() => {
+        if (!cancelled) setPressingLookupDone(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [config.configured, pressingSlug]);
 
   const submitRegistration = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -93,7 +133,7 @@ export const CustomerRegisterPage: React.FC<CustomerRegisterPageProps> = ({ onNa
         email: normalizedEmail,
         password,
         options: {
-          emailRedirectTo: `${window.location.origin}${CUSTOMER_LOGIN_PATH}`,
+          emailRedirectTo: `${window.location.origin}${loginPath}`,
           data: {
             full_name: fullName.trim().replace(/\s+/g, ' '),
             phone_e164: phoneE164,
@@ -111,7 +151,7 @@ export const CustomerRegisterPage: React.FC<CustomerRegisterPageProps> = ({ onNa
       setConfirmPassword('');
 
       if (data.session) {
-        onNavigate(CUSTOMER_HOME_PATH, { replace: true });
+        onNavigate(homePath, { replace: true });
         return;
       }
 
@@ -132,7 +172,7 @@ export const CustomerRegisterPage: React.FC<CustomerRegisterPageProps> = ({ onNa
       const { error: resendError } = await supabase.auth.resend({
         type: 'signup',
         email: awaitingConfirmation,
-        options: { emailRedirectTo: `${window.location.origin}${CUSTOMER_LOGIN_PATH}` },
+        options: { emailRedirectTo: `${window.location.origin}${loginPath}` },
       });
       if (resendError) {
         setError(mapSupabaseAuthError(resendError));
@@ -178,7 +218,7 @@ export const CustomerRegisterPage: React.FC<CustomerRegisterPageProps> = ({ onNa
             type="button"
             variant="secondary"
             icon={ArrowLeft}
-            onClick={() => onNavigate(CUSTOMER_LOGIN_PATH)}
+            onClick={() => onNavigate(loginPath)}
           >
             Aller à la connexion
           </AuthButton>
@@ -195,8 +235,8 @@ export const CustomerRegisterPage: React.FC<CustomerRegisterPageProps> = ({ onNa
       tabs={
         <AuthTabs
           items={[
-            { label: 'Connexion', href: CUSTOMER_LOGIN_PATH, active: false },
-            { label: 'Inscription', href: CUSTOMER_REGISTER_PATH, active: true },
+            { label: 'Connexion', href: loginPath, active: false },
+            { label: 'Inscription', href: registerPath, active: true },
           ]}
           onNavigate={onNavigate}
         />
@@ -206,7 +246,7 @@ export const CustomerRegisterPage: React.FC<CustomerRegisterPageProps> = ({ onNa
         <p className="text-center text-[12.5px] leading-relaxed text-[#6B7280] dark:text-zinc-400">
           Vous avez déjà un compte ?{' '}
           <AuthLink
-            href={CUSTOMER_LOGIN_PATH}
+            href={loginPath}
             onNavigate={onNavigate}
             className={authLinkClassName}
           >
@@ -216,6 +256,21 @@ export const CustomerRegisterPage: React.FC<CustomerRegisterPageProps> = ({ onNa
       }
     >
       <form onSubmit={(event) => void submitRegistration(event)} className="space-y-4" noValidate>
+        {pressingSlug ? (
+          pressingInfo ? (
+            <AuthAlert tone="info" title={`Pressing détecté : ${pressingInfo.shopName}`}>
+              {pressingInfo.organizationName}
+              {pressingInfo.city ? ` · ${pressingInfo.city}` : ''}. Votre compte ne sera pas
+              relié automatiquement : après connexion, vous pourrez confirmer l’envoi de votre
+              demande de rattachement.
+            </AuthAlert>
+          ) : pressingLookupDone ? (
+            <AuthAlert tone="warning" title="Lien de pressing introuvable">
+              Aucun pressing actif ne correspond au code « {pressingSlug} ». Vous pouvez tout
+              de même créer votre compte et choisir votre pressing ensuite.
+            </AuthAlert>
+          ) : null
+        ) : null}
         {error ? <AuthAlert tone="error">{error}</AuthAlert> : null}
 
         <AuthTextField

@@ -5,7 +5,11 @@ import {
   CUSTOMER_HOME_PATH,
   CUSTOMER_LOGIN_PATH,
   CUSTOMER_PASSWORD_PATH,
+  buildCustomerPathWithPressing,
   getCustomerRouteTitle,
+  readPendingPressingSlug,
+  readPressingSlugFromSearch,
+  savePendingPressingSlug,
   type CustomerRoute,
 } from '../../lib/customerAuth';
 import { supabase } from '../../lib/supabase';
@@ -36,6 +40,13 @@ export const CustomerPortalApp: React.FC<CustomerPortalAppProps> = ({
 
   useEffect(() => {
     document.title = getCustomerRouteTitle(route);
+  }, [route]);
+
+  useEffect(() => {
+    const slugFromUrl = readPressingSlugFromSearch(window.location.search);
+    if (slugFromUrl) {
+      savePendingPressingSlug(slugFromUrl);
+    }
   }, [route]);
 
   useEffect(() => {
@@ -84,12 +95,18 @@ export const CustomerPortalApp: React.FC<CustomerPortalAppProps> = ({
 
   useEffect(() => {
     if (loadingSession) return;
+    const activePressingSlug =
+      readPressingSlugFromSearch(window.location.search) ?? readPendingPressingSlug();
 
     if (route.kind === 'account' && !session) {
-      onNavigate(CUSTOMER_LOGIN_PATH, { replace: true });
+      onNavigate(buildCustomerPathWithPressing(CUSTOMER_LOGIN_PATH, activePressingSlug), {
+        replace: true,
+      });
     }
     if ((route.kind === 'login' || route.kind === 'register') && session) {
-      onNavigate(CUSTOMER_HOME_PATH, { replace: true });
+      onNavigate(buildCustomerPathWithPressing(CUSTOMER_HOME_PATH, activePressingSlug), {
+        replace: true,
+      });
     }
   }, [loadingSession, onNavigate, route.kind, session]);
 

@@ -124,8 +124,8 @@ try {
       join pg_namespace n on n.oid = c.relnamespace
       where n.nspname = 'public' and c.relkind = 'r'
     `);
-    assert.equal(result.rows[0].total, 56);
-    assert.equal(result.rows[0].protected, 56);
+    assert.equal(result.rows[0].total, 57);
+    assert.equal(result.rows[0].protected, 57);
   });
 
   await check('chaque propriétaire ne voit que ses agences', async () => {
@@ -1892,8 +1892,8 @@ try {
       `select public.admin_platform_command('invoice.create', jsonb_build_object(
         'organization_id', '10000000-0000-4000-8000-000000000001',
         'shop_id', '20000000-0000-4000-8000-000000000001',
-        'period_start', date '2026-11-01', 'period_end', date '2026-12-01',
-        'due_on', date '2026-12-01', 'subtotal_xof', 10000,
+        'period_start', current_date - 15, 'period_end', current_date + 15,
+        'due_on', current_date + 15, 'subtotal_xof', 10000,
         'discount_xof', 0, 'note', 'Facture de test PGlite'
       ))`
     );
@@ -2188,6 +2188,564 @@ try {
       ]
     );
   }, /Section de sauvegarde inconnue/i);
+
+  // ---------------------------------------------------------------------------
+  // Demandes explicites de rattachement client → fiche CRM
+  // ---------------------------------------------------------------------------
+
+  const linkTestIds = {
+    managerA1: '00000000-0000-4000-8000-000000000501',
+    managerA2: '00000000-0000-4000-8000-000000000502',
+    clientPending1: '00000000-0000-4000-8000-000000000511',
+    clientPending2: '00000000-0000-4000-8000-000000000512',
+    clientNoPhone: '00000000-0000-4000-8000-000000000513',
+    clientMismatch: '00000000-0000-4000-8000-000000000514',
+    clientReordered: '00000000-0000-4000-8000-000000000515',
+    custExactA: '40000000-0000-4000-8000-000000000501',
+    custSameNameDiffPhoneA: '40000000-0000-4000-8000-000000000502',
+    custNoPhoneA: '40000000-0000-4000-8000-000000000503',
+    custReorderedA: '40000000-0000-4000-8000-000000000504',
+    custExactB: '40000000-0000-4000-8000-000000000505',
+    orderExactA: '50000000-0000-4000-8000-000000000501',
+    orderExactB: '50000000-0000-4000-8000-000000000502',
+    orgA: '10000000-0000-4000-8000-000000000001',
+    orgB: '10000000-0000-4000-8000-000000000002',
+    shopA1: '20000000-0000-4000-8000-000000000001',
+    shopA2: '20000000-0000-4000-8000-000000000002',
+    shopB1: '20000000-0000-4000-8000-000000000003',
+  };
+
+  await db.exec(`
+    insert into auth.users (id, email, phone, raw_user_meta_data) values
+      ('${linkTestIds.managerA1}', 'gerant-a1@example.test', '+2250700000501', '{"full_name":"Gérant A1"}'::jsonb),
+      ('${linkTestIds.managerA2}', 'gerant-a2@example.test', '+2250700000502', '{"full_name":"Gérant A2"}'::jsonb),
+      ('${linkTestIds.clientPending1}', 'demandeur-1@example.test', '+2250700000511', '{"full_name":"Demandeur Un"}'::jsonb),
+      ('${linkTestIds.clientPending2}', 'demandeur-2@example.test', '+2250700000512', '{"full_name":"Demandeur Deux"}'::jsonb),
+      ('${linkTestIds.clientNoPhone}', 'sans-tel@example.test', null, '{"full_name":"Sans Téléphone"}'::jsonb),
+      ('${linkTestIds.clientMismatch}', 'diff-tel@example.test', '+2250700000599', '{"full_name":"Demandeur Un"}'::jsonb),
+      ('${linkTestIds.clientReordered}', 'reordonne@example.test', '+2250712345678', '{"full_name":"Test Chiffres"}'::jsonb);
+
+    insert into public.memberships (organization_id, shop_id, user_id, role) values
+      ('${linkTestIds.orgA}', '${linkTestIds.shopA1}', '${linkTestIds.managerA1}', 'shop_manager'),
+      ('${linkTestIds.orgA}', '${linkTestIds.shopA2}', '${linkTestIds.managerA2}', 'shop_manager');
+
+    insert into public.customers (id, organization_id, full_name, phone_display, phone_e164, address) values
+      ('${linkTestIds.custExactA}', '${linkTestIds.orgA}', 'Demandeur Un', '07 00 00 05 11', '+2250700000511', 'Cocody'),
+      ('${linkTestIds.custSameNameDiffPhoneA}', '${linkTestIds.orgA}', 'Demandeur Un', '07 00 00 05 98', '+2250700000598', 'Cocody'),
+      ('${linkTestIds.custNoPhoneA}', '${linkTestIds.orgA}', 'Fiche Sans Numéro', 'Non renseigné', null, 'Plateau'),
+      ('${linkTestIds.custReorderedA}', '${linkTestIds.orgA}', 'Test Chiffres', '07 87 65 43 21', '+2250787654321', 'Cocody'),
+      ('${linkTestIds.custExactB}', '${linkTestIds.orgB}', 'Demandeur Un', '07 00 00 05 11', '+2250700000511', 'Marcory');
+
+    insert into public.orders (
+      id, organization_id, shop_id, customer_id,
+      customer_name_snapshot, customer_phone_snapshot, customer_address_snapshot,
+      lines, subtotal_xof, total_xof, deposit_paid_xof, payment_method,
+      status, promised_at, fulfillment_method, created_by
+    ) values
+      (
+        '${linkTestIds.orderExactA}', '${linkTestIds.orgA}', '${linkTestIds.shopA1}', '${linkTestIds.custExactA}',
+        'Demandeur Un', '07 00 00 05 11', 'Cocody',
+        '[{"name":"Chemise","quantity":1,"unitPrice":500,"subtotal":500}]'::jsonb,
+        500, 500, 0, 'especes', 'received', now() + interval '1 day', 'counter_pickup', '${users.ownerA}'
+      ),
+      (
+        '${linkTestIds.orderExactB}', '${linkTestIds.orgB}', '${linkTestIds.shopB1}', '${linkTestIds.custExactB}',
+        'Demandeur Un', '07 00 00 05 11', 'Marcory',
+        '[{"name":"Pantalon","quantity":1,"unitPrice":800,"subtotal":800}]'::jsonb,
+        800, 800, 0, 'especes', 'washing', now() + interval '1 day', 'counter_pickup', '${users.ownerB}'
+      );
+  `);
+
+  await check('lookup_pressing_by_public_slug expose uniquement les infos publiques d’une agence active', async () => {
+    const anonFound = await asRole('anon', null, () =>
+      db.query(`select public.lookup_pressing_by_public_slug('alpha-cocody-fictif') as info`)
+    );
+    assert.deepEqual(anonFound.rows[0].info, {
+      public_slug: 'alpha-cocody-fictif',
+      shop_name: 'Alpha Cocody',
+      organization_name: 'Pressing Alpha Fictif',
+      city: 'Abidjan',
+    });
+
+    const missing = await asRole('anon', null, () =>
+      db.query(`select public.lookup_pressing_by_public_slug('inconnu-999') as info`)
+    );
+    assert.equal(missing.rows[0].info, null);
+
+    const invalid = await asRole('anon', null, () =>
+      db.query(`select public.lookup_pressing_by_public_slug('UPPER_BAD!') as info`)
+    );
+    assert.equal(invalid.rows[0].info, null);
+  });
+
+  await check('une inscription seule ne crée ni demande ni liaison active', async () => {
+    const reqs = await queryAs(linkTestIds.clientPending1, 'select id from public.customer_link_requests');
+    const links = await queryAs(linkTestIds.clientPending1, 'select id from public.customer_account_links');
+    const orders = await queryAs(linkTestIds.clientPending1, 'select id from public.orders');
+    assert.equal(reqs.rows.length, 0);
+    assert.equal(links.rows.length, 0);
+    assert.equal(orders.rows.length, 0);
+  });
+
+  await expectFailure('submit_customer_link_request refuse un profil sans téléphone valide', async () => {
+    await queryAs(
+      linkTestIds.clientNoPhone,
+      `select public.submit_customer_link_request('alpha-cocody-fictif')`
+    );
+  }, /numéro de téléphone valide/i);
+
+  await expectFailure('anon ne peut pas appeler submit_customer_link_request', async () => {
+    await asRole('anon', null, () =>
+      db.query(`select public.submit_customer_link_request('alpha-cocody-fictif')`)
+    );
+  }, /permission denied/i);
+
+  let reqA1Id;
+  let reqA2Id;
+  let reqB1Id;
+  let reqReorderedId;
+  let approvedLinkA1Id;
+
+  await check('submit_customer_link_request crée une demande pending et reste idempotent', async () => {
+    const first = await queryAs(
+      linkTestIds.clientPending1,
+      `select public.submit_customer_link_request('alpha-cocody-fictif') as res`
+    );
+    assert.equal(first.rows[0].res.status, 'pending');
+    assert.equal(first.rows[0].res.already_pending, false);
+    assert.equal(first.rows[0].res.submitted_phone_e164, '+2250700000511');
+    reqA1Id = first.rows[0].res.id;
+
+    // Double clic / rappel concurrent : renvoie la même demande sans doublon.
+    const second = await queryAs(
+      linkTestIds.clientPending1,
+      `select public.submit_customer_link_request('alpha-cocody-fictif') as res`
+    );
+    assert.equal(second.rows[0].res.id, reqA1Id);
+    assert.equal(second.rows[0].res.already_pending, true);
+
+    // Un même client peut déposer une demande indépendante chez une autre organisation (B).
+    const otherOrg = await queryAs(
+      linkTestIds.clientPending1,
+      `select public.submit_customer_link_request('bravo-marcory-fictif') as res`
+    );
+    assert.equal(otherOrg.rows[0].res.status, 'pending');
+    assert.equal(otherOrg.rows[0].res.already_pending, false);
+    reqB1Id = otherOrg.rows[0].res.id;
+
+    // Demandeur 2 cible l'agence A2.
+    const reqA2 = await queryAs(
+      linkTestIds.clientPending2,
+      `select public.submit_customer_link_request('alpha-plateau-fictif') as res`
+    );
+    reqA2Id = reqA2.rows[0].res.id;
+
+    // Demandeur aux chiffres réordonnés cible A1.
+    const reqReord = await queryAs(
+      linkTestIds.clientReordered,
+      `select public.submit_customer_link_request('alpha-cocody-fictif') as res`
+    );
+    reqReorderedId = reqReord.rows[0].res.id;
+  });
+
+  await expectFailure('un utilisateur authentifié ne peut pas insérer directement dans customer_link_requests', async () => {
+    await queryAs(
+      linkTestIds.clientPending1,
+      `insert into public.customer_link_requests (organization_id, shop_id, user_id, submitted_name, submitted_email, submitted_phone_e164)
+       values ('${linkTestIds.orgA}', '${linkTestIds.shopA1}', '${linkTestIds.clientPending1}', 'Cheat', 'cheat@example.test', '+2250700000511')`
+    );
+  }, /permission denied/i);
+
+  await expectFailure('un utilisateur authentifié ne peut pas modifier directement customer_link_requests', async () => {
+    await queryAs(
+      users.ownerA,
+      `update public.customer_link_requests set status = 'approved' where id = '${reqA1Id}'`
+    );
+  }, /permission denied/i);
+
+  await expectFailure('un utilisateur authentifié ne peut pas insérer directement dans customer_account_links', async () => {
+    await queryAs(
+      linkTestIds.clientPending1,
+      `insert into public.customer_account_links (organization_id, customer_id, user_id, verified_phone_e164)
+       values ('${linkTestIds.orgA}', '${linkTestIds.custExactA}', '${linkTestIds.clientPending1}', '+2250700000511')`
+    );
+  }, /permission denied/i);
+
+  await check('RLS et périmètres d’agence isolent strictement les demandes de liaison', async () => {
+    const client1Rows = await queryAs(
+      linkTestIds.clientPending1,
+      'select id from public.customer_link_requests'
+    );
+    assert.deepEqual(idsOf(client1Rows.rows), [reqA1Id, reqB1Id].sort());
+
+    const ownerARows = await queryAs(
+      users.ownerA,
+      'select id from public.customer_link_requests'
+    );
+    assert.deepEqual(idsOf(ownerARows.rows), [reqA1Id, reqA2Id, reqReorderedId].sort());
+
+    const managerA1Rows = await queryAs(
+      linkTestIds.managerA1,
+      'select id from public.customer_link_requests'
+    );
+    assert.deepEqual(idsOf(managerA1Rows.rows), [reqA1Id, reqReorderedId].sort());
+
+    const managerA2Rows = await queryAs(
+      linkTestIds.managerA2,
+      'select id from public.customer_link_requests'
+    );
+    assert.deepEqual(idsOf(managerA2Rows.rows), [reqA2Id]);
+
+    const cashierRows = await queryAs(users.cashierA1, 'select id from public.customer_link_requests');
+    const workshopRows = await queryAs(users.workshopA2, 'select id from public.customer_link_requests');
+    const courierRows = await queryAs(users.courierA1, 'select id from public.customer_link_requests');
+    const ownerBRows = await queryAs(users.ownerB, 'select id from public.customer_link_requests');
+    assert.equal(cashierRows.rows.length, 0);
+    assert.equal(workshopRows.rows.length, 0);
+    assert.equal(courierRows.rows.length, 0);
+    assert.deepEqual(idsOf(ownerBRows.rows), [reqB1Id]);
+
+    // Admin plateforme peut auditer en lecture seule.
+    const platformRows = await queryAs(users.platform, 'select id from public.customer_link_requests');
+    assert.equal(platformRows.rows.length, 4);
+  });
+
+  await expectFailure('le client ne peut pas s’auto-approuver', async () => {
+    await queryAs(
+      linkTestIds.clientPending1,
+      `select public.approve_customer_link_request('${reqA1Id}', '${linkTestIds.custExactA}', 'in_person', true)`
+    );
+  }, /introuvable ou inaccessible/i);
+
+  await expectFailure('un gérant A1 ne peut pas consulter les candidats CRM de A2', async () => {
+    await queryAs(
+      linkTestIds.managerA1,
+      `select public.list_customer_link_candidates('${reqA2Id}', null)`
+    );
+  }, /introuvable ou inaccessible/i);
+
+  await expectFailure('un gérant A1 ne peut pas approuver une demande de A2', async () => {
+    await queryAs(
+      linkTestIds.managerA1,
+      `select public.approve_customer_link_request('${reqA2Id}', '${linkTestIds.custExactA}', 'in_person', true)`
+    );
+  }, /introuvable ou inaccessible/i);
+
+  await expectFailure('un caissier ne peut pas approuver une demande', async () => {
+    await queryAs(
+      users.cashierA1,
+      `select public.approve_customer_link_request('${reqA1Id}', '${linkTestIds.custExactA}', 'in_person', true)`
+    );
+  }, /introuvable ou inaccessible/i);
+
+  await expectFailure('l’admin plateforme ne peut pas approuver métier sans rôle agence', async () => {
+    await queryAs(
+      users.platform,
+      `select public.approve_customer_link_request('${reqA1Id}', '${linkTestIds.custExactA}', 'in_person', true)`
+    );
+  }, /introuvable ou inaccessible/i);
+
+  await check('list_customer_link_candidates signale uniquement l’égalité E.164 exacte (aucun fuzzy score)', async () => {
+    const candidates = await queryAs(
+      linkTestIds.managerA1,
+      `select public.list_customer_link_candidates('${reqA1Id}', 'Demandeur') as rows`
+    );
+    const list = candidates.rows[0].rows;
+    assert.equal(list.length, 2);
+    const exact = list.find((c) => c.id === linkTestIds.custExactA);
+    const diff = list.find((c) => c.id === linkTestIds.custSameNameDiffPhoneA);
+    assert.equal(exact.exact_phone_match, true);
+    assert.equal(diff.exact_phone_match, false);
+    assert.ok(!('matchScore' in exact) && !('score' in exact));
+
+    const reorderedCandidates = await queryAs(
+      linkTestIds.managerA1,
+      `select public.list_customer_link_candidates('${reqReorderedId}', 'Test Chiffres') as rows`
+    );
+    assert.equal(reorderedCandidates.rows[0].rows[0].exact_phone_match, false);
+  });
+
+  await expectFailure('refuse même nom mais numéro différent', async () => {
+    await queryAs(
+      linkTestIds.managerA1,
+      `select public.approve_customer_link_request('${reqA1Id}', '${linkTestIds.custSameNameDiffPhoneA}', 'in_person', true)`
+    );
+  }, /ne correspond pas exactement/i);
+
+  await expectFailure('refuse fiche CRM sans numéro E.164', async () => {
+    await queryAs(
+      linkTestIds.managerA1,
+      `select public.approve_customer_link_request('${reqA1Id}', '${linkTestIds.custNoPhoneA}', 'in_person', true)`
+    );
+  }, /pas de numéro E.164 vérifiable/i);
+
+  await expectFailure('refuse chiffres identiques dans un ordre différent', async () => {
+    await queryAs(
+      linkTestIds.managerA1,
+      `select public.approve_customer_link_request('${reqReorderedId}', '${linkTestIds.custReorderedA}', 'phone_call', true)`
+    );
+  }, /ne correspond pas exactement/i);
+
+  await expectFailure('refuse fiche CRM appartenant à une autre organisation (B)', async () => {
+    await queryAs(
+      linkTestIds.managerA1,
+      `select public.approve_customer_link_request('${reqA1Id}', '${linkTestIds.custExactB}', 'in_person', true)`
+    );
+  }, /introuvable dans cette organisation/i);
+
+  await expectFailure('refuse une approbation sans confirmation humaine explicite', async () => {
+    await queryAs(
+      linkTestIds.managerA1,
+      `select public.approve_customer_link_request('${reqA1Id}', '${linkTestIds.custExactA}', 'in_person', false)`
+    );
+  }, /confirmation explicite/i);
+
+  await expectFailure('refuse une méthode de vérification invalide (ex. otp non configuré)', async () => {
+    await queryAs(
+      linkTestIds.managerA1,
+      `select public.approve_customer_link_request('${reqA1Id}', '${linkTestIds.custExactA}', 'otp', true)`
+    );
+  }, /Méthode de vérification invalide/i);
+
+  await check('approbation atomique crée liaison, notification outbox et audit_log ; client voit uniquement l’org liée', async () => {
+    const approved = await queryAs(
+      linkTestIds.managerA1,
+      `select public.approve_customer_link_request('${reqA1Id}', '${linkTestIds.custExactA}', 'phone_call', true) as res`
+    );
+    const res = approved.rows[0].res;
+    assert.equal(res.status, 'approved');
+    assert.equal(res.verified_phone_e164, '+2250700000511');
+    assert.equal(res.notification_event_key, `customer-link-approved:${reqA1Id}`);
+    approvedLinkA1Id = res.link_id;
+
+    // Le client voit désormais sa commande A mais PAS encore celle de B (toujours pending).
+    const orders = await queryAs(linkTestIds.clientPending1, 'select id from public.orders');
+    assert.deepEqual(idsOf(orders.rows), [linkTestIds.orderExactA]);
+
+    const notif = await db.query(
+      `select status, event_key, payload ->> 'event_type' as event_type
+       from public.notification_outbox
+       where event_key = $1`,
+      [`customer-link-approved:${reqA1Id}`]
+    );
+    assert.equal(notif.rows.length, 1);
+    assert.equal(notif.rows[0].status, 'completed');
+    assert.equal(notif.rows[0].event_type, 'customer_link_request.approved');
+
+    const audit = await db.query(
+      `select action from public.audit_log
+       where resource_type = 'customer_link_request' and resource_id = $1 and action = 'customer_link_request.approved'`,
+      [reqA1Id]
+    );
+    assert.equal(audit.rows.length, 1);
+  });
+
+  await expectFailure('impossible de retraiter une demande déjà approuvée', async () => {
+    await queryAs(
+      linkTestIds.managerA1,
+      `select public.reject_customer_link_request('${reqA1Id}', 'other', 'Trop tard')`
+    );
+  }, /déjà été traitée/i);
+
+  await expectFailure('impossible de créer une nouvelle demande vers une organisation déjà liée', async () => {
+    await queryAs(
+      linkTestIds.clientPending1,
+      `select public.submit_customer_link_request('alpha-plateau-fictif')`
+    );
+  }, /déjà rattaché/i);
+
+  await check('refus conserve l’historique, notifie en outbox et permet une nouvelle soumission ultérieure', async () => {
+    const rejected = await queryAs(
+      linkTestIds.managerA1,
+      `select public.reject_customer_link_request('${reqReorderedId}', 'phone_mismatch', 'Numéro différent sur la fiche.') as res`
+    );
+    assert.equal(rejected.rows[0].res.status, 'rejected');
+    assert.equal(rejected.rows[0].res.rejection_reason_code, 'phone_mismatch');
+    assert.equal(rejected.rows[0].res.notification_event_key, `customer-link-rejected:${reqReorderedId}`);
+
+    const myList = await queryAs(
+      linkTestIds.clientReordered,
+      'select public.list_my_customer_link_requests() as rows'
+    );
+    assert.equal(myList.rows[0].rows.length, 1);
+    assert.equal(myList.rows[0].rows[0].status, 'rejected');
+    assert.equal(myList.rows[0].rows[0].rejection_message, 'Numéro différent sur la fiche.');
+    assert.equal(myList.rows[0].rows[0].notification_status, 'delivered');
+
+    // Nouvelle demande possible après refus.
+    const resubmitted = await queryAs(
+      linkTestIds.clientReordered,
+      `select public.submit_customer_link_request('alpha-cocody-fictif') as res`
+    );
+    assert.equal(resubmitted.rows[0].res.status, 'pending');
+    assert.notEqual(resubmitted.rows[0].res.id, reqReorderedId);
+
+    // Annulation par le client demandeur uniquement.
+    await expectFailure('un autre client ne peut pas annuler une demande tierce', async () => {
+      await queryAs(
+        linkTestIds.clientPending2,
+        `select public.cancel_customer_link_request('${resubmitted.rows[0].res.id}')`
+      );
+    }, /introuvable ou inaccessible/i);
+
+    const cancelled = await queryAs(
+      linkTestIds.clientReordered,
+      `select public.cancel_customer_link_request('${resubmitted.rows[0].res.id}') as res`
+    );
+    assert.equal(cancelled.rows[0].res.status, 'cancelled');
+  });
+
+  await check('list_active_customer_links et revoke_customer_link fonctionnent avec contrôle de rôle', async () => {
+    const activeLinks = await queryAs(
+      users.ownerA,
+      `select public.list_active_customer_links('${linkTestIds.orgA}') as rows`
+    );
+    assert.ok(activeLinks.rows[0].rows.some((l) => l.id === approvedLinkA1Id));
+
+    await expectFailure('un client ne peut pas révoquer sa liaison via revoke_customer_link', async () => {
+      await queryAs(
+        linkTestIds.clientPending1,
+        `select public.revoke_customer_link('${approvedLinkA1Id}')`
+      );
+    }, /introuvable ou inaccessible/i);
+
+    const revoked = await queryAs(
+      users.ownerA,
+      `select public.revoke_customer_link('${approvedLinkA1Id}') as res`
+    );
+    assert.equal(revoked.rows[0].res.status, 'revoked');
+
+    const ordersAfterRevoke = await queryAs(linkTestIds.clientPending1, 'select id from public.orders');
+    assert.equal(ordersAfterRevoke.rows.length, 0);
+  });
+
+  await check('notification_outbox ne contient aucun doublon d’event_key pour les demandes de liaison', async () => {
+    const dupes = await db.query(`
+      select event_key, count(*)::int as c
+      from public.notification_outbox
+      where aggregate_type = 'customer_link_request'
+      group by event_key
+      having count(*) > 1
+    `);
+    assert.equal(dupes.rows.length, 0);
+  });
+
+  await check('le consommateur in_app distribue réellement les notifications sans doublon et garde push honnête', async () => {
+    // Chaque événement customer_link_request possède une seule ligne delivery `in_app` à delivered.
+    const inAppDeliveries = await db.query(`
+      select o.event_key, o.status as outbox_status, d.channel, d.status as delivery_status, d.delivered_at
+      from public.notification_outbox o
+      join public.notification_deliveries d on d.outbox_id = o.id and d.channel = 'in_app'
+      where o.aggregate_type = 'customer_link_request'
+      order by o.event_key
+    `);
+    assert.equal(inAppDeliveries.rows.length, 2);
+    for (const row of inAppDeliveries.rows) {
+      assert.equal(row.outbox_status, 'completed');
+      assert.equal(row.delivery_status, 'delivered');
+      assert.ok(row.delivered_at);
+    }
+
+    // Rejouer le dispatcher ne crée aucun doublon.
+    const firstOutbox = await db.query(`
+      select id from public.notification_outbox
+      where event_key = $1
+    `, [`customer-link-approved:${reqA1Id}`]);
+    await db.query('select private.dispatch_customer_link_in_app_notification($1)', [firstOutbox.rows[0].id]);
+    const deliveryCount = await db.query(`
+      select count(*)::int as c from public.notification_deliveries
+      where outbox_id = $1 and channel = 'in_app'
+    `, [firstOutbox.rows[0].id]);
+    assert.equal(deliveryCount.rows[0].c, 1);
+
+    // Si un canal push est demandé sans worker externe, l'outbox reste pending et push reste pending.
+    await db.exec(`
+      insert into public.push_subscriptions (user_id, endpoint, subscription_keys)
+      values ('${linkTestIds.clientPending2}', 'https://push.example.test/sub-a2', '{"p256dh":"k","auth":"a"}'::jsonb);
+    `);
+    await queryAs(
+      users.ownerA,
+      `select public.reject_customer_link_request('${reqA2Id}', 'identity_not_confirmed', 'Merci de passer au comptoir.')`
+    );
+    const pushOutbox = await db.query(`
+      select o.status as outbox_status, d.channel, d.status as delivery_status, d.error_code
+      from public.notification_outbox o
+      join public.notification_deliveries d on d.outbox_id = o.id
+      where o.event_key = $1
+      order by d.channel
+    `, [`customer-link-rejected:${reqA2Id}`]);
+    const inAppRow = pushOutbox.rows.find((r) => r.channel === 'in_app');
+    const pushRow = pushOutbox.rows.find((r) => r.channel === 'push');
+    assert.equal(inAppRow.outbox_status, 'pending');
+    assert.equal(inAppRow.delivery_status, 'delivered');
+    assert.equal(pushRow.delivery_status, 'pending');
+    assert.equal(pushRow.error_code, 'external_worker_not_configured');
+  });
+
+  await check('list_my_customer_notifications et mark_*_read sont isolés et idempotents', async () => {
+    const c1Notifs = await queryAs(
+      linkTestIds.clientPending1,
+      'select public.list_my_customer_notifications(20) as rows'
+    );
+    assert.equal(c1Notifs.rows[0].rows.length, 1);
+    assert.equal(c1Notifs.rows[0].rows[0].event_type, 'customer_link_request.approved');
+    assert.equal(c1Notifs.rows[0].rows[0].status, 'delivered');
+    assert.equal(c1Notifs.rows[0].rows[0].external_push_pending, false);
+
+    const c2Notifs = await queryAs(
+      linkTestIds.clientPending2,
+      'select public.list_my_customer_notifications(20) as rows'
+    );
+    assert.equal(c2Notifs.rows[0].rows.length, 1);
+    assert.equal(c2Notifs.rows[0].rows[0].event_type, 'customer_link_request.rejected');
+    assert.equal(c2Notifs.rows[0].rows[0].external_push_pending, true);
+
+    const c1DeliveryId = c1Notifs.rows[0].rows[0].delivery_id;
+
+    // Client 2 ne peut pas marquer la notification de Client 1 comme lue.
+    await expectFailure('un client tiers ne peut pas marquer une autre notification comme lue', async () => {
+      await queryAs(
+        linkTestIds.clientPending2,
+        `select public.mark_customer_notification_read('${c1DeliveryId}')`
+      );
+    }, /introuvable ou inaccessible/i);
+
+    // Client 1 marque comme lue (idempotent).
+    const firstRead = await queryAs(
+      linkTestIds.clientPending1,
+      `select public.mark_customer_notification_read('${c1DeliveryId}') as res`
+    );
+    assert.equal(firstRead.rows[0].res.status, 'read');
+    const secondRead = await queryAs(
+      linkTestIds.clientPending1,
+      `select public.mark_customer_notification_read('${c1DeliveryId}') as res`
+    );
+    assert.equal(secondRead.rows[0].res.read_at, firstRead.rows[0].res.read_at);
+
+    // Tout marquer comme lu pour client 2.
+    const markAll = await queryAs(
+      linkTestIds.clientPending2,
+      'select public.mark_all_customer_notifications_read() as res'
+    );
+    assert.equal(markAll.rows[0].res.updated_count, 1);
+
+    // Aucun accès direct aux tables outbox/deliveries ni aux RPC depuis anon.
+    await expectFailure('authenticated ne peut pas lire notification_deliveries directement', async () => {
+      await queryAs(linkTestIds.clientPending1, 'select id from public.notification_deliveries');
+    }, /permission denied/i);
+
+    await expectFailure('anon ne peut pas lire list_my_customer_notifications', async () => {
+      await asRole('anon', null, () => db.query('select public.list_my_customer_notifications(10)'));
+    }, /permission denied/i);
+
+    // list_my_customer_link_requests retourne bien le statut réel `read` (plus bloqué à `pending`).
+    const c1Reqs = await queryAs(
+      linkTestIds.clientPending1,
+      'select public.list_my_customer_link_requests() as rows'
+    );
+    const approvedReq = c1Reqs.rows[0].rows.find((r) => r.id === reqA1Id);
+    assert.equal(approvedReq.notification_status, 'read');
+  });
 
   console.log(`\nPhase 0 PGlite : ${passed} vérifications réussies.`);
 } catch (error) {
