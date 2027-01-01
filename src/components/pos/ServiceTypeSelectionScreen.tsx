@@ -100,21 +100,21 @@ export const ServiceTypeSelectionScreen: React.FC = () => {
         </div>
 
         {/* Card 2: BLANCHISSERIE (Vert Turquoise) */}
-        <div className="group relative bg-white dark:bg-zinc-900 border-2 border-zinc-200 dark:border-zinc-700 hover:border-teal-600 rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-200 flex flex-col justify-between overflow-hidden">
+        <div className="group relative bg-white dark:bg-zinc-900 border-2 border-zinc-200 dark:border-zinc-700 hover:border-blue-600 rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-200 flex flex-col justify-between overflow-hidden">
           {/* Top highlight bar */}
-          <div className="absolute top-0 left-0 right-0 h-1.5 bg-teal-600 group-hover:h-2 transition-all" />
+          <div className="absolute top-0 left-0 right-0 h-1.5 bg-blue-600 group-hover:h-2 transition-all" />
 
           <div>
             <div className="flex items-center justify-between mb-4">
-              <div className="w-14 h-14 rounded-2xl bg-teal-50 dark:bg-teal-950 text-teal-600 dark:text-teal-400 border border-teal-100 dark:border-teal-900 flex items-center justify-center group-hover:scale-110 group-hover:bg-teal-600 group-hover:text-white transition-all shadow-xs">
+              <div className="w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-950 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-900 flex items-center justify-center group-hover:scale-110 group-hover:bg-blue-600 group-hover:text-white transition-all shadow-xs">
                 <Waves className="w-7 h-7" />
               </div>
-              <span className="px-3 py-1 rounded-full text-[11.5px] font-bold bg-teal-100 dark:bg-teal-900 text-teal-800 dark:text-teal-200 border border-teal-200 dark:border-teal-800 uppercase tracking-wide">
+              <span className="px-3 py-1 rounded-full text-[11.5px] font-bold bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200 border border-blue-200 dark:border-blue-800 uppercase tracking-wide">
                 Turquoise • Grand Volume
               </span>
             </div>
 
-            <h2 className="text-xl font-extrabold text-zinc-950 dark:text-zinc-50 group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors">
+            <h2 className="text-xl font-extrabold text-zinc-950 dark:text-zinc-50 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
               Blanchisserie & Linge de maison
             </h2>
             <p className="text-[13px] text-zinc-500 dark:text-zinc-400 mt-1">
@@ -147,14 +147,14 @@ export const ServiceTypeSelectionScreen: React.FC = () => {
 
           <div className="mt-6 pt-4 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
             <span className="text-[12px] font-semibold text-zinc-500 dark:text-zinc-400 flex items-center gap-1">
-              <Scale className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" /> Forfaits au
+              <Scale className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" /> Forfaits au
               nombre de vêtements
             </span>
             <button
               type="button"
               onClick={() => handleSelect('blanchisserie')}
               aria-label="Ouvrir le service Blanchisserie et linge de maison"
-              className="bg-teal-600 hover:bg-teal-700 text-white font-bold text-[13px] px-4 py-2.5 rounded-xl shadow-md transition-colors flex items-center gap-1.5 cursor-pointer after:content-[''] after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2"
+              className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-[13px] px-4 py-2.5 rounded-xl shadow-md transition-colors flex items-center gap-1.5 cursor-pointer after:content-[''] after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
             >
               <span>Ouvrir Blanchisserie</span>
               <ArrowRight className="w-4 h-4" />

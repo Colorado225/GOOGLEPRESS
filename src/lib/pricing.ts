@@ -19,6 +19,19 @@ import type { OrderLine, PickupOption } from '../types';
  * choix global de retrait conserve son comportement précédent.
  */
 export const EXPRESS_SURCHARGE_RATE = 1;
+export const EXPRESS_SURCHARGE_PERCENT = Math.round(EXPRESS_SURCHARGE_RATE * 100);
+
+/** Montant de la majoration automatique Express pour un sous-total normal. */
+export function calculateExpressSurcharge(baseAmount: number): number {
+  const safeBase = Math.max(0, sanitizeNonNegativeAmount(baseAmount));
+  return Math.round(safeBase * EXPRESS_SURCHARGE_RATE);
+}
+
+/** Total d'une prestation une fois la majoration Express appliquée. */
+export function calculateExpressTotal(baseAmount: number): number {
+  const safeBase = Math.max(0, sanitizeNonNegativeAmount(baseAmount));
+  return safeBase + calculateExpressSurcharge(safeBase);
+}
 
 /** Délai tarifaire effectif d'une ligne, avec repli historique sur la commande. */
 export function isOrderLineExpress(

@@ -57,9 +57,9 @@ export const MetricCards: React.FC = () => {
       : 'text-amber-700 dark:text-amber-400';
 
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
       {/* CA du jour */}
-      <article className="card-3d hover-lift rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-h-[116px]">
+      <article className="card-3d hover-lift rounded-2xl p-3.5 sm:p-5 flex flex-col justify-between min-h-[98px] sm:min-h-[116px]">
         <div className="flex items-baseline justify-between gap-2">
           <p className="text-[12px] sm:text-[12.5px] font-medium text-zinc-500 dark:text-zinc-400">
             CA du jour
@@ -73,8 +73,8 @@ export const MetricCards: React.FC = () => {
         </p>
         <p className="text-[11.5px] sm:text-[12px] text-zinc-500 dark:text-zinc-400 mt-2 truncate">
           {averageTodayTicket === null
-            ? 'Aucune réception aujourd’hui'
-            : `Panier moy. ${formatFCFA(averageTodayTicket)}`}
+            ? 'Aucune commande'
+            : `Moy. ${formatFCFA(averageTodayTicket)}`}
         </p>
       </article>
 
@@ -97,10 +97,10 @@ export const MetricCards: React.FC = () => {
         <p className="text-[11.5px] sm:text-[12px] text-zinc-500 dark:text-zinc-400 mt-2 truncate">
           {lateOrdersCount > 0 ? (
             <span className="font-medium text-amber-700 dark:text-amber-400 tabular-nums">
-              {lateOrdersCount} en retard à relancer
+              {lateOrdersCount} en retard
             </span>
           ) : (
-            'Aucun retard signalé'
+            'À l’heure'
           )}
         </p>
       </article>
@@ -120,8 +120,8 @@ export const MetricCards: React.FC = () => {
         </p>
         <p className="text-[11.5px] sm:text-[12px] text-zinc-500 dark:text-zinc-400 mt-2 truncate">
           {readyOrders.length === 0
-            ? 'Aucune commande prête'
-            : `${readyMarkedCount}/${readyOrders.length} notifiée(s)`}
+            ? 'Rien à encaisser'
+            : `${readyMarkedCount}/${readyOrders.length} prévenu(s)`}
         </p>
       </article>
 
@@ -132,14 +132,14 @@ export const MetricCards: React.FC = () => {
             Alertes
           </p>
           <span className={`text-[11.5px] font-semibold tabular-nums ${alertToneClass}`}>
-            {alerts.length === 0 ? 'OK' : `${alerts.length} active${alerts.length > 1 ? 's' : ''}`}
+            {alerts.length === 0 ? 'OK' : alerts.length}
           </span>
         </div>
         <p className="font-display text-[15px] sm:text-[16px] font-bold text-zinc-950 dark:text-zinc-50 mt-2 leading-snug line-clamp-2">
-          {firstAlert ? firstAlert.title : 'Tout est à jour'}
+          {firstAlert ? firstAlert.title : 'Tout va bien'}
         </p>
         <p className="text-[11.5px] sm:text-[12px] text-zinc-500 dark:text-zinc-400 mt-1.5 truncate">
-          {firstAlert ? firstAlert.detail : 'Retards et stocks nominaux'}
+          {firstAlert ? firstAlert.detail : 'Aucune alerte'}
         </p>
       </article>
     </div>

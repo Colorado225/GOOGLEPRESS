@@ -92,11 +92,6 @@ const ExpensesPage = lazy(() =>
     default: module.ExpensesPage,
   }))
 );
-const ReportsPage = lazy(() =>
-  import('./components/reports/ReportsPage').then((module) => ({
-    default: module.ReportsPage,
-  }))
-);
 const SettingsPage = lazy(() =>
   import('./components/settings/SettingsPage').then((module) => ({
     default: module.SettingsPage,
@@ -237,7 +232,7 @@ const MainLayout: React.FC = () => {
                   {activeScreen === 'employees' && <EmployeesPage />}
                   {activeScreen === 'inventory' && <InventoryPage />}
                   {activeScreen === 'expenses' && <ExpensesPage />}
-                  {activeScreen === 'reports' && <ReportsPage />}
+                  {activeScreen === 'reports' && <DashboardPage />}
                   {activeScreen === 'settings' && <SettingsPage />}
                 </>
               )}

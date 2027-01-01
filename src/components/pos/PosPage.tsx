@@ -12,6 +12,7 @@ import { PickupOptionsSection } from './PickupOptionsSection';
 import { LogisticsOptionsSection, PendingPickupBanner } from './LogisticsOptionsSection';
 import { PromoBanner } from './PromoBanner';
 import { OrderCartTicket } from './OrderCartTicket';
+import { MobileCartSummarySheet } from './MobileCartSummarySheet';
 import { Tabs } from '../common/Tabs';
 import { RotateCcw, Eye, ArrowLeft, LayoutGrid, Layers, Shirt, Waves, User, Clock } from 'lucide-react';
 
@@ -54,17 +55,13 @@ export const PosPage: React.FC = () => {
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div className="min-w-0">
-            <h1 className="font-display text-[24px] sm:text-[28px] font-bold tracking-tight leading-tight text-zinc-950 dark:text-zinc-50 truncate">
-              {viewMode === 'stepper' ? 'Nouvelle commande' : 'Réception comptoir'}
+            <h1 className="font-display text-[24px] sm:text-[26px] font-bold tracking-tight leading-tight text-zinc-950 dark:text-zinc-50 truncate">
+              Nouvelle commande
             </h1>
             <p className="text-[13px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-              <span>Prochain ticket </span>
+              <span>Ticket </span>
               <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
                 #{String(nextTicketNumber).padStart(4, '0')}
-              </span>
-              <span aria-hidden="true"> · </span>
-              <span className="hidden sm:inline">
-                {viewMode === 'stepper' ? 'Parcours guidé en 4 étapes' : 'Vue directe tout-en-un'}
               </span>
             </p>
           </div>
@@ -143,7 +140,7 @@ export const PosPage: React.FC = () => {
         </div>
       ) : (
         /* Classic Single-View POS */
-        <div>
+        <div className={classicTab === 'articles' ? 'pb-24 lg:pb-0' : ''}>
           <div className="grid grid-cols-1 lg:grid-cols-5 gap-3">
             {/* Colonne de saisie en onglets : Client -> Articles -> Retrait.
                 Les sections restent montées (masquées en CSS) pour conserver leur état de saisie
@@ -185,6 +182,13 @@ export const PosPage: React.FC = () => {
               <OrderCartTicket />
             </div>
           </div>
+
+          {classicTab === 'articles' && (
+            <MobileCartSummarySheet
+              onContinue={() => setClassicTab('retrait')}
+              continueLabel="Continuer — Retrait & livraison"
+            />
+          )}
         </div>
       )}
     </div>

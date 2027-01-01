@@ -182,7 +182,7 @@ export const StorageAssignmentModal: React.FC<StorageAssignmentModalProps> = ({
     <ModalShell
       title={mode === 'mark_ready' ? 'Marquer prête et ranger' : 'Ranger la commande'}
       subtitle={`${currentOrder.ticketNumber} • ${currentOrder.customerName}`}
-      icon={<Archive className="w-5 h-5 text-teal-400" aria-hidden="true" />}
+      icon={<Archive className="w-5 h-5 text-blue-400" aria-hidden="true" />}
       onClose={onClose}
       isDirty={isDirty}
       maxWidthClass="max-w-lg"
@@ -214,7 +214,7 @@ export const StorageAssignmentModal: React.FC<StorageAssignmentModalProps> = ({
           <div>
             <span className={labelClass}>Après la finition</span>
             {storageRequired ? (
-              <p className="flex items-start gap-1.5 rounded-lg border border-teal-200 dark:border-teal-900 bg-teal-50 dark:bg-teal-950/60 px-3 py-2 text-[12px] leading-relaxed text-teal-900 dark:text-teal-200">
+              <p className="flex items-start gap-1.5 rounded-lg border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/60 px-3 py-2 text-[12px] leading-relaxed text-blue-900 dark:text-blue-200">
                 <PackageCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 Règle définie par le propriétaire : un casier doit être choisi avant de marquer la commande prête.
               </p>
@@ -246,7 +246,7 @@ export const StorageAssignmentModal: React.FC<StorageAssignmentModalProps> = ({
         {!storeLater && (
           <>
             {shopSettings.storageSuggestionsEnabled ? (
-              <div className="rounded-lg border border-teal-200 dark:border-teal-900 bg-teal-50 dark:bg-teal-950/60 px-3 py-2.5 text-[12.5px] text-teal-900 dark:text-teal-200">
+              <div className="rounded-lg border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/60 px-3 py-2.5 text-[12.5px] text-blue-900 dark:text-blue-200">
                 <p className="font-bold">Suggestion : {STORAGE_ZONE_LABELS[suggestedZone]}</p>
                 <p className="mt-0.5 leading-relaxed">{STORAGE_ZONE_DESCRIPTIONS[suggestedZone]}</p>
                 <p className="mt-1 leading-relaxed">

@@ -34,12 +34,9 @@ export const PageHeader: React.FC<PageHeaderProps> = ({ title, subtitle, onBack,
 );
 
 export const LocalDataNotice: React.FC = () => (
-  <p className="flex items-start gap-2 text-[12px] text-zinc-600 dark:text-zinc-400 bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200/60 dark:border-blue-900/60 rounded-xl px-3.5 py-2.5 mb-4">
-    <Info className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
-    <span>
-      <strong>Données de démonstration fictives</strong> chargées au premier lancement. Vos
-      modifications sont conservées <strong>uniquement dans ce navigateur</strong>.
-    </span>
+  <p className="flex items-center gap-2 text-[12px] text-zinc-500 dark:text-zinc-400 mb-3">
+    <Info className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+    <span>Mode démo · données enregistrées sur cet appareil.</span>
   </p>
 );
 

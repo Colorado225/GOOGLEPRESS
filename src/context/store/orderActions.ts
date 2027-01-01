@@ -27,6 +27,7 @@ import {
   isHomeDeliveryOrder,
   normalizeLogisticsFee,
 } from '../../lib/logistics';
+import { resolveDeliveryFeeForAddress } from '../../lib/logisticsOptions';
 import { generateDeliveryCode } from '../../lib/deliveryProof';
 import { appendOrderPayment, creditCashRegister } from '../../lib/cashRegister';
 import { countOrdersInMonth, guardMonthlyOrderCount } from '../../lib/planAccess';
@@ -215,7 +216,7 @@ export const createOrderActions = (deps: OrderActionsDeps): OrderActions => {
 
     const collectionFee = sourcePickupTask ? normalizeLogisticsFee(sourcePickupTask.fee) : 0;
     const deliveryFee = wantsHomeDelivery
-      ? normalizeLogisticsFee(shopSettings.deliveryFee)
+      ? resolveDeliveryFeeForAddress(shopSettings, cleanDeliveryAddress)
       : 0;
 
     const localTotals = calculateOrderTotals(cartLines, {

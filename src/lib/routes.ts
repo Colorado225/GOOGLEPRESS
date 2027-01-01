@@ -56,17 +56,17 @@ export interface ErpRouteDefinition {
  * (clients, personnel, stocks, dépenses, rapports, paramètres).
  */
 export const ERP_ROUTES: readonly ErpRouteDefinition[] = [
-  { screen: 'dashboard', path: '/', aliases: ['/tableau-de-bord'], label: 'Tableau de bord' },
-  { screen: 'pos', path: '/reception', aliases: [], label: 'Réception (POS)' },
-  { screen: 'workshop', path: '/atelier', aliases: [], label: 'Production & Remise' },
-  { screen: 'courier', path: '/tournee', aliases: ['/ma-tournee'], label: 'Ma tournée' },
+  { screen: 'dashboard', path: '/', aliases: ['/tableau-de-bord'], label: 'Accueil' },
+  { screen: 'pos', path: '/reception', aliases: [], label: 'Nouvelle commande' },
+  { screen: 'workshop', path: '/atelier', aliases: [], label: 'Atelier' },
+  { screen: 'courier', path: '/tournee', aliases: ['/ma-tournee'], label: 'Livraisons' },
   { screen: 'orders', path: '/commandes', aliases: [], label: 'Commandes' },
   { screen: 'clients', path: '/clients', aliases: [], label: 'Clients' },
-  { screen: 'employees', path: '/personnel', aliases: [], label: 'Personnel' },
-  { screen: 'inventory', path: '/stocks', aliases: [], label: 'Stocks' },
+  { screen: 'employees', path: '/personnel', aliases: [], label: 'Équipe' },
+  { screen: 'inventory', path: '/stocks', aliases: [], label: 'Stock' },
   { screen: 'expenses', path: '/depenses', aliases: [], label: 'Dépenses' },
   { screen: 'reports', path: '/rapports', aliases: [], label: 'Rapports' },
-  { screen: 'settings', path: '/parametres', aliases: [], label: 'Paramètres' },
+  { screen: 'settings', path: '/parametres', aliases: [], label: 'Réglages' },
 ];
 
 export const ERP_HOME_PATH = '/';

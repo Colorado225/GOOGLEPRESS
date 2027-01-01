@@ -16,7 +16,18 @@ import {
   type IroningQuoteLine,
 } from '../../lib/blanchisserie';
 import { getGarmentCatalog } from '../../lib/garmentCatalog';
+import {
+  EXPRESS_SURCHARGE_PERCENT,
+  calculateExpressSurcharge,
+  calculateExpressTotal,
+} from '../../lib/pricing';
+import { SegmentedControl } from '../common/SegmentedControl';
 import type { BlanchisserieServiceId, ClothingItem } from '../../types';
+
+interface BlanchisserieCounterProps {
+  /** Délai contrôlé par l'écran parent (parcours guidé). */
+  isExpress?: boolean;
+}
 
 /**
  * Comptoir blanchisserie.
@@ -31,19 +42,24 @@ import type { BlanchisserieServiceId, ClothingItem } from '../../types';
  * cartes avec photos : chacun est facturé à son prix réglé, et un vêtement
  * sans prix est bloqué avec un renvoi vers les Paramètres.
  */
-export const BlanchisserieCounter: React.FC = () => {
+export const BlanchisserieCounter: React.FC<BlanchisserieCounterProps> = ({
+  isExpress: controlledExpress,
+}) => {
   const {
     shopSettings,
     addCartItem,
     showToast,
     setActiveScreen,
     requestSettingsTab,
+    pickupOption,
   } = useApp();
 
   const settings = shopSettings.blanchisserie;
   const configured = isBlanchisserieConfigured(settings);
 
   const [serviceId, setServiceId] = useState<BlanchisserieServiceId>('wash_iron');
+  const [localExpress, setLocalExpress] = useState<boolean>(pickupOption === 'express');
+  const effectiveExpress = controlledExpress ?? localExpress;
   const [garmentInput, setGarmentInput] = useState('20');
   const [ironQuantities, setIronQuantities] = useState<Record<string, number>>({});
   // Répartition du dépôt de lavage : une quantité par vêtement, plutôt qu'une
@@ -154,14 +170,18 @@ export const BlanchisserieCounter: React.FC = () => {
         block.quantity,
         undefined,
         {
+          isExpress: effectiveExpress,
           garments: block.garments,
           pricingBasis: block.kind,
           blanchisserieService: block.serviceId,
         }
       );
     }
+    const displayedTotal = effectiveExpress
+      ? calculateExpressTotal(quote.subtotal)
+      : quote.subtotal;
     showToast(
-      `✓ ${formatGarments(quote.garments)} — ${quote.serviceLabel} ajoutés (${formatFCFA(quote.subtotal)})`
+      `✓ ${formatGarments(quote.garments)} — ${quote.serviceLabel}${effectiveExpress ? ' (Express 24h)' : ''} ajoutés (${formatFCFA(displayedTotal)})`
     );
     setGarmentInput('0');
     setIronQuantities({});
@@ -170,8 +190,8 @@ export const BlanchisserieCounter: React.FC = () => {
 
   if (!configured) {
     return (
-      <div className="rounded-xl border-2 border-dashed border-teal-300 bg-teal-50/40 p-6 text-center dark:border-teal-800 dark:bg-teal-950/20">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-teal-100 text-teal-700 dark:bg-teal-900 dark:text-teal-200">
+      <div className="rounded-xl border-2 border-dashed border-blue-300 bg-blue-50/40 p-6 text-center dark:border-blue-800 dark:bg-blue-950/20">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-200">
           <Settings2 className="h-6 w-6" aria-hidden="true" />
         </div>
         <p className="mt-3 text-[14px] font-bold text-zinc-900 dark:text-zinc-100">
@@ -184,7 +204,7 @@ export const BlanchisserieCounter: React.FC = () => {
         <button
           type="button"
           onClick={openSettings}
-          className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3.5 py-2 text-[12.5px] font-bold text-white transition-colors hover:bg-teal-700"
+          className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-[12.5px] font-bold text-white transition-colors hover:bg-blue-700"
         >
           Définir la grille
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -212,8 +232,8 @@ export const BlanchisserieCounter: React.FC = () => {
                 aria-pressed={active}
                 className={`rounded-xl border-2 p-3 text-left transition-all duration-200 ${
                   active
-                    ? 'border-teal-600 bg-teal-50/60 shadow-sm dark:bg-teal-950/30'
-                    : 'border-zinc-200 hover:border-teal-300 dark:border-zinc-700 dark:hover:border-teal-700'
+                    ? 'border-blue-600 bg-blue-50/60 shadow-sm dark:bg-blue-950/30'
+                    : 'border-zinc-200 hover:border-blue-300 dark:border-zinc-700 dark:hover:border-blue-700'
                 }`}
               >
                 <span className="text-lg" aria-hidden="true">
@@ -222,13 +242,30 @@ export const BlanchisserieCounter: React.FC = () => {
                 <p className="mt-1 text-[13px] font-bold text-zinc-900 dark:text-zinc-100">
                   {service.label}
                 </p>
-                <p className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide text-teal-700 dark:text-teal-300">
+                <p className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
                   {serviceMode === 'forfait' ? 'Au forfait' : 'Au vêtement'}
                 </p>
               </button>
             );
           })}
         </div>
+        {controlledExpress === undefined && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+              Mode de traitement
+            </span>
+            <SegmentedControl
+              ariaLabel="Choisir le mode de traitement blanchisserie"
+              tone="teal"
+              options={[
+                { id: 'normal', label: 'Normal' },
+                { id: 'express', label: `Express 24h (+${EXPRESS_SURCHARGE_PERCENT} %)` },
+              ]}
+              value={effectiveExpress ? 'express' : 'normal'}
+              onChange={(speed) => setLocalExpress(speed === 'express')}
+            />
+          </div>
+        )}
       </div>
 
       {serviceId === 'iron_only' ? (
@@ -242,7 +279,7 @@ export const BlanchisserieCounter: React.FC = () => {
               <button
                 type="button"
                 onClick={openSettings}
-                className="font-bold text-teal-700 underline dark:text-teal-300"
+                className="font-bold text-blue-700 underline dark:text-blue-300"
               >
                 Définir les prix
               </button>
@@ -257,7 +294,7 @@ export const BlanchisserieCounter: React.FC = () => {
                     key={item.id}
                     className={`flex min-h-[150px] flex-col items-center justify-between rounded-xl border-1.5 p-2.5 text-center transition-all duration-200 ${
                       quantity > 0
-                        ? 'border-teal-600 bg-teal-50/60 dark:bg-teal-950/30'
+                        ? 'border-blue-600 bg-blue-50/60 dark:bg-blue-950/30'
                         : 'border-zinc-200 dark:border-zinc-700'
                     }`}
                   >
@@ -382,7 +419,7 @@ export const BlanchisserieCounter: React.FC = () => {
                       type="button"
                       onClick={() => setCount(count)}
                       disabled={count < selectedGarmentTotal}
-                      className="rounded-full border border-zinc-300 px-2.5 py-1 text-[11.5px] font-bold tabular-nums text-zinc-700 transition-colors hover:border-teal-500 hover:text-teal-700 disabled:cursor-not-allowed disabled:opacity-35 dark:border-zinc-600 dark:text-zinc-200 dark:hover:border-teal-500 dark:hover:text-teal-300"
+                      className="rounded-full border border-zinc-300 px-2.5 py-1 text-[11.5px] font-bold tabular-nums text-zinc-700 transition-colors hover:border-blue-500 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-35 dark:border-zinc-600 dark:text-zinc-200 dark:hover:border-blue-500 dark:hover:text-blue-300"
                     >
                       {count}
                     </button>
@@ -397,7 +434,7 @@ export const BlanchisserieCounter: React.FC = () => {
               className={`mt-3 flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-[12px] ${
                 garments > 0 && remainingGarments === 0
                   ? 'border-zinc-300 bg-zinc-100 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200'
-                  : 'border-teal-200 bg-teal-50/70 text-teal-900 dark:border-teal-800 dark:bg-teal-950/30 dark:text-teal-100'
+                  : 'border-blue-200 bg-blue-50/70 text-blue-900 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-100'
               }`}
             >
               <span className="font-bold">
@@ -442,7 +479,7 @@ export const BlanchisserieCounter: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setWashQuantities({})}
-                  className="shrink-0 rounded-lg px-2 py-1 text-[11px] font-bold text-teal-700 transition-colors hover:bg-teal-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:text-teal-300 dark:hover:bg-teal-950/50"
+                  className="shrink-0 rounded-lg px-2 py-1 text-[11px] font-bold text-blue-700 transition-colors hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:text-blue-300 dark:hover:bg-blue-950/50"
                 >
                   Effacer la sélection
                 </button>
@@ -460,10 +497,10 @@ export const BlanchisserieCounter: React.FC = () => {
                     key={garment.id}
                     className={`flex min-h-[164px] flex-col rounded-xl border-1.5 p-2 text-center transition-all duration-200 ${
                       selected
-                        ? 'border-teal-600 bg-teal-50/60 shadow-sm dark:bg-teal-950/30'
+                        ? 'border-blue-600 bg-blue-50/60 shadow-sm dark:bg-blue-950/30'
                         : greyed
                           ? 'border-zinc-200 bg-zinc-100 opacity-55 grayscale dark:border-zinc-800 dark:bg-zinc-900'
-                          : 'border-zinc-200 bg-white hover:border-teal-300 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-teal-700'
+                          : 'border-zinc-200 bg-white hover:border-blue-300 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-blue-700'
                     }`}
                   >
                     <button
@@ -472,7 +509,7 @@ export const BlanchisserieCounter: React.FC = () => {
                       disabled={cannotAdd}
                       aria-label={`Sélectionner ${garment.name}`}
                       title={cannotAdd ? 'Retirez une pièce avec − pour modifier la sélection' : `Ajouter ${garment.name} au dépôt`}
-                      className="flex flex-1 flex-col items-center rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:cursor-not-allowed"
+                      className="flex flex-1 flex-col items-center rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-not-allowed"
                     >
                       {garment.image ? (
                         <img src={garment.image} alt="" className="h-12 w-12 rounded-lg object-cover shadow-xs" />
@@ -527,7 +564,7 @@ export const BlanchisserieCounter: React.FC = () => {
         aria-labelledby="blanchisserie-quote-title"
         className="overflow-hidden rounded-xl border border-zinc-200/90 bg-white shadow-2xs dark:border-zinc-700/90 dark:bg-zinc-900"
       >
-        <div className="flex items-center justify-between bg-teal-950 px-4 py-2.5 text-white">
+        <div className="flex items-center justify-between bg-blue-950 px-4 py-2.5 text-white">
           <h3 id="blanchisserie-quote-title" className="text-[13px] font-bold">Détail du prix</h3>
           <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-bold uppercase">
             Blanchisserie
@@ -544,7 +581,7 @@ export const BlanchisserieCounter: React.FC = () => {
                 <h4 className="text-[11px] font-black uppercase tracking-wide text-zinc-600 dark:text-zinc-300">
                   Vêtements du dépôt
                 </h4>
-                <span className="rounded-full bg-white px-2 py-0.5 text-[10.5px] font-black tabular-nums text-teal-700 shadow-2xs dark:bg-zinc-800 dark:text-teal-300">
+                <span className="rounded-full bg-white px-2 py-0.5 text-[10.5px] font-black tabular-nums text-blue-700 shadow-2xs dark:bg-zinc-800 dark:text-blue-300">
                   {selectedGarmentTotal} / {garments}
                 </span>
               </div>
@@ -572,7 +609,7 @@ export const BlanchisserieCounter: React.FC = () => {
                           </p>
                         )}
                       </div>
-                      <span className="shrink-0 rounded-full bg-teal-100 px-2 py-1 text-[11px] font-black tabular-nums text-teal-800 dark:bg-teal-900 dark:text-teal-200">
+                      <span className="shrink-0 rounded-full bg-blue-100 px-2 py-1 text-[11px] font-black tabular-nums text-blue-800 dark:bg-blue-900 dark:text-blue-200">
                         × {quantity}
                       </span>
                     </li>
@@ -612,13 +649,33 @@ export const BlanchisserieCounter: React.FC = () => {
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                 {describeBlanchisserieQuote(quote)} • {formatGarments(quote.garments)} couverts
               </p>
-              <div className="flex items-baseline justify-between border-t border-zinc-100 pt-2 dark:border-zinc-800">
-                <span className="text-[12.5px] font-bold text-zinc-700 dark:text-zinc-300">
-                  Total
-                </span>
-                <span className="text-[16px] font-black tabular-nums text-teal-700 dark:text-teal-300">
-                  {formatFCFA(quote.subtotal)}
-                </span>
+              <div className="space-y-1.5 border-t border-zinc-100 pt-2 dark:border-zinc-800">
+                {effectiveExpress && (
+                  <>
+                    <div className="flex items-baseline justify-between text-[12px] text-zinc-600 dark:text-zinc-300">
+                      <span>Sous-total normal</span>
+                      <span className="font-semibold tabular-nums">
+                        {formatFCFA(quote.subtotal)}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between text-[12px] text-amber-700 dark:text-amber-300">
+                      <span>Majoration Express 24h (+{EXPRESS_SURCHARGE_PERCENT} %)</span>
+                      <span className="font-semibold tabular-nums">
+                        +{formatFCFA(calculateExpressSurcharge(quote.subtotal))}
+                      </span>
+                    </div>
+                  </>
+                )}
+                <div className="flex items-baseline justify-between">
+                  <span className="text-[12.5px] font-bold text-zinc-700 dark:text-zinc-300">
+                    {effectiveExpress ? 'Total avec Express 24h' : 'Total'}
+                  </span>
+                  <span className="text-[16px] font-black tabular-nums text-blue-700 dark:text-blue-300">
+                    {formatFCFA(
+                      effectiveExpress ? calculateExpressTotal(quote.subtotal) : quote.subtotal
+                    )}
+                  </span>
+                </div>
               </div>
               <p className="text-[11px] leading-relaxed text-zinc-400 dark:text-zinc-500">
                 {serviceId === 'iron_only'
@@ -638,7 +695,7 @@ export const BlanchisserieCounter: React.FC = () => {
             type="button"
             onClick={addToCart}
             disabled={!canAddToCart}
-            className="mt-1 flex w-full items-center justify-center gap-2 rounded-lg bg-teal-600 py-2.5 text-[13px] font-bold text-white transition-colors hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-40"
+            className="mt-1 flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 py-2.5 text-[13px] font-bold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <ShoppingBag className="h-4 w-4" aria-hidden="true" />
             Ajouter au panier

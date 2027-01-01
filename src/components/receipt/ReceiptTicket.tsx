@@ -175,11 +175,24 @@ export const ReceiptTicket: React.FC<ReceiptTicketProps> = ({ order, variant, cu
           {shopSettings.tagline && (
             <p className="text-[10.5px] text-zinc-600 dark:text-zinc-400">{shopSettings.tagline}</p>
           )}
-          {shopSettings.address && (
-            <p className="text-[10.5px] text-zinc-600 dark:text-zinc-400 mt-1">{shopSettings.address}</p>
+          {shopSettings.ticketHeader && (
+            <p className="text-[9.5px] text-zinc-600 dark:text-zinc-400 mt-0.5 whitespace-pre-line">
+              {shopSettings.ticketHeader}
+            </p>
+          )}
+          {(shopSettings.address || shopSettings.city) && (
+            <p className="text-[10.5px] text-zinc-600 dark:text-zinc-400 mt-1">
+              {[shopSettings.address, shopSettings.city].filter(Boolean).join(', ')}
+            </p>
           )}
           {shopSettings.phone && (
             <p className="text-[10.5px] text-zinc-600 dark:text-zinc-400">Tél : {shopSettings.phone}</p>
+          )}
+          {shopSettings.email && (
+            <p className="text-[10px] text-zinc-600 dark:text-zinc-400">{shopSettings.email}</p>
+          )}
+          {shopSettings.openingHours && (
+            <p className="text-[9.5px] text-zinc-500 dark:text-zinc-400">{shopSettings.openingHours}</p>
           )}
         </div>
 
@@ -481,6 +494,11 @@ export const ReceiptTicket: React.FC<ReceiptTicketProps> = ({ order, variant, cu
               • Articles non réclamés 30 jours après la date de {isHomeDelivery ? 'livraison' : 'retrait'} prévue : l'établissement ne
               pourra être tenu responsable de leur conservation.
             </p>
+            {shopSettings.ticketFooter && (
+              <p className="pt-1 border-t border-dashed border-zinc-300 dark:border-zinc-700 whitespace-pre-line">
+                {shopSettings.ticketFooter}
+              </p>
+            )}
           </div>
         ) : (
           <p className="text-[9.5px] leading-[1.45] text-zinc-700 dark:text-zinc-300 mt-2.5">

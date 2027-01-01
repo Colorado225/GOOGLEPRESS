@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Dispatch, SetStateAction } from 'react';
 import { createCartActions } from '../../src/context/store/cartActions';
-import { quotePressingWeightService } from '../../src/lib/pressing';
+import { quotePressingGarmentBundle, quotePressingWeightService } from '../../src/lib/pressing';
 import { calculateOrderTotals } from '../../src/lib/pricing';
 import type { OrderLine, PressingServiceType } from '../../src/types';
 
@@ -80,5 +80,35 @@ describe('cartActions — prestations Pressing au poids', () => {
     actions.updateCartItemQty(lines[0].id, 1);
     const updated = getLines().find((line) => line.unitLabel === 'forfait');
     expect(updated).toMatchObject({ quantity: 3, weightKg: 15, subtotal: 7500, isExpress: true });
+  });
+
+  it('ajoute un forfait au nombre de vêtements avec pièces supplémentaires et Express ciblé', () => {
+    const { actions, getLines } = setup();
+    const bundleService: PressingServiceType = {
+      id: 'bundle_wash',
+      label: 'Lavage simple',
+      pricingMode: 'garment_bundle',
+      garmentTiers: [{ id: 'gt-20', garments: 20, price: 2000 }],
+      extraGarmentPrice: 150,
+    };
+    const { quote, error } = quotePressingGarmentBundle(bundleService, 23);
+    expect(error).toBeNull();
+    for (const block of quote?.blocks ?? []) {
+      actions.addCartItem(block.item, bundleService.label, block.quantity, undefined, {
+        isExpress: block.kind === 'extra',
+        garments: block.garments,
+        pricingBasis: block.kind === 'forfait' ? 'forfait' : 'per_garment',
+      });
+    }
+
+    const lines = getLines();
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatchObject({ quantity: 1, garments: 20, subtotal: 2000, isExpress: false });
+    expect(lines[1]).toMatchObject({ quantity: 3, garments: 3, subtotal: 450, isExpress: true });
+    expect(calculateOrderTotals(lines, { pickupOption: 'standard' })).toMatchObject({
+      subtotal: 2450,
+      expressFee: 450,
+      total: 2900,
+    });
   });
 });

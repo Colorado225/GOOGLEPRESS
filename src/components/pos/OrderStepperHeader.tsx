@@ -71,7 +71,7 @@ export const OrderStepperHeader: React.FC = () => {
     >
       <div className="flex items-center justify-between gap-3 border-b border-zinc-100 px-4 py-3 sm:px-5 dark:border-zinc-800">
         <div className="flex items-center gap-2.5 min-w-0">
-          <span className="font-mono inline-flex h-7 min-w-7 items-center justify-center rounded-lg bg-blue-600 px-2 text-[12px] font-semibold text-white dark:bg-teal-400 dark:text-zinc-950">
+          <span className="font-mono inline-flex h-7 min-w-7 items-center justify-center rounded-lg bg-blue-600 px-2 text-[12px] font-semibold text-white dark:bg-blue-400 dark:text-zinc-950">
             {orderStep}/4
           </span>
           <p className="font-display text-[14px] font-bold text-zinc-950 dark:text-zinc-50 truncate">
@@ -113,7 +113,7 @@ export const OrderStepperHeader: React.FC = () => {
                     isActive
                       ? 'bg-white/15 text-white dark:bg-zinc-950/10 dark:text-zinc-950'
                       : isComplete
-                        ? 'bg-blue-600 text-white dark:bg-teal-400 dark:text-zinc-950'
+                        ? 'bg-blue-600 text-white dark:bg-blue-400 dark:text-zinc-950'
                         : isReachable
                           ? 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
                           : 'bg-zinc-100 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-600'
@@ -137,7 +137,7 @@ export const OrderStepperHeader: React.FC = () => {
       <div className="h-1 bg-zinc-100 dark:bg-zinc-800">
         <div
           className={`h-full transition-[width] duration-300 ${
-            selectedServiceCategory === 'blanchisserie' ? 'bg-teal-500' : 'bg-blue-600 dark:bg-teal-400'
+            selectedServiceCategory === 'blanchisserie' ? 'bg-blue-500' : 'bg-blue-600 dark:bg-blue-400'
           }`}
           style={{ width: `${orderStep * 25}%` }}
         />

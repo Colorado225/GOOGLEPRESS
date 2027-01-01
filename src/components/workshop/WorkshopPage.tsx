@@ -127,11 +127,11 @@ export const WorkshopPage: React.FC = () => {
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div className="min-w-0">
-            <h1 className="font-display text-[24px] sm:text-[28px] font-bold tracking-tight leading-tight text-zinc-950 dark:text-zinc-50 truncate">
-              Production &amp; remises
+            <h1 className="font-display text-[24px] sm:text-[26px] font-bold tracking-tight leading-tight text-zinc-950 dark:text-zinc-50 truncate">
+              Atelier
             </h1>
             <p className="text-[13px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-              Suivi atelier, rangement, tournées et remises au comptoir
+              Suivi, rangement et livraisons
             </p>
           </div>
         </div>
@@ -188,20 +188,19 @@ export const WorkshopPage: React.FC = () => {
           },
           {
             id: 'handover',
-            label: 'Remises comptoir',
+            label: 'Retraits',
             icon: <PackageCheck className="w-4 h-4" aria-hidden="true" />,
-            badge: counterReadyOrders.length > 0 ? `${counterReadyOrders.length} prête(s)` : undefined,
+            badge: counterReadyOrders.length > 0 ? counterReadyOrders.length : undefined,
           },
           {
             id: 'cash',
-            label: 'Caisse & clôture',
+            label: 'Caisse',
             icon: <Wallet className="w-4 h-4" aria-hidden="true" />,
           },
           {
             id: 'remote',
-            label: 'Suivi distant',
+            label: 'En ligne',
             icon: <RadioTower className="w-4 h-4" aria-hidden="true" />,
-            badge: 'Supabase',
           },
         ]}
       />
@@ -311,7 +310,7 @@ export const WorkshopPage: React.FC = () => {
                     <span className={`block text-[12px] font-mono tabular-nums mt-0.5 ${activeHandoverOrder?.id === o.id ? 'text-white/85' : 'text-zinc-500 dark:text-zinc-400'}`}>
                       {o.remainingBalance > 0 ? `Reste : ${formatFCFA(o.remainingBalance)}` : 'Déjà soldée'}
                     </span>
-                    <span className={`block text-[11.5px] font-semibold mt-0.5 ${activeHandoverOrder?.id === o.id ? 'text-teal-100' : getOrderStorageCode(o) ? 'text-blue-700 dark:text-blue-300' : 'text-amber-700 dark:text-amber-300'}`}>
+                    <span className={`block text-[11.5px] font-semibold mt-0.5 ${activeHandoverOrder?.id === o.id ? 'text-blue-100' : getOrderStorageCode(o) ? 'text-blue-700 dark:text-blue-300' : 'text-amber-700 dark:text-amber-300'}`}>
                       {getOrderStorageCode(o) ? `Casier ${getOrderStorageCode(o)}` : 'Non rangée'}
                     </span>
                   </button>

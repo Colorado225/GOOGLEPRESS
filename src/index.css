@@ -10,76 +10,74 @@
   }
 }
 
-/* ——— Système de design « Atelier Clair » — PressingPro CI ———
-   60 % toile porcelaine (#F5F7FA) / encre profonde (#0B111A)
-   30 % surfaces nettes bordées d'un filet fin
-   10 % accent signature Deep Atelier Teal (#0D6B66 / #2DD4BF)
-   Typographie : Bricolage Grotesque (display) · DM Sans (interface) · JetBrains Mono (données) */
+/* ——— Thème commercial « Azur Pressing » ———
+   Clair, simple et chaleureux : fond blanc cassé, bleu franc accessible.
+   Typographie : Plus Jakarta Sans (titres) · DM Sans (texte) · JetBrains Mono (chiffres) */
 @theme {
-  --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
+  --font-display: 'Plus Jakarta Sans', system-ui, sans-serif;
   --font-sans: 'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Neutres froids cohérents (porcelaine -> encre ardoise) */
-  --color-zinc-50: #f5f7fa;
-  --color-zinc-100: #eef2f6;
-  --color-zinc-200: #e2e8f0;
-  --color-zinc-300: #cbd5e1;
-  --color-zinc-400: #94a3b8;
-  --color-zinc-500: #64748b;
-  --color-zinc-600: #475569;
-  --color-zinc-700: #293548;
-  --color-zinc-800: #182232;
-  --color-zinc-900: #121a26;
-  --color-zinc-950: #0b111a;
+  /* Neutres propres et doux (gris neutre clair -> anthracite doux) */
+  --color-zinc-50: #f7f8fa;
+  --color-zinc-100: #eff1f5;
+  --color-zinc-200: #e3e6ed;
+  --color-zinc-300: #cdd3de;
+  --color-zinc-400: #939cad;
+  --color-zinc-500: #646d7e;
+  --color-zinc-600: #495264;
+  --color-zinc-700: #313949;
+  --color-zinc-800: #1e2430;
+  --color-zinc-900: #161b25;
+  --color-zinc-950: #0f131b;
 
-  /* Accent signature : Deep Atelier Teal (remappe l'accent primaire global) */
-  --color-blue-50: #effaf9;
-  --color-blue-100: #d5f2ef;
-  --color-blue-200: #ace5df;
-  --color-blue-300: #72d0c8;
-  --color-blue-400: #2dd4bf;
-  --color-blue-500: #14938b;
-  --color-blue-600: #0d6b66;
-  --color-blue-700: #0a5652;
-  --color-blue-800: #0c4542;
-  --color-blue-900: #0e3836;
-  --color-blue-950: #052221;
+  /* Accent principal : Bleu Pressing franc et rassurant */
+  --color-blue-50: #eff5ff;
+  --color-blue-100: #dbe8ff;
+  --color-blue-200: #bfd5ff;
+  --color-blue-300: #93b8ff;
+  --color-blue-400: #6096fc;
+  --color-blue-500: #3b76f5;
+  --color-blue-600: #1d4ed8;
+  --color-blue-700: #1a41b8;
+  --color-blue-800: #1b3694;
+  --color-blue-900: #1c3175;
+  --color-blue-950: #141f49;
 
-  /* Élévation épurée : un seul niveau net et contemporain */
-  --shadow-2xs: 0 1px 2px rgb(11 17 26 / 0.04);
-  --shadow-xs: 0 1px 3px rgb(11 17 26 / 0.05), 0 1px 2px -1px rgb(11 17 26 / 0.03);
-  --shadow-sm: 0 2px 6px -1px rgb(11 17 26 / 0.06), 0 1px 2px -1px rgb(11 17 26 / 0.04);
-  --shadow-md: 0 6px 16px -4px rgb(11 17 26 / 0.08), 0 2px 4px -2px rgb(11 17 26 / 0.04);
-  --shadow-card: 0 1px 2px rgb(11 17 26 / 0.04);
-  --shadow-card-hover: 0 8px 24px -10px rgb(11 17 26 / 0.12);
-  --shadow-pop: 0 20px 48px -16px rgb(11 17 26 / 0.24), 0 0 0 1px rgb(11 17 26 / 0.06);
+  /* Élévation légère et nette */
+  --shadow-2xs: 0 1px 2px rgb(15 19 27 / 0.04);
+  --shadow-xs: 0 1px 3px rgb(15 19 27 / 0.05), 0 1px 2px -1px rgb(15 19 27 / 0.03);
+  --shadow-sm: 0 2px 6px -1px rgb(15 19 27 / 0.06), 0 1px 2px -1px rgb(15 19 27 / 0.04);
+  --shadow-md: 0 6px 16px -4px rgb(15 19 27 / 0.08), 0 2px 4px -2px rgb(15 19 27 / 0.04);
+  --shadow-card: 0 1px 2px rgb(15 19 27 / 0.04);
+  --shadow-card-hover: 0 6px 18px -8px rgb(15 19 27 / 0.12);
+  --shadow-pop: 0 18px 40px -16px rgb(15 19 27 / 0.22), 0 0 0 1px rgb(15 19 27 / 0.06);
 }
 
 :root {
   --ease-atelier: cubic-bezier(0.16, 1, 0.3, 1);
-  --canvas: #f5f7fa;
+  --canvas: #f7f8fa;
   --surface: #ffffff;
-  --surface-muted: #eef2f6;
-  --hairline: #e2e8f0;
-  --ink: #0b111a;
-  --ink-muted: #64748b;
-  --accent: #0d6b66;
-  --accent-hover: #0a5652;
-  --accent-soft: #effaf9;
+  --surface-muted: #eff1f5;
+  --hairline: #e3e6ed;
+  --ink: #0f131b;
+  --ink-muted: #646d7e;
+  --accent: #1d4ed8;
+  --accent-hover: #1a41b8;
+  --accent-soft: #eff5ff;
 }
 
 html.dark {
   color-scheme: dark;
-  --canvas: #0b111a;
-  --surface: #121a26;
-  --surface-muted: #182232;
-  --hairline: #1f2b3d;
-  --ink: #f1f5f9;
-  --ink-muted: #94a3b8;
-  --accent: #2dd4bf;
-  --accent-hover: #5eead4;
-  --accent-soft: #052221;
+  --canvas: #0f131b;
+  --surface: #161b25;
+  --surface-muted: #1e2430;
+  --hairline: #272f3f;
+  --ink: #f3f5f8;
+  --ink-muted: #9aa3b4;
+  --accent: #6096fc;
+  --accent-hover: #93b8ff;
+  --accent-soft: #141f49;
   --shadow-2xs: 0 1px 2px rgb(0 0 0 / 0.35);
   --shadow-xs: 0 2px 6px rgb(0 0 0 / 0.4);
   --shadow-sm: 0 4px 12px -2px rgb(0 0 0 / 0.45);
@@ -224,7 +222,7 @@ html.dark::-webkit-scrollbar-thumb:hover,
   }
 
   .pos-field {
-    @apply block min-h-[44px] w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-[14px] font-medium text-zinc-900 caret-[#0d6b66] outline-none transition-[border-color,box-shadow,background-color] duration-150 placeholder:font-normal placeholder:text-zinc-400 hover:border-zinc-300 focus:border-[#0d6b66] focus:bg-white focus:ring-4 focus:ring-[#0d6b66]/12 disabled:cursor-not-allowed disabled:border-zinc-200 disabled:bg-zinc-100 disabled:text-zinc-400 dark:border-zinc-700 dark:bg-zinc-950/60 dark:text-zinc-100 dark:caret-teal-400 dark:placeholder:text-zinc-500 dark:hover:border-zinc-600 dark:focus:border-teal-400 dark:focus:bg-zinc-950 dark:focus:ring-teal-400/15 dark:disabled:border-zinc-800 dark:disabled:bg-zinc-900 dark:disabled:text-zinc-600;
+    @apply block min-h-[44px] w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-[14px] font-medium text-zinc-900 caret-blue-600 outline-none transition-[border-color,box-shadow,background-color] duration-150 placeholder:font-normal placeholder:text-zinc-400 hover:border-zinc-300 focus:border-blue-600 focus:bg-white focus:ring-4 focus:ring-blue-600/12 disabled:cursor-not-allowed disabled:border-zinc-200 disabled:bg-zinc-100 disabled:text-zinc-400 dark:border-zinc-700 dark:bg-zinc-950/60 dark:text-zinc-100 dark:caret-blue-400 dark:placeholder:text-zinc-500 dark:hover:border-zinc-600 dark:focus:border-blue-400 dark:focus:bg-zinc-950 dark:focus:ring-blue-400/15 dark:disabled:border-zinc-800 dark:disabled:bg-zinc-900 dark:disabled:text-zinc-600;
   }
 
   .pos-field-compact {
@@ -232,11 +230,11 @@ html.dark::-webkit-scrollbar-thumb:hover,
   }
 
   .pos-field-teal {
-    @apply caret-[#0d6b66] focus:border-[#0d6b66] focus:ring-[#0d6b66]/12 dark:caret-teal-400 dark:focus:border-teal-400 dark:focus:ring-teal-400/15;
+    @apply caret-blue-600 focus:border-blue-600 focus:ring-blue-600/12 dark:caret-blue-400 dark:focus:border-blue-400 dark:focus:ring-blue-400/15;
   }
 
   .pos-field-icon {
-    @apply pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400 transition-colors duration-150 group-focus-within:text-[#0d6b66] dark:text-zinc-500 dark:group-focus-within:text-teal-400;
+    @apply pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400 transition-colors duration-150 group-focus-within:text-blue-600 dark:text-zinc-500 dark:group-focus-within:text-blue-400;
   }
 
   .pos-field-affix {

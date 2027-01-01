@@ -313,6 +313,8 @@ export interface ClothingItem extends GarmentCareHints {
   emoji: string;
   /** Vignette illustrée (URL importée) ; si absente, l'emoji est affiché. */
   image?: string;
+  /** Poids indicatif d'une pièce (kg), utilisé pour le pré-remplissage au poids. */
+  defaultWeightKg?: number;
   description?: string;
 }
 
@@ -573,7 +575,24 @@ export interface BlanchisserieSettings {
 }
 
 /** Modèle de facturation d'une prestation Pressing. Absent = à la pièce (legacy). */
-export type PressingPricingMode = 'unit' | 'kilo' | 'forfait';
+export type PressingPricingMode = 'unit' | 'kilo' | 'forfait' | 'garment_bundle';
+
+/** Mode de facturation de l'excédent au-delà d'un palier de poids. */
+export type PressingExcessPricingMode = 'kilo' | 'per_garment';
+
+/** Palier au nombre de vêtements (ex. 20 vêtements = 2 000 FCFA). */
+export interface PressingGarmentTier {
+  id: string;
+  garments: number;
+  price: number;
+}
+
+/** Palier de poids en kg (ex. 10 kg = 5 000 FCFA, 20 kg = 6 000 FCFA). */
+export interface PressingWeightTier {
+  id: string;
+  weightKg: number;
+  price: number;
+}
 
 export type ProcessingServiceKind =
   | 'wash'
@@ -608,13 +627,23 @@ export interface PressingServiceType {
   requiresInspection?: boolean;
   requiresApproval?: boolean;
   pricingMode?: PressingPricingMode;
-  /** Prix d'un kilo pour le modèle `kilo`. */
+  /** Prix d'un kilo pour le modèle `kilo` (hors paliers). */
   kiloPrice?: number;
-  /** Poids couvert par un forfait et prix de ce bloc. */
+  /** Poids couvert par un forfait unique et prix de ce bloc (legacy/simple). */
   packageWeightKg?: number;
   packagePrice?: number;
   /** Tarif facultatif de chaque kilo au-delà du forfait. */
   extraKiloPrice?: number;
+  /** Paliers de poids (ex. 10 kg = 5 000, 20 kg = 6 000) pour `kilo` ou `forfait`. */
+  weightTiers?: PressingWeightTier[];
+  /** Mode de facturation de l'excédent au-delà du palier de poids retenu. */
+  excessPricingMode?: PressingExcessPricingMode;
+  /** Prestation à la pièce de référence pour tarifer l'excédent par vêtement. */
+  excessServiceId?: string;
+  /** Paliers au nombre de vêtements (ex. 20 vêtements = 2 000) pour `garment_bundle`. */
+  garmentTiers?: PressingGarmentTier[];
+  /** Tarif facultatif par vêtement au-delà d'un forfait au nombre de vêtements. */
+  extraGarmentPrice?: number;
 }
 
 /**
@@ -669,6 +698,8 @@ export interface CustomGarment {
   emoji: string;
   /** Photo descriptive (data URL), ou `null` si aucune image n'a été fournie. */
   imageDataUrl: string | null;
+  /** Poids indicatif par pièce (kg), facultatif. */
+  defaultWeightKg?: number;
   description?: string;
 }
 
@@ -684,9 +715,33 @@ export interface GarmentOverride {
   category?: CustomGarment['category'];
   unitPrice?: number;
   unitLabel?: string;
+  defaultWeightKg?: number;
   description?: string;
   imageDataUrl?: string | null;
   hidden?: boolean;
+}
+
+export interface DeliveryZone {
+  id: string;
+  name: string;
+  fee: number;
+  isActive: boolean;
+  delayLabel?: string;
+}
+
+export type WeekdayCode = 'lun' | 'mar' | 'mer' | 'jeu' | 'ven' | 'sam' | 'dim';
+
+export interface CourierTimeSlot {
+  id: string;
+  label: string;
+  startTime: string;
+  endTime: string;
+  isActive: boolean;
+}
+
+export interface CourierSchedule {
+  activeDays: WeekdayCode[];
+  slots: CourierTimeSlot[];
 }
 
 export interface ShopSettings {
@@ -696,12 +751,23 @@ export interface ShopSettings {
   tagline: string;
   address: string;
   phone: string;
+  email?: string;
+  city?: string;
+  openingHours?: string;
+  /** Mention d'en-tête imprimée sur les tickets (ex. RCCM, N° contribuable). */
+  ticketHeader?: string;
+  /** Note de pied de ticket (ex. conditions de retrait). */
+  ticketFooter?: string;
   currency: string;
   enableSms: boolean;
   enableThermalPrinter: boolean;
   /** Forfaits appliqués aux NOUVEAUX ramassages / livraisons (0 = offert). */
   pickupFee: number;
   deliveryFee: number;
+  /** Zones et tarifs de livraison par quartier. */
+  deliveryZones?: DeliveryZone[];
+  /** Jours et créneaux horaires des coursiers. */
+  courierSchedule?: CourierSchedule;
   /** Ce qui doit être fourni pour confirmer une livraison (photo, signature, code). */
   deliveryProof: DeliveryProofSettings;
   /** Suivi GPS des tournées : carte, positions, heure d'arrivée. */

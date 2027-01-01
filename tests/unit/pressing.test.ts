@@ -3,11 +3,14 @@ import {
   DEFAULT_PRESSING_SERVICES,
   EMPTY_PRESSING_SETTINGS,
   buildPressingCatalogEntries,
+  getDefaultGarmentWeightKg,
   getPressingServiceLabel,
   hasPressingPrice,
   normalizePressingSettings,
   pressingPriceKey,
+  quotePressingGarmentBundle,
   quotePressingWeightService,
+  quotePressingWeightWithGarments,
   resolvePressingPrice,
   validatePressingSettings,
 } from '../../src/lib/pressing';
@@ -325,3 +328,213 @@ describe('réglages par défaut', () => {
     expect(labels.some((label) => /express/i.test(label))).toBe(false);
   });
 });
+
+describe('garment_bundle (forfait au nombre de vêtements)', () => {
+  it('normalise et valide les paliers de vêtements', () => {
+    const normalized = normalizePressingSettings({
+      services: [
+        {
+          id: 'bundle_wash',
+          label: 'Lavage simple',
+          pricingMode: 'garment_bundle',
+          garmentTiers: [
+            { id: 'gt-20', garments: 20, price: 2000 },
+            { id: 'gt-10', garments: 10, price: 1200 },
+            { id: 'gt-dup', garments: 20, price: 2500 },
+          ],
+          extraGarmentPrice: 150,
+        },
+      ],
+    });
+    expect(normalized.services[0].garmentTiers).toEqual([
+      { id: 'gt-10', garments: 10, price: 1200 },
+      { id: 'gt-20', garments: 20, price: 2000 },
+    ]);
+    expect(normalized.services[0].extraGarmentPrice).toBe(150);
+    expect(validatePressingSettings(normalized)).toBeNull();
+  });
+
+  it('génère les entrées catalogue pour chaque palier et les pièces supplémentaires', () => {
+    const entries = buildPressingCatalogEntries(
+      [item()],
+      settings({
+        services: [
+          {
+            id: 'bundle_wash',
+            label: 'Lavage simple',
+            pricingMode: 'garment_bundle',
+            garmentTiers: [
+              { id: 'gt-10', garments: 10, price: 1200 },
+              { id: 'gt-20', garments: 20, price: 2000 },
+            ],
+            extraGarmentPrice: 150,
+          },
+        ],
+      })
+    );
+    expect(entries.map((e) => [e.legacyKey, e.pricingType, e.unitPrice])).toEqual([
+      ['pressing:bundle_wash:bundle-10', 'unit', 1200],
+      ['pressing:bundle_wash:bundle-20', 'unit', 2000],
+      ['pressing:bundle_wash:bundle-extra', 'unit', 150],
+    ]);
+  });
+
+  it('calcule la combinaison la moins chère de paliers + pièces sup.', () => {
+    const service = {
+      id: 'bundle_wash',
+      label: 'Lavage simple',
+      pricingMode: 'garment_bundle' as const,
+      garmentTiers: [
+        { id: 'gt-10', garments: 10, price: 1200 },
+        { id: 'gt-20', garments: 20, price: 2000 },
+      ],
+      extraGarmentPrice: 150,
+    };
+
+    // Palier exact
+    const exact = quotePressingGarmentBundle(service, 20);
+    expect(exact.error).toBeNull();
+    expect(exact.quote?.total).toBe(2000);
+    expect(exact.quote?.averagePerGarment).toBe(100);
+
+    // 25 vêtements : 1x20 (2000) + 5x150 (750) = 2750 < 1x20 + 1x10 (3200)
+    const mixed = quotePressingGarmentBundle(service, 25);
+    expect(mixed.error).toBeNull();
+    expect(mixed.quote?.total).toBe(2750);
+    expect(mixed.quote?.blocks.map((b) => [b.kind, b.quantity, b.garments, b.subtotal])).toEqual([
+      ['forfait', 1, 20, 2000],
+      ['extra', 5, 5, 750],
+    ]);
+
+    // 19 vêtements : 1x20 (2000) < 1x10 (1200) + 9x150 (1350 = 2550)
+    const smarter = quotePressingGarmentBundle(service, 19);
+    expect(smarter.quote?.total).toBe(2000);
+  });
+
+  it('signale clairement l’absence de palier ou de prix unitaire', () => {
+    expect(
+      validatePressingSettings(
+        settings({
+          services: [
+            { id: 'empty', label: 'Vide', pricingMode: 'garment_bundle', garmentTiers: [] },
+          ],
+        })
+      )
+    ).toMatch(/palier/i);
+    expect(
+      quotePressingGarmentBundle(
+        { id: 'b', label: 'Bundle', pricingMode: 'garment_bundle', garmentTiers: [] },
+        5
+      ).quote
+    ).toBeNull();
+  });
+});
+
+describe('quotePressingWeightWithGarments (paliers de poids + excédent à la pièce)', () => {
+  const chemise = item({ id: 'c1', name: 'Chemise', unitPrice: 1500 });
+  const costume = item({ id: 'c4', name: 'Costume', unitPrice: 4000 });
+  const pantalon = item({ id: 'c2', name: 'Pantalon', unitPrice: 1500 });
+
+  const tieredService = {
+    id: 'kilo_tiers',
+    label: 'Lavage au poids',
+    pricingMode: 'forfait' as const,
+    weightTiers: [
+      { id: 'wt-10', weightKg: 10, price: 5000 },
+      { id: 'wt-20', weightKg: 20, price: 6000 },
+    ],
+    excessPricingMode: 'per_garment' as const,
+    excessServiceId: 'wash_iron',
+  };
+
+  const fullSettings = settings({
+    services: [
+      { id: 'wash_iron', label: 'Lavage + Repassage' },
+      tieredService,
+    ],
+    prices: {
+      [pressingPriceKey('c1', 'wash_iron')]: 1200,
+      [pressingPriceKey('c4', 'wash_iron')]: 4500,
+    },
+  });
+
+  it('retombe sur le poids indicatif par défaut et respecte defaultWeightKg', () => {
+    expect(getDefaultGarmentWeightKg(chemise)).toBe(0.25);
+    expect(getDefaultGarmentWeightKg({ id: 'custom-1', defaultWeightKg: 0.7 })).toBe(0.7);
+    expect(getDefaultGarmentWeightKg({ id: 'unknown' })).toBe(0.35);
+  });
+
+  it('facture le palier exact sans excédent sous le seuil', () => {
+    const { quote, error } = quotePressingWeightWithGarments(
+      tieredService,
+      fullSettings,
+      [{ item: chemise, quantity: 10, unitWeightKg: 0.25 }],
+      'wt-10'
+    );
+    expect(error).toBeNull();
+    expect(quote?.totalWeightKg).toBe(2.5);
+    expect(quote?.excessWeightKg).toBe(0);
+    expect(quote?.total).toBe(5000);
+    expect(quote?.blocks).toHaveLength(1);
+    expect(quote?.blocks[0]).toMatchObject({ kind: 'forfait', garments: 10, subtotal: 5000 });
+  });
+
+  it('facture l’excédent à la pièce selon le type de vêtement et recommande le palier supérieur moins cher', () => {
+    // 10 pantalons (5 kg) + 4 costumes (4.8 kg) = 9.8 kg, puis + 1 costume (1.2 kg) = 11 kg
+    const { quote, error } = quotePressingWeightWithGarments(
+      tieredService,
+      fullSettings,
+      [
+        { item: pantalon, quantity: 10, unitWeightKg: 0.5 },
+        { item: costume, quantity: 5, unitWeightKg: 1.2 },
+      ],
+      'wt-10'
+    );
+    expect(error).toBeNull();
+    expect(quote?.totalWeightKg).toBe(11);
+    expect(quote?.excessWeightKg).toBe(1);
+    // 10 kg = 5000 + 1 costume excédent (4500) = 9500
+    expect(quote?.total).toBe(9500);
+    expect(quote?.blocks.map((b) => [b.kind, b.quantity, b.subtotal])).toEqual([
+      ['forfait', 1, 5000],
+      ['per_garment', 1, 4500],
+    ]);
+    // Recommande automatiquement le palier 20 kg à 6000 (économie 3500)
+    expect(quote?.recommendedTier?.id).toBe('wt-20');
+    expect(quote?.savingsWithRecommended).toBe(3500);
+
+    // En mode automatique, sélectionne directement le palier 20 kg
+    const autoQuote = quotePressingWeightWithGarments(tieredService, fullSettings, [
+      { item: pantalon, quantity: 10, unitWeightKg: 0.5 },
+      { item: costume, quantity: 5, unitWeightKg: 1.2 },
+    ]);
+    expect(autoQuote.quote?.selectedTier?.id).toBe('wt-20');
+    expect(autoQuote.quote?.total).toBe(6000);
+    expect(autoQuote.quote?.recommendedTier).toBeNull();
+  });
+
+  it('gère aussi l’excédent au kilo supplémentaire quand configuré en mode kilo', () => {
+    const kiloExcessService = {
+      id: 'kilo_extra',
+      label: 'Forfait kilo',
+      pricingMode: 'forfait' as const,
+      weightTiers: [{ id: 'wt-10', weightKg: 10, price: 5000 }],
+      excessPricingMode: 'kilo' as const,
+      extraKiloPrice: 600,
+    };
+    const { quote, error } = quotePressingWeightWithGarments(
+      kiloExcessService,
+      fullSettings,
+      [{ item: costume, quantity: 10, unitWeightKg: 1.2 }]
+    );
+    expect(error).toBeNull();
+    expect(quote?.totalWeightKg).toBe(12);
+    expect(quote?.excessWeightKg).toBe(2);
+    expect(quote?.total).toBe(6200);
+    expect(quote?.blocks.map((b) => [b.kind, b.weightKg, b.subtotal])).toEqual([
+      ['forfait', 10, 5000],
+      ['extra', 2, 1200],
+    ]);
+  });
+});
+

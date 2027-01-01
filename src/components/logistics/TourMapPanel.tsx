@@ -65,7 +65,7 @@ export const TourMapPanel: React.FC<{ tasks: LogisticsTask[] }> = ({ tasks }) =>
 
       <div className="flex flex-wrap items-center gap-3 text-[11.5px] text-zinc-600 dark:text-zinc-400">
         <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-3 w-3 rounded-full border-2 border-white bg-teal-600" aria-hidden="true" />
+          <span className="inline-block h-3 w-3 rounded-full border-2 border-white bg-blue-600" aria-hidden="true" />
           Arrêt à faire ({located.length})
         </span>
         <span className="inline-flex items-center gap-1.5">

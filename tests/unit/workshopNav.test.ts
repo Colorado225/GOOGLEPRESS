@@ -11,12 +11,12 @@ import {
 } from '../../src/lib/workshopNav';
 
 describe('workshopNav — structure des sous-onglets', () => {
-  it('déclare les quatre sous-onglets de Production & Remise', () => {
+  it('déclare les quatre sous-onglets de l’Atelier', () => {
     expect(WORKSHOP_SUBTABS.map((subTab) => subTab.label)).toEqual([
-      'Production',
-      'Rangement atelier',
-      'Remises & Livraisons',
-      'Caisse & Clôture',
+      'En cours',
+      'Rangement',
+      'Livraisons',
+      'Caisse',
     ]);
   });
 
@@ -38,7 +38,7 @@ describe('workshopNav — structure des sous-onglets', () => {
 
   it('garde la clé de groupe cohérente avec la navigation', () => {
     expect(WORKSHOP_GROUP_KEY).toBe('workshop');
-    expect(WORKSHOP_GROUP_LABEL).toBe('Production & Remise');
+    expect(WORKSHOP_GROUP_LABEL).toBe('Atelier');
   });
 
   it('ouvre l’atelier sur la production par défaut', () => {
@@ -55,7 +55,7 @@ describe('workshopNav — structure des sous-onglets', () => {
 
 describe('workshopNav — résolution', () => {
   it('retrouve un sous-onglet par sa clé', () => {
-    expect(getWorkshopSubTab('workshop:cash')?.label).toBe('Caisse & Clôture');
+    expect(getWorkshopSubTab('workshop:cash')?.label).toBe('Caisse');
     expect(getWorkshopSubTab('workshop:inconnu')).toBeUndefined();
   });
 
@@ -64,11 +64,11 @@ describe('workshopNav — résolution', () => {
       isWorkshopSubTabActive(subTab, 'storage')
     );
     expect(actives).toHaveLength(1);
-    expect(actives[0].label).toBe('Rangement atelier');
+    expect(actives[0].label).toBe('Rangement');
   });
 
   it('fournit le libellé d’un onglet, avec repli sur le groupe', () => {
-    expect(getWorkshopTabLabel('logistics')).toBe('Remises & Livraisons');
+    expect(getWorkshopTabLabel('logistics')).toBe('Livraisons');
     expect(getWorkshopTabLabel('handover')).toBe(WORKSHOP_GROUP_LABEL);
   });
 

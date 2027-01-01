@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  EXPRESS_SURCHARGE_PERCENT,
+  calculateExpressSurcharge,
+  calculateExpressTotal,
   calculateLineSubtotal,
   calculateOrderTotals,
   calculateSubtotal,
@@ -141,5 +144,13 @@ describe('pricing', () => {
         { subtotal: Number.POSITIVE_INFINITY },
       ])
     ).toBe(1001);
+  });
+
+  it('calcule correctement la majoration et le total Express automatiques', () => {
+    expect(EXPRESS_SURCHARGE_PERCENT).toBe(100);
+    expect(calculateExpressSurcharge(2000)).toBe(2000);
+    expect(calculateExpressTotal(2000)).toBe(4000);
+    expect(calculateExpressSurcharge(-500)).toBe(0);
+    expect(calculateExpressTotal(Number.NaN)).toBe(0);
   });
 });

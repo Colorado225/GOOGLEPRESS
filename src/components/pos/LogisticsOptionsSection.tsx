@@ -9,6 +9,15 @@ import {
   formatLogisticsSchedule,
   getLogisticsTimeSlotLabel,
 } from '../../lib/logistics';
+import {
+  formatCourierSlotOption,
+  getActiveCourierSlots,
+  getActiveDeliveryZones,
+  getWeekdayLabelForDate,
+  isCourierOperatingDate,
+  matchDeliveryZoneByAddress,
+  resolveDeliveryFeeForAddress,
+} from '../../lib/logisticsOptions';
 import type { LogisticsTimeSlot } from '../../types';
 
 /**
@@ -88,6 +97,29 @@ export const LogisticsOptionsSection: React.FC = () => {
   const effectivePickupOption = resolveOrderPickupOption(cartLines, pickupOption);
   const promisedISO = toISODate(resolvePromisedDate(effectivePickupOption, promisedDateISO));
   const isBeforeProductionPromise = wantsHomeDelivery && deliveryDateISO < promisedISO;
+  const activeZones = getActiveDeliveryZones(shopSettings);
+  const matchedZone = matchDeliveryZoneByAddress(shopSettings, deliveryAddress);
+  const effectiveDeliveryFee = resolveDeliveryFeeForAddress(shopSettings, deliveryAddress);
+  const activeCourierSlots = getActiveCourierSlots(shopSettings);
+  const isOperatingDay = isCourierOperatingDate(deliveryDateISO, shopSettings);
+  const selectedDayName = getWeekdayLabelForDate(deliveryDateISO);
+
+  const handleZoneChange = (zoneId: string) => {
+    if (!zoneId) return;
+    const zone = activeZones.find((item) => item.id === zoneId);
+    if (!zone) return;
+    const trimmed = deliveryAddress.trim();
+    if (!trimmed) {
+      setDeliveryAddress(zone.name);
+      return;
+    }
+    const existing = matchDeliveryZoneByAddress(shopSettings, trimmed);
+    if (existing) {
+      setDeliveryAddress(trimmed.replace(new RegExp(existing.name, 'i'), zone.name));
+    } else {
+      setDeliveryAddress(`${zone.name} — ${trimmed}`);
+    }
+  };
 
   return (
     <section className="rounded-[22px] border border-zinc-200/90 bg-white p-4 shadow-2xs sm:p-5 dark:border-zinc-800 dark:bg-zinc-900">
@@ -163,9 +195,9 @@ export const LogisticsOptionsSection: React.FC = () => {
               <span className="font-bold text-zinc-900 dark:text-zinc-100">Livraison à domicile</span>
             </span>
             <span className="mt-1 block pl-6 text-[11.5px] font-semibold text-zinc-600 dark:text-zinc-400">
-              {shopSettings.deliveryFee > 0
-                ? `+ ${formatFCFA(shopSettings.deliveryFee)} ajoutés au total`
-                : 'Course offerte selon le paramètre actuel'}
+              {effectiveDeliveryFee > 0
+                ? `+ ${formatFCFA(effectiveDeliveryFee)}${matchedZone ? ` (${matchedZone.name})` : ''}`
+                : 'Offerte'}
             </span>
           </label>
         </div>
@@ -173,6 +205,30 @@ export const LogisticsOptionsSection: React.FC = () => {
 
       {wantsHomeDelivery && (
         <div className="mt-3 space-y-3 border-t border-zinc-100 dark:border-zinc-800 pt-3">
+          {activeZones.length > 0 && (
+            <div>
+              <label htmlFor="pos-delivery-zone" className="pos-field-label">
+                Quartier / zone (tarif auto)
+              </label>
+              <select
+                id="pos-delivery-zone"
+                value={matchedZone?.id ?? ''}
+                onChange={(e) => handleZoneChange(e.target.value)}
+                className="pos-field"
+              >
+                <option value="">
+                  Tarif par défaut ({shopSettings.deliveryFee > 0 ? formatFCFA(shopSettings.deliveryFee) : 'gratuit'})
+                </option>
+                {activeZones.map((zone) => (
+                  <option key={zone.id} value={zone.id}>
+                    {zone.name} — {zone.fee > 0 ? formatFCFA(zone.fee) : 'Gratuit'}
+                    {zone.delayLabel ? ` (${zone.delayLabel})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div>
             <label htmlFor="pos-delivery-address" className="pos-field-label">
               Adresse de livraison <span aria-hidden="true">*</span>
@@ -236,26 +292,39 @@ export const LogisticsOptionsSection: React.FC = () => {
                   onChange={(e) => setDeliveryTimeSlot(e.target.value as LogisticsTimeSlot)}
                   className="pos-field pl-10"
                 >
-                  {LOGISTICS_TIME_SLOTS.map((slot) => (
-                    <option key={slot.id} value={slot.id}>
-                      {slot.label}
-                    </option>
-                  ))}
+                  {LOGISTICS_TIME_SLOTS.map((slot, index) => {
+                    const configuredSlot = activeCourierSlots[index];
+                    return (
+                      <option key={slot.id} value={slot.id}>
+                        {configuredSlot ? formatCourierSlotOption(configuredSlot) : slot.label}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
             </div>
           </div>
 
+          {!isOperatingDay && (
+            <p className="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950 px-3 py-2 text-[12px] leading-relaxed text-amber-800 dark:text-amber-200">
+              Pas de tournée prévue le {selectedDayName} selon vos horaires coursiers.
+            </p>
+          )}
+
+          {activeCourierSlots.length > 0 && (
+            <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400">
+              Créneaux actifs : {activeCourierSlots.map(formatCourierSlotOption).join(' · ')}
+            </p>
+          )}
+
           <p className="text-[12px] leading-relaxed text-zinc-600 dark:text-zinc-400">
             Livraison prévue : <strong className="text-zinc-900 dark:text-zinc-100">{formatLogisticsSchedule(deliveryDateISO, deliveryTimeSlot)}</strong>.
-            Le coursier sera assigné dans les Tournées. Tout solde restant sera encaissé à la livraison
-            (espèces, Wave, MTN MoMo ou Orange Money).
+            Solde encaissé à la remise si restant dû.
           </p>
 
           {isBeforeProductionPromise && (
             <p className="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950 px-3 py-2 text-[12px] leading-relaxed text-amber-800 dark:text-amber-200">
-              Ce créneau ({getLogisticsTimeSlotLabel(deliveryTimeSlot)}) est antérieur à la date promise
-              de production. La tournée restera bloquée tant que la commande ne sera pas prête.
+              Ce créneau ({getLogisticsTimeSlotLabel(deliveryTimeSlot)}) est avant la date promise.
             </p>
           )}
         </div>

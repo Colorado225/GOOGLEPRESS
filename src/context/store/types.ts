@@ -83,8 +83,6 @@ export type SettingsTab =
   | 'logistics'
   | 'storage'
   | 'devices'
-  | 'backend'
-  | 'backup'
   | 'subscription'
   | 'support';
 

@@ -436,8 +436,14 @@ const buildTicketOps = (
     gap(0.6);
     block(shop.tagline, { size: 7, color: MUTED, align: "center" });
   }
-  if (shop.address) block(shop.address, { size: 7, color: MUTED, align: "center" });
+  if (shop.ticketHeader) {
+    block(shop.ticketHeader, { size: 6.5, color: MUTED, align: "center" });
+  }
+  const fullAddress = [shop.address, shop.city].filter(Boolean).join(", ");
+  if (fullAddress) block(fullAddress, { size: 7, color: MUTED, align: "center" });
   if (shop.phone) block(`Tél: ${shop.phone}`, { size: 7, color: MUTED, align: "center" });
+  if (shop.email) block(shop.email, { size: 6.5, color: MUTED, align: "center" });
+  if (shop.openingHours) block(shop.openingHours, { size: 6.5, color: MUTED, align: "center" });
 
   gap(2.2);
   doubleRule();
@@ -940,6 +946,10 @@ const buildTicketOps = (
       } prévue : l'établissement ne pourra être tenu responsable de leur conservation.`,
       { size: 7, color: MUTED },
     );
+    if (shop.ticketFooter) {
+      gap(0.8);
+      block(shop.ticketFooter, { size: 7, color: MUTED, align: "center" });
+    }
   } else {
     block("Fiche à joindre au linge pendant tout le traitement. Ne pas remettre au client.", {
       size: 7,

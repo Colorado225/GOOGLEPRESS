@@ -102,7 +102,7 @@ export const StorageLocationSeriesModal: React.FC<StorageLocationSeriesModalProp
     <ModalShell
       title="Créer une série d’emplacements"
       subtitle="Reproduisez vos casiers numérotés en une seule fois"
-      icon={<Layers className="w-5 h-5 text-teal-400" aria-hidden="true" />}
+      icon={<Layers className="w-5 h-5 text-blue-400" aria-hidden="true" />}
       onClose={onClose}
       isDirty={isDirty}
       maxWidthClass="max-w-xl"

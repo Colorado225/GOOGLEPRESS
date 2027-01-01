@@ -90,8 +90,8 @@ const BADGE_VARIANTS: Record<BadgeVariant, string> = {
   info: 'bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300',
   warning: 'bg-amber-50 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300',
   destructive: 'bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300',
-  purple: 'bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-teal-300',
-  teal: 'bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300',
+  purple: 'bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300',
+  teal: 'bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300',
 };
 
 interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {

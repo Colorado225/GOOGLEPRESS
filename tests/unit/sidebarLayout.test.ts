@@ -77,7 +77,6 @@ describe('sidebarLayout — groupes et migration', () => {
       'employees',
       'inventory',
       'expenses',
-      'reports',
       'settings',
       // Clé inconnue de la sauvegarde : ajoutée en fin de liste, jamais perdue.
       'courier',

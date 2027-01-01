@@ -280,7 +280,7 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
               {request.estimated_bags ? <span>· {request.estimated_bags} sac(s)</span> : null}
             </p>
             {destination ? (
-              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-semibold text-teal-800 dark:text-teal-300">
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-semibold text-blue-800 dark:text-blue-300">
                 <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 Position GPS : {formatCoordinates(destination.lat, destination.lng)}
                 {destination.accuracyM !== undefined ? ` (± ${destination.accuracyM} m)` : ''}

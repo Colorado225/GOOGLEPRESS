@@ -18,7 +18,6 @@ export const DEFAULT_SIDEBAR_ORDER = [
   'employees',
   'inventory',
   'expenses',
-  'reports',
   'settings',
 ] as const;
 

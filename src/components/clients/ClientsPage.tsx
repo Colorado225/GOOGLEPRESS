@@ -269,23 +269,25 @@ export const ClientsPage: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-5">
+    <div className="flex-1 w-full max-w-[1440px] mx-auto px-3.5 sm:px-6 py-4 sm:py-6 pb-24 md:pb-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-4">
         <div className="flex items-start gap-2.5 min-w-0">
           <button
             type="button"
             onClick={() => setActiveScreen('dashboard')}
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 shrink-0 mt-0.5 transition-colors"
+            className="flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 shrink-0 mt-0.5 transition-colors"
             aria-label="Retour au tableau de bord"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div className="min-w-0">
-            <h1 className="font-display text-[24px] sm:text-[28px] font-bold tracking-tight leading-tight text-zinc-950 dark:text-zinc-50 truncate">
-              Clients &amp; fidélité
+            <h1 className="font-display text-[22px] sm:text-[26px] font-bold tracking-tight leading-tight text-zinc-950 dark:text-zinc-50 truncate">
+              Clients
             </h1>
-            <p className="text-[13px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-              Suivi clientèle, relances WhatsApp et recouvrement des soldes
+            <p className="text-[12.5px] sm:text-[13px] text-zinc-500 dark:text-zinc-400 mt-0.5 truncate tabular-nums">
+              {customers.length} fiche{customers.length > 1 ? 's' : ''}
+              {readyCustomersCount > 0 ? ` · ${readyCustomersCount} à relancer` : ''}
+              {totalDue > 0 ? ` · ${formatFCFA(totalDue)} dus` : ''}
             </p>
           </div>
         </div>
@@ -295,15 +297,15 @@ export const ClientsPage: React.FC = () => {
             type="button"
             onClick={handleExportCsv}
             disabled={filteredCustomers.length === 0}
-            className="min-h-[44px] sm:min-h-[40px] flex-1 sm:flex-none border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 disabled:opacity-50 text-zinc-800 dark:text-zinc-100 rounded-xl px-3.5 text-[13px] font-semibold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap"
+            className="min-h-[42px] sm:min-h-[40px] flex-1 sm:flex-none border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 disabled:opacity-50 text-zinc-800 dark:text-zinc-100 rounded-xl px-3.5 text-[13px] font-semibold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
             <Download className="w-4 h-4" />
-            <span>Export CSV</span>
+            <span>CSV</span>
           </button>
           <button
             type="button"
             onClick={() => setNewCustomerModalOpen(true)}
-            className="min-h-[44px] sm:min-h-[40px] flex-1 sm:flex-none bg-blue-600 hover:bg-blue-700 text-white rounded-xl px-4 text-[13px] font-semibold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap"
+            className="hidden md:inline-flex min-h-[40px] bg-blue-600 hover:bg-blue-700 text-white rounded-xl px-4 text-[13px] font-semibold transition-colors items-center justify-center gap-1.5 whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
             <span>Nouveau client</span>
@@ -311,15 +313,15 @@ export const ClientsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* KPI synthèse croissance & contrôle */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-        <KpiCard label="Clients enregistrés" value={String(customers.length)} hint="base active locale" />
-        <KpiCard label="VIP & fidélité" value={String(loyalCount)} hint="remise ou statut VIP" tone="success" />
-        <KpiCard label="Prêts à relancer" value={String(readyCustomersCount)} hint="commande(s) prête(s)" />
+      {/* KPI compacts */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 mb-4">
+        <KpiCard label="Clients" value={String(customers.length)} hint="enregistrés" />
+        <KpiCard label="VIP & fidélité" value={String(loyalCount)} hint="remise active" tone="success" />
+        <KpiCard label="À relancer" value={String(readyCustomersCount)} hint="commande prête" />
         <KpiCard
-          label="Soldes à recouvrer"
+          label="Soldes dus"
           value={formatFCFA(totalDue)}
-          hint="cumul des comptes clients"
+          hint="à encaisser"
           tone={totalDue > 0 ? 'warning' : 'default'}
         />
       </div>
@@ -652,6 +654,28 @@ export const ClientsPage: React.FC = () => {
           }}
         />
       )}
+      {/* Barre compacte mobile */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200 bg-white/95 px-3.5 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] shadow-lg backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/95 md:hidden">
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <p className="truncate text-[12.5px] font-bold text-zinc-900 dark:text-zinc-100 tabular-nums">
+              {customers.length} client{customers.length > 1 ? 's' : ''}
+              {readyCustomersCount > 0 ? ` · ${readyCustomersCount} prêt${readyCustomersCount > 1 ? 's' : ''}` : ''}
+            </p>
+            <p className="truncate text-[11.5px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+              {totalDue > 0 ? `Dus ${formatFCFA(totalDue)}` : 'Aucun solde dû'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setNewCustomerModalOpen(true)}
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-4 text-[13px] font-bold text-white hover:bg-blue-700 dark:bg-blue-400 dark:text-zinc-950"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Nouveau
+          </button>
+        </div>
+      </div>
     </div>
   );
 };

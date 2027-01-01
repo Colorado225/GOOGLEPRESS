@@ -6,6 +6,7 @@ import { calculateOrderTotals, isOrderLineExpress, resolveOrderPickupOption } fr
 import { formatPressingWeight } from '../../lib/pressing';
 import { formatLongDateTime, formatPromisedLong, getPickupLabel, resolvePickupLabel, resolvePromisedDate } from '../../lib/dates';
 import { formatLogisticsSchedule } from '../../lib/logistics';
+import { resolveDeliveryFeeForAddress } from '../../lib/logisticsOptions';
 import { ConfettiButton } from '../../registry/magicui/confetti';
 import {
   ArrowLeft,
@@ -85,7 +86,7 @@ export const Step3SummaryAndConfirm: React.FC = () => {
     loyaltyDiscountPercent: selectedCustomer?.loyaltyDiscountPercent,
     depositAmount,
     collectionFee: pendingPickupTask?.fee ?? 0,
-    deliveryFee: wantsHomeDelivery ? shopSettings.deliveryFee : 0,
+    deliveryFee: wantsHomeDelivery ? resolveDeliveryFeeForAddress(shopSettings, deliveryAddress) : 0,
   });
 
   const effectivePickupOption = resolveOrderPickupOption(cartLines, pickupOption);
@@ -137,7 +138,7 @@ export const Step3SummaryAndConfirm: React.FC = () => {
 
         <Badge
           variant={isPressing ? 'info' : 'teal'}
-          className={`self-start px-3 py-1 text-[12px] sm:self-center ${isPressing ? 'bg-blue-50 dark:bg-blue-950' : 'bg-teal-50 dark:bg-teal-950'}`}
+          className={`self-start px-3 py-1 text-[12px] sm:self-center ${isPressing ? 'bg-blue-50 dark:bg-blue-950' : 'bg-blue-50 dark:bg-blue-950'}`}
         >
           {isPressing ? <Shirt className="w-3.5 h-3.5" /> : <Waves className="w-3.5 h-3.5" />}
           <span>{isPressing ? 'Commande Pressing' : 'Commande Blanchisserie'}</span>
@@ -270,15 +271,13 @@ export const Step3SummaryAndConfirm: React.FC = () => {
                       </TableCell>
                       <TableCell className="text-zinc-600 dark:text-zinc-400">
                         <span className="block">{line.serviceType}</span>
-                        {isPressing && (
-                          <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[9.5px] font-black uppercase tracking-wide ${
-                            isOrderLineExpress(line, pickupOption)
-                              ? 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200'
-                              : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'
-                          }`}>
-                            {isOrderLineExpress(line, pickupOption) ? 'Express 24h' : 'Normal'}
-                          </span>
-                        )}
+                        <span className={`mt-0.5 block text-[11px] font-semibold ${
+                          isOrderLineExpress(line, pickupOption)
+                            ? 'text-amber-700 dark:text-amber-300'
+                            : 'text-zinc-500 dark:text-zinc-400'
+                        }`}>
+                          {isOrderLineExpress(line, pickupOption) ? 'Express 24h (+100 %)' : 'Normal'}
+                        </span>
                       </TableCell>
                       <TableCell className="text-center font-bold tabular-nums">
                         {line.pricingType === 'kilo'
@@ -535,7 +534,7 @@ export const Step3SummaryAndConfirm: React.FC = () => {
               ? 'bg-zinc-400 text-white cursor-wait'
               : isPressing
               ? 'bg-blue-600 hover:bg-blue-700 text-white active:scale-[0.99]'
-              : 'bg-teal-600 hover:bg-teal-700 text-white active:scale-[0.99]'
+              : 'bg-blue-600 hover:bg-blue-700 text-white active:scale-[0.99]'
           }`}
         >
           {isSubmitting ? (

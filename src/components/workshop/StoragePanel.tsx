@@ -506,7 +506,7 @@ export const StoragePanel: React.FC = () => {
         </div>
 
         {order.storageNotes && (
-          <p className="mt-2 rounded-lg bg-teal-50 dark:bg-teal-950/60 px-2.5 py-1.5 text-[12px] text-teal-900 dark:text-teal-200">
+          <p className="mt-2 rounded-lg bg-blue-50 dark:bg-blue-950/60 px-2.5 py-1.5 text-[12px] text-blue-900 dark:text-blue-200">
             Repère : {order.storageNotes}
           </p>
         )}
@@ -641,7 +641,7 @@ export const StoragePanel: React.FC = () => {
 
     return (
       <>
-        <div className="mb-3 rounded-xl border border-teal-200 dark:border-teal-900 bg-teal-50/80 dark:bg-teal-950/60 p-4">
+        <div className="mb-3 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/80 dark:bg-blue-950/60 p-4">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
             <div>
               <h3 className="text-[13.5px] font-extrabold text-zinc-950 dark:text-zinc-50">
@@ -671,7 +671,7 @@ export const StoragePanel: React.FC = () => {
               <button
                 type="button"
                 onClick={() => requestSettingsTab('storage')}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-teal-300 dark:border-teal-800 bg-white dark:bg-zinc-900 px-3.5 py-2 text-[12.5px] font-bold text-teal-800 dark:text-teal-200 hover:bg-teal-100 dark:hover:bg-teal-950 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-100"
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-blue-300 dark:border-blue-800 bg-white dark:bg-zinc-900 px-3.5 py-2 text-[12.5px] font-bold text-blue-800 dark:text-blue-200 hover:bg-blue-100 dark:hover:bg-blue-950 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-100"
               >
                 <Settings2 className="h-4 w-4" aria-hidden="true" />
                 Règles du propriétaire
@@ -860,7 +860,7 @@ export const StoragePanel: React.FC = () => {
       <div className="flex flex-col gap-3 rounded-xl border border-zinc-200/90 dark:border-zinc-700/90 bg-white dark:bg-zinc-900 p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="flex items-center gap-2 text-[16px] font-extrabold text-zinc-950 dark:text-zinc-50">
-            <Archive className="h-5 w-5 text-teal-600 dark:text-teal-400" aria-hidden="true" />
+            <Archive className="h-5 w-5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
             Rangement des commandes terminées
           </h2>
           <p className="mt-0.5 max-w-3xl text-[12.5px] leading-relaxed text-zinc-500 dark:text-zinc-400">

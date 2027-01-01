@@ -184,11 +184,11 @@ export const RevenueChart: React.FC = () => {
                 }}
                 className={`animate-bar-grow w-full max-w-[44px] rounded-t-xl transition-colors duration-150 ${
                   isSelected
-                    ? 'bg-blue-700 dark:bg-teal-300'
+                    ? 'bg-blue-700 dark:bg-blue-300'
                     : isPeak
-                      ? 'bg-blue-600 dark:bg-teal-400'
+                      ? 'bg-blue-600 dark:bg-blue-400'
                       : item.isToday
-                        ? 'bg-blue-200 dark:bg-teal-900 border border-dashed border-blue-500 dark:border-teal-400'
+                        ? 'bg-blue-200 dark:bg-blue-900 border border-dashed border-blue-500 dark:border-blue-400'
                         : 'bg-zinc-200 dark:bg-zinc-800 group-hover:bg-zinc-300 dark:group-hover:bg-zinc-700'
                 }`}
               />

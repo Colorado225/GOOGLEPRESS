@@ -15,10 +15,10 @@ export const staffLabelClassName =
   'text-[12.5px] font-semibold text-zinc-700 dark:text-zinc-300';
 
 export const staffInputClassName =
-  'h-12 w-full rounded-xl border border-zinc-200 bg-white px-4 text-[14.5px] text-zinc-950 outline-none transition placeholder:text-zinc-400 focus:border-[#0d6b66] focus:ring-4 focus:ring-[#0d6b66]/12 disabled:cursor-not-allowed disabled:bg-zinc-100 disabled:text-zinc-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-teal-400 dark:focus:ring-teal-400/15';
+  'h-12 w-full rounded-xl border border-zinc-200 bg-white px-4 text-[14.5px] text-zinc-950 outline-none transition placeholder:text-zinc-400 focus:border-[#2563eb] focus:ring-4 focus:ring-[#2563eb]/12 disabled:cursor-not-allowed disabled:bg-zinc-100 disabled:text-zinc-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-blue-400 dark:focus:ring-blue-400/15';
 
 export const staffPrimaryButtonClassName =
-  'inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0d6b66] px-5 text-[14.5px] font-semibold text-white transition hover:bg-[#0a5652] active:scale-[0.98] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0d6b66]/25 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-teal-400 dark:text-zinc-950 dark:hover:bg-teal-300';
+  'inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#2563eb] px-5 text-[14.5px] font-semibold text-white transition hover:bg-[#1d4ed8] active:scale-[0.98] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#2563eb]/25 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-blue-400 dark:text-zinc-950 dark:hover:bg-blue-300';
 
 export const staffSecondaryButtonClassName =
   'inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-5 text-[14px] font-semibold text-zinc-900 transition hover:bg-zinc-50 active:scale-[0.98] focus:outline-none focus-visible:ring-4 focus-visible:ring-zinc-900/10 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800';

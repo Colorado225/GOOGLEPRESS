@@ -119,7 +119,7 @@ export const Step1ClientAndDates: React.FC = () => {
                   selected
                     ? pressing
                       ? 'border-blue-600 bg-blue-50/70 shadow-[0_12px_28px_-22px_rgba(37,99,235,0.8)] focus:ring-blue-600/15 dark:border-blue-500 dark:bg-blue-950/50'
-                      : 'border-teal-600 bg-teal-50/70 shadow-[0_12px_28px_-22px_rgba(13,148,136,0.8)] focus:ring-teal-600/15 dark:border-teal-500 dark:bg-teal-950/50'
+                      : 'border-blue-600 bg-blue-50/70 shadow-[0_12px_28px_-22px_rgba(37,99,235,0.8)] focus:ring-blue-600/15 dark:border-blue-500 dark:bg-blue-950/50'
                     : 'border-zinc-200 bg-zinc-50/40 hover:border-zinc-300 hover:bg-zinc-50 focus:ring-zinc-900/10 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950/30 dark:hover:border-zinc-600 dark:hover:bg-zinc-800/60'
                 }`}
               >
@@ -127,7 +127,7 @@ export const Step1ClientAndDates: React.FC = () => {
                   selected
                     ? pressing
                       ? 'bg-blue-600 text-white'
-                      : 'bg-teal-600 text-white'
+                      : 'bg-blue-600 text-white'
                     : 'bg-white text-zinc-500 shadow-sm dark:bg-zinc-800 dark:text-zinc-400'
                 }`}>
                   {service.icon}
@@ -136,12 +136,12 @@ export const Step1ClientAndDates: React.FC = () => {
                   <span className="flex items-center justify-between gap-2">
                     <span className="text-[15px] font-black text-zinc-950 dark:text-zinc-50">{service.name}</span>
                     {selected && (
-                      <span className={`flex h-5 w-5 items-center justify-center rounded-full text-white ${pressing ? 'bg-blue-600' : 'bg-teal-600'}`}>
+                      <span className={`flex h-5 w-5 items-center justify-center rounded-full text-white ${pressing ? 'bg-blue-600' : 'bg-blue-600'}`}>
                         <Check className="h-3 w-3" aria-hidden="true" />
                       </span>
                     )}
                   </span>
-                  <span className={`mt-0.5 block text-[11px] font-black uppercase tracking-wide ${pressing ? 'text-blue-700 dark:text-blue-300' : 'text-teal-700 dark:text-teal-300'}`}>
+                  <span className={`mt-0.5 block text-[11px] font-black uppercase tracking-wide ${pressing ? 'text-blue-700 dark:text-blue-300' : 'text-blue-700 dark:text-blue-300'}`}>
                     {service.caption}
                   </span>
                   <span className="mt-1.5 block text-[12px] leading-relaxed text-zinc-600 dark:text-zinc-400">

@@ -132,7 +132,7 @@ export const StorageLocationFormModal: React.FC<StorageLocationFormModalProps> =
             ? 'Choisissez le nouveau code à reporter sur l’étiquette'
             : 'À reporter sur l’étiquette physique'
       }
-      icon={<MapPin className="w-5 h-5 text-teal-400" aria-hidden="true" />}
+      icon={<MapPin className="w-5 h-5 text-blue-400" aria-hidden="true" />}
       onClose={onClose}
       isDirty={isDirty}
       maxWidthClass="max-w-lg"

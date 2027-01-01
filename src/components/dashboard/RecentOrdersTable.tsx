@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatFCFA } from '../../data/demoData';
 import { LaundryOrder } from '../../types';
-import { Search, ChevronRight } from 'lucide-react';
+import { Search, ChevronRight, MessageCircle } from 'lucide-react';
 import {
   Table,
   TableHeader,
@@ -13,6 +13,7 @@ import {
   TablePagination,
 } from '../common/DataTable';
 import { isHomeDeliveryOrder } from '../../lib/logistics';
+import { buildOrderReadyWhatsAppHref } from '../../lib/logisticsOptions';
 
 const PAGE_SIZE = 6;
 
@@ -25,7 +26,7 @@ const getStatusInfo = (order: LaundryOrder): { label: string; colorClass: string
     case 'ironing':
       return { label: 'Repassage', colorClass: 'text-amber-700 dark:text-amber-400' };
     case 'ready':
-      return { label: 'Prêt', colorClass: 'text-blue-600 dark:text-teal-400 font-semibold' };
+      return { label: 'Prêt', colorClass: 'text-blue-600 dark:text-blue-400 font-semibold' };
     case 'delivered':
       return {
         label: isHomeDeliveryOrder(order) ? 'Livré' : 'Remis',
@@ -37,7 +38,7 @@ const getStatusInfo = (order: LaundryOrder): { label: string; colorClass: string
 };
 
 export const RecentOrdersTable: React.FC = () => {
-  const { orders, setPreviewTicket, setActiveScreen } = useApp();
+  const { orders, shopSettings, setPreviewTicket, setActiveScreen } = useApp();
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [page, setPage] = useState(1);
@@ -116,14 +117,20 @@ export const RecentOrdersTable: React.FC = () => {
         ) : (
           paginatedOrders.map((order) => {
             const status = getStatusInfo(order);
+            const waHref =
+              order.status === 'ready'
+                ? buildOrderReadyWhatsAppHref(order, shopSettings.name)
+                : null;
             return (
-              <button
+              <div
                 key={order.id}
-                type="button"
-                onClick={() => setPreviewTicket(order)}
-                className="w-full min-h-[68px] flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800/50 active:bg-zinc-100 dark:active:bg-zinc-800 transition-colors"
+                className="min-h-[68px] flex items-center justify-between gap-2 px-4 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors"
               >
-                <div className="min-w-0 flex-1">
+                <button
+                  type="button"
+                  onClick={() => setPreviewTicket(order)}
+                  className="min-w-0 flex-1 text-left"
+                >
                   <p className="text-[14px] font-semibold text-zinc-950 dark:text-zinc-50 truncate">
                     {order.customerName}
                   </p>
@@ -134,14 +141,31 @@ export const RecentOrdersTable: React.FC = () => {
                     <span aria-hidden="true"> · </span>
                     <span>{order.promisedAt}</span>
                   </p>
-                </div>
+                </button>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="font-mono text-[13.5px] font-semibold text-zinc-950 dark:text-zinc-50 tabular-nums">
-                    {formatFCFA(order.total)}
-                  </span>
-                  <ChevronRight className="w-4 h-4 text-zinc-400" aria-hidden="true" />
+                  {waHref && (
+                    <a
+                      href={waHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`Rappel WhatsApp pour ${order.customerName}`}
+                      className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600 hover:bg-blue-100 dark:bg-blue-950/60 dark:text-blue-300"
+                    >
+                      <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPreviewTicket(order)}
+                    className="flex items-center gap-1"
+                  >
+                    <span className="font-mono text-[13.5px] font-semibold text-zinc-950 dark:text-zinc-50 tabular-nums">
+                      {formatFCFA(order.total)}
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-zinc-400" aria-hidden="true" />
+                  </button>
                 </div>
-              </button>
+              </div>
             );
           })
         )}
@@ -213,9 +237,27 @@ export const RecentOrdersTable: React.FC = () => {
                       </span>
                     </TableCell>
                     <TableCell className="px-5 text-right whitespace-nowrap">
-                      <span className="font-mono text-[13px] font-semibold text-zinc-950 dark:text-zinc-50 tabular-nums">
-                        {formatFCFA(order.total)}
-                      </span>
+                      <div className="inline-flex items-center justify-end gap-2">
+                        {order.status === 'ready' && (() => {
+                          const waHref = buildOrderReadyWhatsAppHref(order, shopSettings.name);
+                          return waHref ? (
+                            <a
+                              href={waHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              title="Rappel WhatsApp"
+                              aria-label={`Rappel WhatsApp pour ${order.customerName}`}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 dark:bg-blue-950/60 dark:text-blue-300"
+                            >
+                              <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                            </a>
+                          ) : null;
+                        })()}
+                        <span className="font-mono text-[13px] font-semibold text-zinc-950 dark:text-zinc-50 tabular-nums">
+                          {formatFCFA(order.total)}
+                        </span>
+                      </div>
                     </TableCell>
                   </TableRow>
                 );

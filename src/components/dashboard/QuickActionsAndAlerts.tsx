@@ -10,7 +10,7 @@ import {
   Zap,
   Bell,
   Activity,
-  ShoppingBag,
+  Users,
   Wallet,
   CheckCheck,
   BarChart3,
@@ -87,12 +87,12 @@ export const QuickActionsAndAlerts: React.FC = () => {
         <div className="grid grid-cols-2 gap-2.5 flex-1">
           <button
             type="button"
-            onClick={() => setActiveScreen('pos')}
+            onClick={() => setActiveScreen('clients')}
             className="min-h-[82px] flex flex-col items-start justify-between p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50/60 dark:bg-zinc-800/40 hover:border-blue-600/40 dark:hover:border-blue-400/40 hover:bg-blue-50/40 dark:hover:bg-blue-950/30 transition-colors text-left"
           >
-            <ShoppingBag className="w-4 h-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+            <Users className="w-4 h-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
             <span className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100">
-              Réception
+              Clients
             </span>
           </button>
 
@@ -111,12 +111,11 @@ export const QuickActionsAndAlerts: React.FC = () => {
             type="button"
             onClick={markReadyOrdersAsNotifiedLocally}
             disabled={readyToNotifyCount === 0}
-            title="Marque les commandes prêtes comme notifiées localement."
             className="min-h-[82px] flex flex-col items-start justify-between p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50/60 dark:bg-zinc-800/40 hover:border-blue-600/40 dark:hover:border-blue-400/40 hover:bg-blue-50/40 dark:hover:bg-blue-950/30 transition-colors text-left disabled:cursor-not-allowed disabled:opacity-45"
           >
             <CheckCheck className="w-4 h-4 text-zinc-700 dark:text-zinc-300" aria-hidden="true" />
             <span className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
-              Notifier ({readyToNotifyCount})
+              Prévenir ({readyToNotifyCount})
             </span>
           </button>
 
@@ -127,7 +126,7 @@ export const QuickActionsAndAlerts: React.FC = () => {
           >
             <BarChart3 className="w-4 h-4 text-zinc-700 dark:text-zinc-300" aria-hidden="true" />
             <span className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100">
-              Clôture Z
+              Fermer caisse
             </span>
           </button>
         </div>

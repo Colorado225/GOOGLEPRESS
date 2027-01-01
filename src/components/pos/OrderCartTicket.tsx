@@ -6,6 +6,7 @@ import { calculateOrderTotals, isOrderLineExpress, resolveOrderPickupOption } fr
 import { formatPressingWeight } from '../../lib/pressing';
 import { formatPromised, isValidISODate, nowDateTime, resolvePromisedDate, todayISO } from '../../lib/dates';
 import { formatLogisticsSchedule } from '../../lib/logistics';
+import { resolveDeliveryFeeForAddress } from '../../lib/logisticsOptions';
 import { resolveShopDisplayName } from '../../lib/shopIdentity';
 import { Trash2, Plus, Minus, Printer, MessageSquare, Check, ShieldAlert, Sparkles } from 'lucide-react';
 import { ConfettiButton } from '../../registry/magicui/confetti';
@@ -15,6 +16,7 @@ export const OrderCartTicket: React.FC = () => {
     cartLines,
     removeCartItem,
     updateCartItemQty,
+    setCartLineExpress,
     selectedCustomer,
     pickupOption,
     promisedDateISO,
@@ -54,7 +56,7 @@ export const OrderCartTicket: React.FC = () => {
     loyaltyDiscountPercent: selectedCustomer?.loyaltyDiscountPercent,
     depositAmount,
     collectionFee: pendingPickupTask?.fee ?? 0,
-    deliveryFee: wantsHomeDelivery ? shopSettings.deliveryFee : 0,
+    deliveryFee: wantsHomeDelivery ? resolveDeliveryFeeForAddress(shopSettings, deliveryAddress) : 0,
   });
 
   // Date/heure figées à l'ouverture du ticket (évite un affichage qui bouge à chaque rendu).
@@ -141,7 +143,23 @@ export const OrderCartTicket: React.FC = () => {
                   <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400 truncate">
                     {line.notes || `${formatFCFA(line.unitPrice)} / ${line.unitLabel || 'pièce'}`}
                   </p>
-                  <LineColorSelect line={line} />
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <LineColorSelect line={line} />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCartLineExpress(line.id, !isOrderLineExpress(line, pickupOption))
+                      }
+                      aria-pressed={isOrderLineExpress(line, pickupOption)}
+                      className={`rounded-md border px-2 py-0.5 text-[10.5px] font-semibold transition-colors ${
+                        isOrderLineExpress(line, pickupOption)
+                          ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200'
+                          : 'border-zinc-200 bg-white text-zinc-500 hover:border-zinc-300 hover:text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                      }`}
+                    >
+                      {isOrderLineExpress(line, pickupOption) ? 'Express 24h ×2' : 'Passer en Express'}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-2">

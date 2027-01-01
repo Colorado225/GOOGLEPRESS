@@ -3,9 +3,15 @@ import { CurrentColorSelector, LineColorSelect } from './ColorPicker';
 import { useApp } from '../../context/AppContext';
 import { formatFCFA } from '../../data/demoData';
 import { getGarmentCatalog } from '../../lib/garmentCatalog';
-import { calculateOrderTotals, isOrderLineExpress } from '../../lib/pricing';
+import {
+  EXPRESS_SURCHARGE_PERCENT,
+  calculateExpressTotal,
+  calculateOrderTotals,
+  isOrderLineExpress,
+} from '../../lib/pricing';
 import { formatPressingWeight, getPressingPricingMode, resolvePressingPrice } from '../../lib/pressing';
 import { normalizeText } from '../../lib/utils';
+import { resolveDeliveryFeeForAddress } from '../../lib/logisticsOptions';
 import { ClothingItem, OrderLine } from '../../types';
 import {
   Plus,
@@ -14,9 +20,12 @@ import {
   ShoppingBag,
   Search,
   ShoppingBasket,
+  Zap,
 } from 'lucide-react';
 import { SegmentedControl } from '../common/SegmentedControl';
 import { BlanchisserieCounter } from './BlanchisserieCounter';
+import { MobileCartSummarySheet } from './MobileCartSummarySheet';
+import { PressingGarmentBundleSale } from './PressingGarmentBundleSale';
 import { PressingWeightServiceSale } from './PressingWeightServiceSale';
 import { OrderFlowActions, OrderStepIntro } from './OrderFlowUi';
 
@@ -37,6 +46,7 @@ export const Step2ArticlesAndServices: React.FC = () => {
     pendingPickupTask,
     shopSettings,
     orderFulfillmentMethod,
+    deliveryAddress,
   } = useApp();
 
   const isPressing = selectedServiceCategory === 'pressing';
@@ -99,19 +109,15 @@ export const Step2ArticlesAndServices: React.FC = () => {
     pickupOption,
     loyaltyDiscountPercent: selectedCustomer?.loyaltyDiscountPercent,
     collectionFee: pendingPickupTask?.fee ?? 0,
-    deliveryFee: wantsHomeDelivery ? shopSettings.deliveryFee : 0,
+    deliveryFee: wantsHomeDelivery ? resolveDeliveryFeeForAddress(shopSettings, deliveryAddress) : 0,
   });
 
-  const expressGarments = isPressing
-    ? cartLines
-        .filter((line) => isOrderLineExpress(line, pickupOption))
-        .reduce((total, line) => total + line.quantity, 0)
-    : 0;
-  const normalGarments = isPressing
-    ? cartLines
-        .filter((line) => !isOrderLineExpress(line, pickupOption))
-        .reduce((total, line) => total + line.quantity, 0)
-    : 0;
+  const expressGarments = cartLines
+    .filter((line) => isOrderLineExpress(line, pickupOption))
+    .reduce((total, line) => total + line.quantity, 0);
+  const normalGarments = cartLines
+    .filter((line) => !isOrderLineExpress(line, pickupOption))
+    .reduce((total, line) => total + line.quantity, 0);
   const hasWeightLines = cartLines.some((line) => line.pricingType === 'kilo' || line.unitLabel === 'forfait');
   const expressLineCount = cartLines.filter((line) => isOrderLineExpress(line, pickupOption)).length;
   const normalLineCount = cartLines.length - expressLineCount;
@@ -120,7 +126,6 @@ export const Step2ArticlesAndServices: React.FC = () => {
   const visibleCartLines = cartLines.filter((line) => {
     const lineIsExpress = isOrderLineExpress(line, pickupOption);
     const matchesSpeed =
-      !isPressing ||
       cartSpeedFilter === 'all' ||
       (cartSpeedFilter === 'express' ? lineIsExpress : !lineIsExpress);
     const searchable = normalizeText(
@@ -136,7 +141,7 @@ export const Step2ArticlesAndServices: React.FC = () => {
   };
 
   return (
-    <div className="space-y-4 animate-in fade-in duration-200">
+    <div className="space-y-4 pb-24 lg:pb-0 animate-in fade-in duration-200">
       <OrderStepIntro
         step={2}
         title="Articles & prestations"
@@ -152,8 +157,8 @@ export const Step2ArticlesAndServices: React.FC = () => {
         }
       />
 
-      {isPressing && (
-        <div className="flex flex-col gap-3 rounded-2xl border border-zinc-200/90 bg-white p-3 shadow-2xs xl:flex-row xl:items-center xl:justify-between dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="flex flex-col gap-3 rounded-2xl border border-zinc-200/90 bg-white p-3 shadow-2xs xl:flex-row xl:items-center xl:justify-between dark:border-zinc-800 dark:bg-zinc-900">
+        {isPressing && (
           <div className="min-w-0">
             <p className="mb-1.5 text-[10.5px] font-black uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Traitement des prochains articles</p>
             <SegmentedControl
@@ -164,32 +169,56 @@ export const Step2ArticlesAndServices: React.FC = () => {
               onChange={setSelectedServiceFilter}
             />
           </div>
-          <div className="min-w-0">
-            <p className="mb-1.5 text-[10.5px] font-black uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Délai des prochains articles</p>
-            <SegmentedControl
-              ariaLabel="Choisir le délai des prochains articles"
-              tone="blue"
-              options={[
-                { id: 'normal', label: 'Normal' },
-                { id: 'express', label: 'Express 24h ×2' },
-              ]}
-              value={nextItemExpress ? 'express' : 'normal'}
-              onChange={(speed) => setNextItemExpress(speed === 'express')}
+        )}
+        <div className="min-w-0">
+          <p className="mb-1.5 text-[10.5px] font-black uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Mode de traitement</p>
+          <SegmentedControl
+            ariaLabel="Choisir le délai et la majoration des prochains articles"
+            tone={isPressing ? 'blue' : 'teal'}
+            options={[
+              { id: 'normal', label: 'Normal' },
+              { id: 'express', label: `Express 24h (+${EXPRESS_SURCHARGE_PERCENT} %)` },
+            ]}
+            value={nextItemExpress ? 'express' : 'normal'}
+            onChange={(speed) => setNextItemExpress(speed === 'express')}
+          />
+        </div>
+        {isPressing && activePricingMode === 'unit' && (
+          <label className="group relative block w-full xl:max-w-xs">
+            <span className="sr-only">Rechercher un article</span>
+            <Search className="pos-field-icon" aria-hidden="true" />
+            <input
+              type="search"
+              value={itemSearch}
+              onChange={(event) => setItemSearch(event.target.value)}
+              placeholder="Rechercher un article…"
+              className="pos-field pl-10"
             />
-          </div>
-          {activePricingMode === 'unit' && (
-            <label className="group relative block w-full xl:max-w-xs">
-              <span className="sr-only">Rechercher un article</span>
-              <Search className="pos-field-icon" aria-hidden="true" />
-              <input
-                type="search"
-                value={itemSearch}
-                onChange={(event) => setItemSearch(event.target.value)}
-                placeholder="Rechercher un article…"
-                className="pos-field pl-10"
-              />
-            </label>
-          )}
+          </label>
+        )}
+      </div>
+
+      {nextItemExpress && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/75 px-3.5 py-2.5 text-[12.5px] text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-200"
+        >
+          <span className="inline-flex items-center gap-2 font-medium">
+            <Zap className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            <span>
+              Mode Express 24h actif — majoration automatique de{' '}
+              <strong className="tabular-nums">+{EXPRESS_SURCHARGE_PERCENT} % (×2)</strong>{' '}
+              appliquée aux prochains ajouts.
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setNextItemExpress(false)}
+            className="text-[12px] font-semibold text-amber-800 underline underline-offset-2 hover:text-amber-950 dark:text-amber-200 dark:hover:text-amber-100 whitespace-nowrap"
+          >
+            Revenir en Normal
+          </button>
         </div>
       )}
 
@@ -198,7 +227,9 @@ export const Step2ArticlesAndServices: React.FC = () => {
         {/* Left Column: Catalog Items */}
         <div className="lg:col-span-3 space-y-3">
           {isBlanchisserie ? (
-            <BlanchisserieCounter />
+            <BlanchisserieCounter isExpress={nextItemExpress} />
+          ) : activePricingMode === 'garment_bundle' && activePressingService ? (
+            <PressingGarmentBundleSale service={activePressingService} isExpress={nextItemExpress} />
           ) : activePricingMode !== 'unit' && activePressingService ? (
             <PressingWeightServiceSale service={activePressingService} isExpress={nextItemExpress} />
           ) : (
@@ -236,7 +267,7 @@ export const Step2ArticlesAndServices: React.FC = () => {
                     count > 0
                       ? isPressing
                         ? 'border-blue-500 bg-blue-50/20 dark:bg-blue-950/20 shadow-pop'
-                        : 'border-teal-500 bg-teal-50/20 dark:bg-teal-950/20 shadow-pop'
+                        : 'border-blue-500 bg-blue-50/20 dark:bg-blue-950/20 shadow-pop'
                       : 'border-zinc-300 dark:border-zinc-600 hover:border-zinc-400 shadow-card hover:shadow-card-hover'
                   }`}
                   style={{ animationDelay: `${Math.min(index * 30, 300)}ms` }}
@@ -250,7 +281,7 @@ export const Step2ArticlesAndServices: React.FC = () => {
                     {count > 0 && (
                       <span
                         className={`text-[11px] font-black px-2 py-0.5 rounded-full tabular-nums text-white ${
-                          isPressing ? 'bg-blue-600' : 'bg-teal-600'
+                          isPressing ? 'bg-blue-600' : 'bg-blue-600'
                         }`}
                       >
                         × {count}
@@ -262,10 +293,23 @@ export const Step2ArticlesAndServices: React.FC = () => {
                     <p className="font-bold text-[13px] text-zinc-900 dark:text-zinc-100 leading-tight">
                       {item.name}
                     </p>
-                    <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400 font-semibold tabular-nums mt-0.5">
-                      {formatFCFA(priceFor(item))}{' '}
-                      <span className="font-normal text-zinc-400 dark:text-zinc-500">/ {item.unitLabel || 'pièce'}</span>
+                    <p className="text-[11.5px] font-semibold tabular-nums mt-0.5">
+                      <span className={nextItemExpress ? 'text-amber-700 dark:text-amber-300' : 'text-zinc-500 dark:text-zinc-400'}>
+                        {formatFCFA(
+                          nextItemExpress
+                            ? calculateExpressTotal(priceFor(item))
+                            : priceFor(item)
+                        )}
+                      </span>{' '}
+                      <span className="font-normal text-zinc-400 dark:text-zinc-500">
+                        / {item.unitLabel || 'pièce'}
+                      </span>
                     </p>
+                    {nextItemExpress && (
+                      <p className="text-[10.5px] text-zinc-500 dark:text-zinc-400 tabular-nums mt-0.5">
+                        Normal {formatFCFA(priceFor(item))} · +{EXPRESS_SURCHARGE_PERCENT} %
+                      </p>
+                    )}
                     {item.description && (
                       <p className="text-[10.5px] text-zinc-400 dark:text-zinc-500 line-clamp-1 mt-0.5">
                         {item.description}
@@ -315,7 +359,7 @@ export const Step2ArticlesAndServices: React.FC = () => {
           <div className="bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-700/90 rounded-2xl overflow-hidden shadow-sm sticky top-16">
             <div
               className={`p-4 text-white flex items-center justify-between ${
-                isPressing ? 'bg-blue-900' : 'bg-teal-950'
+                isPressing ? 'bg-blue-900' : 'bg-blue-950'
               }`}
             >
               <div>
@@ -323,7 +367,7 @@ export const Step2ArticlesAndServices: React.FC = () => {
                 <p className="text-[11.5px] text-zinc-300">
                   {cartLines.length} référence{cartLines.length > 1 ? 's' : ''} ajoutée{cartLines.length > 1 ? 's' : ''}
                 </p>
-                {isPressing && cartLines.length > 0 && (
+                {cartLines.length > 0 && (
                   <p className="mt-1 text-[11px] font-bold text-amber-200">
                     {hasWeightLines
                       ? `${expressLineCount} ligne${expressLineCount > 1 ? 's' : ''} Express • ${normalLineCount} ligne${normalLineCount > 1 ? 's' : ''} Normal`
@@ -350,24 +394,22 @@ export const Step2ArticlesAndServices: React.FC = () => {
                     className="pos-field pos-field-compact pl-10"
                   />
                 </label>
-                {isPressing && (
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <SegmentedControl
-                      ariaLabel="Filtrer le panier par délai"
-                      tone="blue"
-                      options={[
-                        { id: 'all', label: 'Tous' },
-                        { id: 'normal', label: 'Normal' },
-                        { id: 'express', label: 'Express' },
-                      ]}
-                      value={cartSpeedFilter}
-                      onChange={setCartSpeedFilter}
-                    />
-                    <span aria-live="polite" className="text-[10.5px] font-semibold text-zinc-500 dark:text-zinc-400">
-                      {visibleCartLines.length} / {cartLines.length} ligne{cartLines.length > 1 ? 's' : ''}
-                    </span>
-                  </div>
-                )}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <SegmentedControl
+                    ariaLabel="Filtrer le panier par délai"
+                    tone={isPressing ? 'blue' : 'teal'}
+                    options={[
+                      { id: 'all', label: 'Tous' },
+                      { id: 'normal', label: 'Normal' },
+                      { id: 'express', label: 'Express' },
+                    ]}
+                    value={cartSpeedFilter}
+                    onChange={setCartSpeedFilter}
+                  />
+                  <span aria-live="polite" className="text-[10.5px] font-semibold text-zinc-500 dark:text-zinc-400">
+                    {visibleCartLines.length} / {cartLines.length} ligne{cartLines.length > 1 ? 's' : ''}
+                  </span>
+                </div>
               </div>
             )}
 
@@ -410,42 +452,43 @@ export const Step2ArticlesAndServices: React.FC = () => {
                         {line.unitLabel === 'forfait' && line.weightKg !== undefined
                           ? ` • ${formatPressingWeight(line.weightKg)} kg couverts`
                           : ''}
+                        {line.unitLabel === 'forfait' && line.garments !== undefined
+                          ? ` • ${line.garments} vêt.`
+                          : ''}
                       </p>
                       <LineColorSelect line={line} />
-                      {isPressing && (
-                        <div
-                          role="group"
-                          aria-label={`Délai de ${line.name}`}
-                          className="mt-2 inline-flex rounded-lg border border-zinc-200 bg-zinc-100 p-0.5 dark:border-zinc-700 dark:bg-zinc-900"
+                      <div
+                        role="group"
+                        aria-label={`Délai de ${line.name}`}
+                        className="mt-2 inline-flex rounded-lg border border-zinc-200 bg-zinc-100 p-0.5 dark:border-zinc-700 dark:bg-zinc-900"
+                      >
+                        <button
+                          type="button"
+                          aria-label={`Normal : ${line.name}`}
+                          aria-pressed={!isOrderLineExpress(line, pickupOption)}
+                          onClick={() => setCartLineExpress(line.id, false)}
+                          className={`rounded-md px-2 py-1 text-[10.5px] font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                            !isOrderLineExpress(line, pickupOption)
+                              ? 'bg-white text-zinc-900 shadow-2xs dark:bg-zinc-700 dark:text-zinc-50'
+                              : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                          }`}
                         >
-                          <button
-                            type="button"
-                            aria-label={`Normal : ${line.name}`}
-                            aria-pressed={!isOrderLineExpress(line, pickupOption)}
-                            onClick={() => setCartLineExpress(line.id, false)}
-                            className={`rounded-md px-2 py-1 text-[10.5px] font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                              !isOrderLineExpress(line, pickupOption)
-                                ? 'bg-white text-zinc-900 shadow-2xs dark:bg-zinc-700 dark:text-zinc-50'
-                                : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-                            }`}
-                          >
-                            Normal
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Express 24h : ${line.name}`}
-                            aria-pressed={isOrderLineExpress(line, pickupOption)}
-                            onClick={() => setCartLineExpress(line.id, true)}
-                            className={`rounded-md px-2 py-1 text-[10.5px] font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 ${
-                              isOrderLineExpress(line, pickupOption)
-                                ? 'bg-amber-400 text-amber-950 shadow-2xs'
-                                : 'text-zinc-500 hover:text-amber-700 dark:text-zinc-400 dark:hover:text-amber-300'
-                            }`}
-                          >
-                            Express 24h ×2
-                          </button>
-                        </div>
-                      )}
+                          Normal
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Express 24h : ${line.name}`}
+                          aria-pressed={isOrderLineExpress(line, pickupOption)}
+                          onClick={() => setCartLineExpress(line.id, true)}
+                          className={`rounded-md px-2 py-1 text-[10.5px] font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 ${
+                            isOrderLineExpress(line, pickupOption)
+                              ? 'bg-amber-400 text-amber-950 shadow-2xs'
+                              : 'text-zinc-500 hover:text-amber-700 dark:text-zinc-400 dark:hover:text-amber-300'
+                          }`}
+                        >
+                          Express 24h ×2
+                        </button>
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
@@ -547,6 +590,11 @@ export const Step2ArticlesAndServices: React.FC = () => {
         hint={cartLines.length > 0
           ? `${cartLines.length} référence${cartLines.length > 1 ? 's' : ''} dans le panier • ${formatFCFA(estimatedTotal)}`
           : 'Ajoutez au moins un article pour débloquer la suite'}
+      />
+
+      <MobileCartSummarySheet
+        onContinue={() => setOrderStep(3)}
+        continueLabel="Continuer — Retrait & consignes"
       />
     </div>
   );

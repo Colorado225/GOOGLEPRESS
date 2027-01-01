@@ -16,7 +16,6 @@ import {
   ContactRound,
   Boxes,
   ReceiptText,
-  ChartColumn,
   Settings,
   ExternalLink,
   UserRound,
@@ -103,7 +102,6 @@ export const AppSidebar: React.FC = () => {
     setActiveScreen,
     orders,
     isSidebarCollapsed,
-    toggleSidebar,
     isMobileMenuOpen,
     setMobileMenuOpen,
     setShortcutHelpOpen,
@@ -213,19 +211,18 @@ export const AppSidebar: React.FC = () => {
   const navItems: SidebarEntry[] = [
     {
       key: 'dashboard',
-      label: 'Tableau de bord',
+      label: 'Accueil',
       icon: <LayoutDashboard className="w-[18px] h-[18px] shrink-0" />,
       screen: 'dashboard',
       shortcut: 'F1',
     },
     {
       key: 'pos',
-      label: 'Réception (POS)',
+      label: 'Nouvelle commande',
       icon: <ShoppingBag className="w-[18px] h-[18px] shrink-0" />,
       screen: 'pos',
-      // Compteur réel uniquement : aucun nombre de démonstration en repli.
       badge: receivedCount > 0 ? receivedCount : undefined,
-      badgeTitle: `${receivedCount} commande(s) reçue(s) en attente de traitement`,
+      badgeTitle: `${receivedCount} en attente`,
       shortcut: 'F2',
     },
     {
@@ -234,7 +231,7 @@ export const AppSidebar: React.FC = () => {
       icon: <Cog className="w-[18px] h-[18px] shrink-0" />,
       screen: 'workshop',
       badge: workshopActionCount > 0 ? workshopActionCount : undefined,
-      badgeTitle: `${workshopActionCount} action(s) en attente dans l’atelier`,
+      badgeTitle: `${workshopActionCount} à traiter`,
       shortcut: 'F3',
       children: WORKSHOP_SUBTABS.map((subTab) => ({
         key: subTab.key,
@@ -244,20 +241,20 @@ export const AppSidebar: React.FC = () => {
         ...(subTab.workshopTab === 'storage' && storageActionCount > 0
           ? {
               badge: storageActionCount,
-              badgeTitle: `${storageActionCount} commande(s) prête(s) à ranger`,
+              badgeTitle: `${storageActionCount} à ranger`,
             }
           : {}),
         ...(subTab.workshopTab === 'logistics' && logisticsActionCount > 0
           ? {
               badge: logisticsActionCount,
-              badgeTitle: `${logisticsActionCount} tournée(s) à traiter`,
+              badgeTitle: `${logisticsActionCount} à livrer`,
             }
           : {}),
       })),
     },
     {
       key: 'courier',
-      label: 'Ma tournée',
+      label: 'Livraisons',
       icon: <Truck className="w-[18px] h-[18px] shrink-0" />,
       screen: 'courier',
     },
@@ -270,18 +267,18 @@ export const AppSidebar: React.FC = () => {
     },
     {
       key: 'employees',
-      label: 'Personnel',
+      label: 'Équipe',
       icon: <ContactRound className="w-[18px] h-[18px] shrink-0" />,
       screen: 'employees',
       shortcut: 'Alt+7',
     },
     {
       key: 'inventory',
-      label: 'Stocks',
+      label: 'Stock',
       icon: <Boxes className="w-[18px] h-[18px] shrink-0" />,
       screen: 'inventory',
       badge: stockAlertCount > 0 ? stockAlertCount : undefined,
-      badgeTitle: `${stockAlertCount} produit(s) sous le seuil d’alerte`,
+      badgeTitle: `${stockAlertCount} en alerte`,
       shortcut: 'Alt+8',
     },
     {
@@ -292,15 +289,8 @@ export const AppSidebar: React.FC = () => {
       shortcut: 'Alt+9',
     },
     {
-      key: 'reports',
-      label: 'Rapports',
-      icon: <ChartColumn className="w-[18px] h-[18px] shrink-0" />,
-      screen: 'reports',
-      shortcut: 'Alt+0',
-    },
-    {
       key: 'settings',
-      label: 'Paramètres',
+      label: 'Réglages',
       icon: <Settings className="w-[18px] h-[18px] shrink-0" />,
       screen: 'settings',
     },
@@ -439,19 +429,13 @@ export const AppSidebar: React.FC = () => {
           </div>
         </div>
 
-        {/* Sidebar Header Slide/Collapse Button */}
+        {/* Bouton fermer uniquement dans le tiroir mobile (le bouton bureau est dans l'en-tête) */}
         <button
           type="button"
-          onClick={() => {
-            if (isMobileMenuOpen) {
-              setMobileMenuOpen(false);
-            } else {
-              toggleSidebar();
-            }
-          }}
-          title={isMobileMenuOpen ? 'Fermer le menu de navigation' : 'Masquer le volet latéral (Alt+S)'}
-          aria-label={isMobileMenuOpen ? 'Fermer le menu de navigation' : 'Masquer le volet latéral'}
-          className="flex h-10 w-10 md:h-8 md:w-8 items-center justify-center rounded-xl bg-zinc-900 border border-zinc-800 hover:border-zinc-700 text-zinc-400 hover:text-white transition-colors shrink-0"
+          onClick={() => setMobileMenuOpen(false)}
+          title="Fermer le menu"
+          aria-label="Fermer le menu"
+          className="flex md:hidden h-10 w-10 items-center justify-center rounded-xl bg-zinc-900 border border-zinc-800 hover:border-zinc-700 text-zinc-400 hover:text-white transition-colors shrink-0"
         >
           <PanelLeftClose className="w-4 h-4" />
         </button>
@@ -546,7 +530,7 @@ export const AppSidebar: React.FC = () => {
                     {item.badge !== undefined && !collapsed && (
                       <span
                         className={`text-[11px] font-mono font-semibold tabular-nums ${
-                          isActive ? 'text-white/90' : 'text-teal-300'
+                          isActive ? 'text-white/90' : 'text-blue-300'
                         }`}
                         title={item.badgeTitle}
                       >
@@ -639,18 +623,18 @@ export const AppSidebar: React.FC = () => {
                                 tabIndex={groupOpen ? 0 : -1}
                                 className={`group/sub flex w-full min-h-[42px] md:min-h-[36px] items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors ${
                                   subActive
-                                    ? 'bg-blue-600/20 font-semibold text-teal-200'
+                                    ? 'bg-blue-600/20 font-semibold text-blue-200'
                                     : 'text-zinc-400 hover:bg-zinc-800/70 hover:text-white'
                                 }`}
                               >
-                                <span className={subActive ? 'text-teal-300' : 'text-zinc-500'}>
+                                <span className={subActive ? 'text-blue-300' : 'text-zinc-500'}>
                                   {subItem.icon}
                                 </span>
                                 <span className="truncate flex-1">{subItem.label}</span>
                                 {subItem.badge !== undefined && (
                                   <span
                                     className={`text-[11px] font-mono font-semibold tabular-nums ${
-                                      subActive ? 'text-teal-200' : 'text-zinc-400'
+                                      subActive ? 'text-blue-200' : 'text-zinc-400'
                                     }`}
                                     title={subItem.badgeTitle}
                                   >
@@ -677,23 +661,20 @@ export const AppSidebar: React.FC = () => {
 
       <a
         href="/client/connexion"
-        title="Ouvrir l’espace client (connexion et inscription)"
-        className="mt-3 flex items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2.5 text-[13.5px] font-semibold text-zinc-200 transition-all duration-200 hover:translate-x-0.5 hover:border-zinc-700 hover:bg-zinc-800 hover:text-white focus:outline-none focus:ring-2 focus:ring-white/70"
+        title="Ouvrir l’espace client"
+        className="mt-3 flex items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2.5 text-[13.5px] font-semibold text-zinc-200 transition-colors hover:border-zinc-700 hover:bg-zinc-800 hover:text-white focus:outline-none focus:ring-2 focus:ring-white/70"
       >
-        <UserRound className="h-[18px] w-[18px] shrink-0 text-teal-300" aria-hidden="true" />
+        <UserRound className="h-[18px] w-[18px] shrink-0 text-blue-300" aria-hidden="true" />
         <span className="flex-1 truncate">Espace client</span>
         <ExternalLink className="h-3.5 w-3.5 shrink-0 text-zinc-500" aria-hidden="true" />
       </a>
 
-      {/* Aucun système d'abonnement n'existe : afficher « Formule Pro —
-          Abonnement actif » sur un compte réel serait une affirmation fausse.
-          La carte ne subsiste donc qu'en démonstration locale. */}
       {!isLiveWorkspace(workspace) && (
-        <div className="mt-3 px-3 py-2 rounded-xl border border-zinc-800 bg-zinc-900/60 text-white">
+        <div className="mt-2.5 px-3 py-2 rounded-xl border border-zinc-800 bg-zinc-900/60 text-white">
           <div className="flex items-center gap-2">
-            <Crown className="w-3.5 h-3.5 text-teal-300 shrink-0" />
+            <Crown className="w-3.5 h-3.5 text-blue-300 shrink-0" />
             <p className="text-[12px] font-medium text-zinc-300 truncate">
-              Démo locale · données d’exemple
+              Mode démo
             </p>
           </div>
         </div>
@@ -706,7 +687,7 @@ export const AppSidebar: React.FC = () => {
             montrer un montant d'exemple. */}
         {activeScreen === 'dashboard' && cashRegister.targetGoal > 0 && (
           <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-3">
-            <p className="text-[11px] text-zinc-400 font-medium tracking-wider">OBJECTIF DU MOIS</p>
+            <p className="text-[11px] text-zinc-400 font-medium">Objectif du mois</p>
             <p className="font-bold text-[15px] tabular-nums mt-0.5">
               {new Intl.NumberFormat('fr-FR').format(cashRegister.targetGoal)}{' '}
               <span className="text-[11px] font-normal text-zinc-400">FCFA</span>
@@ -718,16 +699,15 @@ export const AppSidebar: React.FC = () => {
               />
             </div>
             <p className="text-[11px] text-zinc-400 mt-1.5 tabular-nums">
-              {goalPercent} % atteint — {formatFCFA(cashRegister.monthAchieved)}
+              {goalPercent} % · {formatFCFA(cashRegister.monthAchieved)}
             </p>
           </div>
         )}
 
         {activeScreen === 'pos' && (
           <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-3 text-white">
-            <p className="text-[11px] text-zinc-400 font-semibold tracking-wider">TICKET EN COURS</p>
-            <p className="font-bold text-[14px] text-blue-400">#TK-{nextTicketNumber} • {formatTime(new Date())}</p>
-            <p className="text-[11.5px] text-zinc-400 mt-0.5">{getWorkspaceLabel(workspace)}</p>
+            <p className="text-[11px] text-zinc-400 font-medium">Ticket en cours</p>
+            <p className="font-bold text-[14px] text-blue-400 tabular-nums">#{nextTicketNumber} · {formatTime(new Date())}</p>
           </div>
         )}
 

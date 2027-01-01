@@ -91,7 +91,7 @@ export const DestinationPickerModal: React.FC<DestinationPickerModalProps> = ({ 
     <ModalShell
       title="Point de livraison"
       subtitle={`${task.orderTicketNumber ?? 'Tournée'} • ${task.customerName}`}
-      icon={<MapPinned className="h-5 w-5 text-teal-400" aria-hidden="true" />}
+      icon={<MapPinned className="h-5 w-5 text-blue-400" aria-hidden="true" />}
       onClose={onClose}
       isDirty={moved}
       maxWidthClass="max-w-2xl"

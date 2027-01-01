@@ -3,7 +3,6 @@ import { useApp } from '../../context/AppContext';
 import {
   PanelLeftClose,
   PanelLeftOpen,
-  Keyboard,
   Plus,
   RefreshCw,
   ChevronRight,
@@ -18,7 +17,6 @@ import { formatFCFA } from '../../data/demoData';
 import { PressingAlertsButton } from './PressingAlertsButton';
 import { SignOutButton } from './SignOutButton';
 import { SyncStatusButton } from './SyncStatusButton';
-import { getUserDisplayName, getUserInitials, getUserRoleLabel } from '../../lib/workspaceScope';
 import { getBrandInitials, resolveShopDisplayName } from '../../lib/shopIdentity';
 
 export const MainLayoutHeader: React.FC = () => {
@@ -29,7 +27,6 @@ export const MainLayoutHeader: React.FC = () => {
     toggleSidebar,
     theme,
     toggleTheme,
-    setShortcutHelpOpen,
     orders,
     customers,
     setPreviewTicket,
@@ -85,29 +82,29 @@ export const MainLayoutHeader: React.FC = () => {
   const getScreenTitle = () => {
     switch (activeScreen) {
       case 'dashboard':
-        return 'Tableau de bord';
+        return 'Accueil';
       case 'pos':
-        return 'Réception POS';
+        return 'Nouvelle commande';
       case 'workshop':
         return 'Atelier';
       case 'courier':
-        return 'Ma tournée';
+        return 'Livraisons';
       case 'orders':
         return 'Commandes';
       case 'clients':
         return 'Clients';
       case 'employees':
-        return 'Personnel';
+        return 'Équipe';
       case 'inventory':
-        return 'Stocks';
+        return 'Stock';
       case 'expenses':
         return 'Dépenses';
       case 'reports':
-        return 'Rapports';
+        return 'Accueil';
       case 'settings':
-        return 'Paramètres';
+        return 'Réglages';
       default:
-        return 'Tableau de bord';
+        return 'Accueil';
     }
   };
 
@@ -393,14 +390,14 @@ export const MainLayoutHeader: React.FC = () => {
               className="hidden lg:inline-flex h-9 items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 dark:bg-blue-400 dark:hover:bg-blue-300 text-white dark:text-zinc-950 text-[13px] font-semibold px-4 whitespace-nowrap shrink-0"
             >
               <Plus className="w-4 h-4" />
-              <span>Nouvelle réception</span>
+              <span>Nouvelle commande</span>
             </button>
           )}
 
           <SyncStatusButton />
 
           <PressingAlertsButton
-            title="Alertes en direct"
+            title="Alertes"
             buttonClassName="relative flex h-10 w-10 md:h-9 md:w-9 items-center justify-center rounded-xl text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 md:border md:border-zinc-200 md:dark:border-zinc-700 md:bg-white md:dark:bg-zinc-900 transition-colors"
           />
 
@@ -408,8 +405,8 @@ export const MainLayoutHeader: React.FC = () => {
             type="button"
             onClick={toggleTheme}
             aria-pressed={theme === 'dark'}
-            aria-label={theme === 'dark' ? 'Passer au thème clair' : 'Passer au thème sombre'}
-            title={theme === 'dark' ? 'Thème clair (Alt+T)' : 'Thème sombre (Alt+T)'}
+            aria-label={theme === 'dark' ? 'Mode clair' : 'Mode sombre'}
+            title={theme === 'dark' ? 'Mode clair' : 'Mode sombre'}
             className="flex h-10 w-10 md:h-9 md:w-9 items-center justify-center rounded-xl text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 md:border md:border-zinc-200 md:dark:border-zinc-700 md:bg-white md:dark:bg-zinc-900 transition-colors"
           >
             {theme === 'dark' ? <Sun className="w-[18px] h-[18px]" /> : <Moon className="w-[18px] h-[18px]" />}
@@ -418,39 +415,15 @@ export const MainLayoutHeader: React.FC = () => {
           <button
             type="button"
             onClick={() => window.location.reload()}
-            aria-label="Actualiser l’application"
+            aria-label="Actualiser"
             title="Actualiser"
             className="hidden sm:flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 hover:text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
           >
             <RefreshCw className="h-4 w-4" />
           </button>
 
-          <button
-            type="button"
-            onClick={() => setShortcutHelpOpen(true)}
-            title="Raccourcis clavier (?)"
-            aria-label="Raccourcis clavier"
-            className="hidden md:flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
-          >
-            <Keyboard className="w-4 h-4" />
-          </button>
-
-          <div className="hidden md:flex items-center gap-2 pl-2 border-l border-zinc-200 dark:border-zinc-700">
+          <div className="hidden md:flex items-center pl-2 border-l border-zinc-200 dark:border-zinc-700">
             <SignOutButton />
-            <div
-              className="h-8 w-8 rounded-full bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950 flex items-center justify-center font-bold text-[11px] shrink-0"
-              title={`${getUserDisplayName(workspace)} — ${getUserRoleLabel(workspace)}`}
-            >
-              {getUserInitials(workspace)}
-            </div>
-            <div className="hidden 2xl:block text-left leading-tight">
-              <p className="text-[12.5px] font-semibold text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
-                {getUserDisplayName(workspace)}
-              </p>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
-                {getUserRoleLabel(workspace)}
-              </p>
-            </div>
           </div>
         </div>
       </div>

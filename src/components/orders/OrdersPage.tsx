@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatFCFA } from '../../data/demoData';
-import { Search, Eye, Filter, ArrowLeft, ArrowUpDown, List, WashingMachine, PackageCheck, Clock, CheckCircle2, Inbox, Shirt, Truck, MapPin } from 'lucide-react';
+import { Search, Eye, Filter, ArrowLeft, List, WashingMachine, PackageCheck, Clock, CheckCircle2, Inbox, Shirt, Truck, MapPin, MessageCircle, Plus } from 'lucide-react';
 import { Tabs } from '../common/Tabs';
 import { Frame, FramePanel, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Badge, Avatar, AvatarFallback, TablePaginationFooter, type BadgeVariant } from '../common/DataTable';
 import { usePagination } from '../../lib/pagination';
@@ -9,6 +9,7 @@ import { getInitials, normalizeText } from '../../lib/utils';
 import { isOrderLate } from '../../lib/reports';
 import { getOrderSpeed, getOrderSpeedLabel, matchesOrderSpeedFilter, type OrderSpeedFilter } from '../../lib/orderSpeed';
 import { formatLogisticsSchedule, isHomeDeliveryOrder, isHomePickupOrder } from '../../lib/logistics';
+import { buildOrderReadyWhatsAppHref } from '../../lib/logisticsOptions';
 import {
   formatPackageCount,
   getOrderStorageCode,
@@ -43,6 +44,7 @@ export const OrdersPage: React.FC = () => {
   const {
     orders,
     logisticsTasks,
+    shopSettings,
     setPreviewTicket,
     setActiveScreen,
     focusStorageOrder,
@@ -85,24 +87,29 @@ export const OrdersPage: React.FC = () => {
   const filteredOrders = speedFilteredOrders.filter((o) => inTab(o, tab));
   const { page, pageCount, setPage, pageItems: pagedOrders, rangeStart, rangeEnd } = usePagination(filteredOrders, 10, [searchTerm, speedFilter, tab]);
 
+  const readyCount = filteredOrders.filter((o) => o.status === 'ready').length;
+  const totalRemaining = filteredOrders.reduce((sum, o) => sum + Math.max(0, o.remainingBalance), 0);
+
   return (
-    <div className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-4 sm:py-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-5">
+    <div className="flex-1 w-full max-w-[1440px] mx-auto px-3.5 sm:px-6 py-4 sm:py-6 pb-24 md:pb-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-4">
         <div className="flex items-start gap-2.5 min-w-0">
           <button
             type="button"
             onClick={() => setActiveScreen('dashboard')}
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 shrink-0 mt-0.5 transition-colors"
+            className="flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 shrink-0 mt-0.5 transition-colors"
             aria-label="Retour au tableau de bord"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div className="min-w-0">
-            <h1 className="font-display text-[24px] sm:text-[28px] font-bold tracking-tight leading-tight text-zinc-950 dark:text-zinc-50 truncate">
-              Toutes les commandes
+            <h1 className="font-display text-[22px] sm:text-[26px] font-bold tracking-tight leading-tight text-zinc-950 dark:text-zinc-50 truncate">
+              Commandes
             </h1>
-            <p className="text-[13px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-              Historique complet des réceptions, ateliers et remises clients
+            <p className="text-[12.5px] sm:text-[13px] text-zinc-500 dark:text-zinc-400 mt-0.5 tabular-nums truncate">
+              {filteredOrders.length} affichée{filteredOrders.length > 1 ? 's' : ''}
+              {readyCount > 0 ? ` · ${readyCount} prête${readyCount > 1 ? 's' : ''}` : ''}
+              {totalRemaining > 0 ? ` · ${formatFCFA(totalRemaining)} dus` : ''}
             </p>
           </div>
         </div>
@@ -110,32 +117,33 @@ export const OrdersPage: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveScreen('pos')}
-          className="min-h-[44px] sm:min-h-[40px] w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white rounded-xl px-4 text-[13px] font-semibold transition-colors whitespace-nowrap"
+          className="hidden md:inline-flex min-h-[40px] items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl px-4 text-[13px] font-semibold transition-colors whitespace-nowrap"
         >
-          + Nouvelle réception
+          <Plus className="w-4 h-4" aria-hidden="true" />
+          Nouvelle commande
         </button>
       </div>
 
-      {/* Onglets par moment du workflow, avec la taille de chaque file */}
+      {/* Onglets par étape */}
       <Tabs
-        ariaLabel="Commandes par étape du workflow"
+        ariaLabel="Commandes par étape"
         className="mb-3"
         activeId={tab}
         onChange={setTab}
         tabs={[
           { id: 'all', label: 'Toutes', icon: <List className="w-4 h-4" aria-hidden="true" />, badge: speedFilteredOrders.length },
-          { id: 'received', label: 'Réceptionnées', icon: <Inbox className="w-4 h-4" aria-hidden="true" />, badge: countFor('received') },
+          { id: 'received', label: 'Reçues', icon: <Inbox className="w-4 h-4" aria-hidden="true" />, badge: countFor('received') },
           { id: 'washing', label: 'Lavage', icon: <WashingMachine className="w-4 h-4" aria-hidden="true" />, badge: countFor('washing') },
-          { id: 'ironing', label: 'Repassage', icon: <Shirt className="w-4 h-4" aria-hidden="true" />, badge: countFor('ironing') },
+          { id: 'ironing', label: 'Repass.', icon: <Shirt className="w-4 h-4" aria-hidden="true" />, badge: countFor('ironing') },
           { id: 'ready', label: 'Prêtes', icon: <PackageCheck className="w-4 h-4" aria-hidden="true" />, badge: countFor('ready') },
-          { id: 'late', label: 'En retard', icon: <Clock className="w-4 h-4" aria-hidden="true" />, badge: countFor('late') },
-          { id: 'delivered', label: 'Remises / livrées', icon: <CheckCircle2 className="w-4 h-4" aria-hidden="true" />, badge: countFor('delivered') },
+          { id: 'late', label: 'Retard', icon: <Clock className="w-4 h-4" aria-hidden="true" />, badge: countFor('late') },
+          { id: 'delivered', label: 'Remises', icon: <CheckCircle2 className="w-4 h-4" aria-hidden="true" />, badge: countFor('delivered') },
         ]}
       />
 
       <div className="bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-700/90 rounded-xl overflow-hidden shadow-2xs">
-        <div className="p-3 border-b border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="p-3 border-b border-zinc-200 dark:border-zinc-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
             <div className="relative">
               <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 dark:text-zinc-500" />
               <input
@@ -143,8 +151,8 @@ export const OrdersPage: React.FC = () => {
                 aria-label="Rechercher une commande"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Ticket, client, téléphone, casier, vêtement…"
-                className="border border-zinc-200 dark:border-zinc-700 rounded-lg pl-8 pr-3 py-1.5 text-[12.5px] w-64 focus:outline-none focus:ring-1 focus:ring-zinc-900 dark:focus:ring-zinc-100"
+                placeholder="Ticket, client, tél., casier…"
+                className="border border-zinc-200 dark:border-zinc-700 rounded-lg pl-8 pr-3 h-10 sm:h-auto py-1.5 text-[12.5px] w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
               />
             </div>
             <label className="relative">
@@ -154,22 +162,105 @@ export const OrdersPage: React.FC = () => {
                 aria-label="Filtrer les commandes par délai"
                 value={speedFilter}
                 onChange={(event) => setSpeedFilter(event.target.value as OrderSpeedFilter)}
-                className="rounded-lg border border-zinc-200 bg-white py-1.5 pl-8 pr-7 text-[12px] font-semibold text-zinc-700 focus:outline-none focus:ring-1 focus:ring-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:focus:ring-zinc-100"
+                className="w-full sm:w-auto h-10 sm:h-auto rounded-lg border border-zinc-200 bg-white py-1.5 pl-8 pr-7 text-[12px] font-semibold text-zinc-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
               >
-                <option value="all">Tous les délais</option>
+                <option value="all">Tous délais</option>
                 <option value="normal">Normal</option>
-                <option value="express">Express (prioritaires)</option>
+                <option value="express">Express</option>
                 <option value="mixed">Express mixtes</option>
               </select>
             </label>
           </div>
 
-          <span className="text-[12px] text-zinc-500 dark:text-zinc-400 font-medium">
-            {filteredOrders.length} commandes répertoriées
+          <span className="hidden sm:inline text-[12px] text-zinc-500 dark:text-zinc-400 font-medium tabular-nums">
+            {filteredOrders.length} commande{filteredOrders.length > 1 ? 's' : ''}
           </span>
         </div>
 
-        <Frame>
+        {/* Vue mobile compacte (cartes sans scroll horizontal) */}
+        <div className="md:hidden divide-y divide-zinc-100 dark:divide-zinc-800">
+          {pagedOrders.length === 0 ? (
+            <p className="px-4 py-8 text-center text-[13px] text-zinc-500 dark:text-zinc-400">
+              Aucune commande trouvée.
+            </p>
+          ) : (
+            pagedOrders.map((order) => {
+              const waHref =
+                order.status === 'ready'
+                  ? buildOrderReadyWhatsAppHref(order, shopSettings.name)
+                  : null;
+              return (
+                <div
+                  key={order.id}
+                  className="p-3.5 flex flex-col gap-2.5 bg-white dark:bg-zinc-900"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setPreviewTicket(order)}
+                    className="w-full text-left flex items-start justify-between gap-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold text-[13.5px] text-zinc-950 dark:text-zinc-50 truncate">
+                        {order.customerName}
+                      </p>
+                      <p className="text-[12px] text-zinc-500 dark:text-zinc-400 tabular-nums truncate">
+                        {order.ticketNumber} · {order.promisedAt}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="font-mono text-[13px] font-bold text-zinc-950 dark:text-zinc-50 tabular-nums">
+                        {formatFCFA(order.total)}
+                      </p>
+                      {order.remainingBalance > 0 && (
+                        <p className="text-[11px] font-semibold text-blue-700 dark:text-blue-400 tabular-nums">
+                          Dû {formatFCFA(order.remainingBalance)}
+                        </p>
+                      )}
+                    </div>
+                  </button>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                      <Badge variant={ORDER_STATUS_BADGE_VARIANT[order.status]} size="sm">
+                        {getOrderStatusLabel(order)}
+                      </Badge>
+                      {getOrderSpeed(order) !== 'normal' && (
+                        <Badge variant="warning" size="sm">
+                          {getOrderSpeedLabel(order)}
+                        </Badge>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {waHref && (
+                        <a
+                          href={waHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Rappel WhatsApp pour ${order.customerName}`}
+                          className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-blue-600 px-3 text-[12px] font-semibold text-white hover:bg-blue-700"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          WhatsApp
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setPreviewTicket(order)}
+                        className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 text-[12px] font-semibold text-zinc-700 dark:text-zinc-200"
+                      >
+                        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                        Ticket
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <Frame className="hidden md:block">
           <FramePanel className="p-0">
           <Table className="text-[12.5px]">
             <TableHeader>
@@ -297,16 +388,35 @@ export const OrdersPage: React.FC = () => {
                     )}
                   </TableCell>
                   <TableCell className="px-4 py-3 text-right whitespace-nowrap">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setPreviewTicket(order);
-                      }}
-                      className="px-2.5 py-1 text-[11.5px] font-semibold text-zinc-700 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-md transition-colors inline-flex items-center gap-1"
-                    >
-                      <Eye className="w-3 h-3" />
-                      <span>Ticket</span>
-                    </button>
+                    <div className="inline-flex items-center justify-end gap-1.5">
+                      {order.status === 'ready' && (() => {
+                        const waHref = buildOrderReadyWhatsAppHref(order, shopSettings.name);
+                        return waHref ? (
+                          <a
+                            href={waHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            title="Rappel WhatsApp"
+                            className="px-2.5 py-1 text-[11.5px] font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors inline-flex items-center gap-1"
+                          >
+                            <MessageCircle className="w-3 h-3" aria-hidden="true" />
+                            <span>WhatsApp</span>
+                          </a>
+                        ) : null;
+                      })()}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPreviewTicket(order);
+                        }}
+                        className="px-2.5 py-1 text-[11.5px] font-semibold text-zinc-700 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-md transition-colors inline-flex items-center gap-1"
+                      >
+                        <Eye className="w-3 h-3" aria-hidden="true" />
+                        <span>Ticket</span>
+                      </button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -324,6 +434,39 @@ export const OrdersPage: React.FC = () => {
           />
           </FramePanel>
         </Frame>
+        <div className="md:hidden border-t border-zinc-200 dark:border-zinc-700">
+          <TablePaginationFooter
+            page={page}
+            pageCount={pageCount}
+            onPageChange={setPage}
+            rangeStart={rangeStart}
+            rangeEnd={rangeEnd}
+            total={filteredOrders.length}
+            label="commande(s)"
+          />
+        </div>
+      </div>
+
+      {/* Barre compacte mobile */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200 bg-white/95 px-3.5 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] shadow-lg backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/95 md:hidden">
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <p className="truncate text-[12.5px] font-bold text-zinc-900 dark:text-zinc-100 tabular-nums">
+              {filteredOrders.length} cmd · {readyCount} prête{readyCount > 1 ? 's' : ''}
+            </p>
+            <p className="truncate text-[11.5px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+              {totalRemaining > 0 ? `Reste ${formatFCFA(totalRemaining)}` : 'Tout soldé'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveScreen('pos')}
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-4 text-[13px] font-bold text-white hover:bg-blue-700 dark:bg-blue-400 dark:text-zinc-950"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Nouvelle
+          </button>
+        </div>
       </div>
     </div>
   );

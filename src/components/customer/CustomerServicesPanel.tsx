@@ -8,10 +8,6 @@ import {
   Loader2,
   LocateFixed,
   PackagePlus,
-  Plus,
-  RefreshCw,
-  Search,
-  Shirt,
   ShoppingBag,
   Trash2,
   Truck,
@@ -38,6 +34,24 @@ import { ExactPositionError, getExactPosition } from '../../lib/exactPosition';
 import { ACCURACY_WARNING_M, formatCoordinates } from '../../lib/geo';
 import type { LinkedCustomer } from '../../lib/supabaseCustomer';
 import type { LogisticsTimeSlot, PickupLocation } from '../../types';
+import {
+  CustomerPrestationsForm,
+  type CustomerPrestationSelection,
+} from './CustomerPrestationsForm';
+import {
+  DEFAULT_SHOP_SETTINGS,
+  SHOP_SETTINGS_STORAGE_KEY,
+  mergeShopSettings,
+} from '../../lib/shopSettings';
+import {
+  formatCourierSlotOption,
+  getActiveCourierSlots,
+  getActiveDeliveryZones,
+  getWeekdayLabelForDate,
+  isCourierOperatingDate,
+  matchDeliveryZoneByAddress,
+} from '../../lib/logisticsOptions';
+import type { ShopSettings } from '../../types';
 
 const TIME_SLOTS: Array<{ id: LogisticsTimeSlot; label: string }> = [
   { id: '08:00-10:00', label: '8 h – 10 h' },
@@ -56,13 +70,20 @@ const PICKUP_STATUS_LABELS: Record<RemotePickupRequest['status'], string> = {
 };
 
 interface CartLine {
+  lineKey: string;
   legacyKey: string;
   name: string;
+  serviceType: string;
+  isExpress: boolean;
   unitPriceXof: number;
   pricingType: 'unit' | 'kilo';
+  unitLabel: string | null;
   quantity: number;
   color: string;
 }
+
+const getLineSubtotal = (line: CartLine): number =>
+  Math.round(line.unitPriceXof * line.quantity * (line.isExpress ? 2 : 1));
 
 export type CustomerServicesView = 'order' | 'pickup';
 
@@ -93,7 +114,6 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
 }) => {
   const [shopId, setShopId] = useState<string>('');
   const [catalog, setCatalog] = useState<RemoteCatalogItem[]>([]);
-  const [catalogQuery, setCatalogQuery] = useState('');
   const [catalogBusy, setCatalogBusy] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [cart, setCart] = useState<CartLine[]>([]);
@@ -117,6 +137,7 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
   const [requests, setRequests] = useState<RemotePickupRequest[]>([]);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const pickupKeyRef = useRef<string>('');
+  const cartSectionRef = useRef<HTMLDivElement>(null);
   // Parcours guidé de ramassage : 1 vêtements → 2 adresse & lieu → 3 date &
   // créneau (avec retour souhaité) → 4 récapitulatif & montant. La date de
   // retour réutilise `promisedDate` (même état que la vue « Déclarer un
@@ -204,78 +225,127 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
     void loadRequests();
   }, [loadRequests]);
 
-  const addToCart = (item: RemoteCatalogItem) => {
-    const legacyKey = item.legacyKey;
+  const localShopSettings = useMemo(() => {
+    const saved = loadPersistedState<Partial<ShopSettings> | null>(
+      SHOP_SETTINGS_STORAGE_KEY,
+      null
+    );
+    return mergeShopSettings(DEFAULT_SHOP_SETTINGS, saved);
+  }, []);
+  const activeDeliveryZones = useMemo(
+    () => getActiveDeliveryZones(localShopSettings),
+    [localShopSettings]
+  );
+  const activeCourierSlots = useMemo(
+    () => getActiveCourierSlots(localShopSettings),
+    [localShopSettings]
+  );
+  const matchedZone = useMemo(
+    () => matchDeliveryZoneByAddress(localShopSettings, pickupAddress),
+    [localShopSettings, pickupAddress]
+  );
+  const isPickupOperatingDay = useMemo(
+    () => isCourierOperatingDate(pickupDate, localShopSettings),
+    [localShopSettings, pickupDate]
+  );
+  const pickupDayName = useMemo(() => getWeekdayLabelForDate(pickupDate), [pickupDate]);
+
+  const applyZoneSelection = (zoneId: string) => {
+    if (!zoneId) return;
+    const zone = activeDeliveryZones.find((item) => item.id === zoneId);
+    if (!zone) return;
+    const trimmed = pickupAddress.trim();
+    if (!trimmed) {
+      setPickupAddress(zone.name);
+      return;
+    }
+    const existing = matchDeliveryZoneByAddress(localShopSettings, trimmed);
+    if (existing) {
+      setPickupAddress(trimmed.replace(new RegExp(existing.name, 'i'), zone.name));
+    } else {
+      setPickupAddress(`${zone.name} — ${trimmed}`);
+    }
+  };
+
+  const handleAddPrestation = (selection: CustomerPrestationSelection) => {
+    const legacyKey = selection.item.legacyKey;
     if (!legacyKey) return;
+    const lineKey = `${legacyKey}::${selection.isExpress ? 'express' : 'standard'}`;
     setCreateError(null);
     setCreatedLabel(null);
+    setPickupError(null);
     setCart((current) => {
-      const existing = current.find((line) => line.legacyKey === item.legacyKey);
+      const existing = current.find((line) => line.lineKey === lineKey);
       if (existing) {
+        const nextQty =
+          existing.pricingType === 'kilo'
+            ? Math.round((existing.quantity + selection.quantity) * 100) / 100
+            : existing.quantity + selection.quantity;
         return current.map((line) =>
-          line.legacyKey === item.legacyKey
-            ? { ...line, quantity: line.quantity + 1 }
+          line.lineKey === lineKey
+            ? {
+                ...line,
+                quantity: nextQty,
+                color: selection.color || line.color,
+              }
             : line
         );
       }
       return [
         ...current,
         {
+          lineKey,
           legacyKey,
-          name: item.name,
-          unitPriceXof: item.unitPriceXof,
-          pricingType: item.pricingType,
-          quantity: 1,
-          color: '',
+          name: selection.item.name,
+          serviceType: selection.serviceTypeLabel,
+          isExpress: selection.isExpress,
+          unitPriceXof: selection.item.unitPriceXof,
+          pricingType: selection.item.pricingType,
+          unitLabel: selection.item.unitLabel ?? null,
+          quantity: selection.quantity,
+          color: selection.color,
         },
       ];
     });
   };
 
-  const updateQuantity = (legacyKey: string, quantity: number) => {
-    setCart((current) =>
-      quantity <= 0
-        ? current.filter((line) => line.legacyKey !== legacyKey)
-        : current.map((line) =>
-            line.legacyKey === legacyKey ? { ...line, quantity } : line
-          )
-    );
+  const updateQuantity = (lineKey: string, quantity: number) => {
+    setCart((current) => {
+      if (quantity <= 0) return current.filter((line) => line.lineKey !== lineKey);
+      return current.map((line) => {
+        if (line.lineKey !== lineKey) return line;
+        const normalized =
+          line.pricingType === 'kilo' ? Math.round(quantity * 100) / 100 : Math.round(quantity);
+        return { ...line, quantity: normalized };
+      });
+    });
   };
 
   const cartTotal = useMemo(
-    () =>
-      cart.reduce(
-        (sum, line) => sum + Math.round(line.unitPriceXof * line.quantity),
-        0
-      ),
+    () => cart.reduce((sum, line) => sum + getLineSubtotal(line), 0),
     [cart]
   );
 
-  const normalizeCatalogSearch = (value: string): string =>
-    value
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase()
-      .trim();
-
-  const filteredCatalog = useMemo(() => {
-    const needle = normalizeCatalogSearch(catalogQuery);
-    if (!needle) return catalog;
-    return catalog.filter((item) =>
-      normalizeCatalogSearch(
-        `${item.name} ${item.description ?? ''} ${item.unitLabel ?? ''}`
-      ).includes(needle)
-    );
-  }, [catalog, catalogQuery]);
+  const hasExpressLine = useMemo(
+    () => cart.some((line) => line.isExpress),
+    [cart]
+  );
 
   const cartQuantityByLegacyKey = useMemo(() => {
     const quantities = new Map<string, number>();
-    for (const line of cart) quantities.set(line.legacyKey, line.quantity);
+    for (const line of cart) {
+      const prev = quantities.get(line.legacyKey) ?? 0;
+      const next =
+        line.pricingType === 'kilo'
+          ? Math.round((prev + line.quantity) * 100) / 100
+          : prev + line.quantity;
+      quantities.set(line.legacyKey, next);
+    }
     return quantities;
   }, [cart]);
 
   const cartItemCount = useMemo(
-    () => cart.reduce((sum, line) => sum + line.quantity, 0),
+    () => cart.reduce((sum, line) => sum + (line.pricingType === 'kilo' ? 1 : line.quantity), 0),
     [cart]
   );
 
@@ -327,6 +397,8 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
         legacyKey: line.legacyKey,
         quantity: line.quantity,
         color: line.color.trim() || null,
+        serviceType: line.serviceType || null,
+        isExpress: line.isExpress,
       })),
     });
     const saved = loadPersistedState<{ key: string; fingerprint: string } | null>(INTENT_KEY, null);
@@ -345,8 +417,8 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
           legacyKey: line.legacyKey,
           quantity: line.quantity,
           color: line.color.trim() || null,
-          serviceType: null,
-          isExpress: null,
+          serviceType: line.serviceType || null,
+          isExpress: line.isExpress,
         })),
         shopId,
         customerId: linkedCustomerForShop.id,
@@ -488,8 +560,8 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
           legacyKey: line.legacyKey,
           quantity: line.quantity,
           color: line.color.trim() || null,
-          serviceType: null,
-          isExpress: null,
+          serviceType: line.serviceType || null,
+          isExpress: line.isExpress,
         })),
         promisedAt: `${promisedDate}T12:00:00`,
         deliveryDate: promisedDate,
@@ -554,147 +626,144 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
   if (linkedCustomers.length === 0) return null;
 
   const fieldClassName =
-    'w-full rounded-xl border border-zinc-300 bg-white px-3 py-2.5 text-[13.5px] text-zinc-900 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100';
+    'h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-[13px] text-zinc-900 placeholder:text-zinc-400 transition-colors focus:border-blue-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/25 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500';
   const labelClassName =
-    'mb-1 block text-[11.5px] font-bold text-zinc-600 dark:text-zinc-300';
+    'mb-1.5 block text-[12px] font-semibold text-zinc-700 dark:text-zinc-300';
 
   const pickupErrorBox = pickupError ? (
-    <p className="mt-3 flex items-start gap-2 rounded-xl bg-red-50 px-3 py-2.5 text-[12.5px] font-semibold text-red-800 dark:bg-red-950/40 dark:text-red-200">
+    <p className="mt-3 flex items-start gap-2 rounded-lg bg-red-50 px-3 py-2.5 text-[12.5px] font-medium text-red-800 dark:bg-red-950/40 dark:text-red-200">
       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
       {pickupError}
     </p>
   ) : null;
 
-  // Bloc catalogue partagé : vue « Déclarer un linge » et étape 1 du parcours
-  // de ramassage utilisent la même sélection (même panier).
-  const catalogBlock = (
-    <>
-      <h3 className="mt-5 flex items-center gap-2 text-[13.5px] font-black text-zinc-900 dark:text-zinc-100">
-        <Shirt className="h-4 w-4 text-blue-700 dark:text-blue-300" aria-hidden="true" />
-        Prestations de l’agence
-        <button
-          type="button"
-          onClick={() => void loadCatalog()}
-          disabled={catalogBusy || !shopId}
-          className="ml-auto inline-flex items-center gap-1 rounded-lg border border-zinc-300 px-2.5 py-1.5 text-[11px] font-bold text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
-        >
-          {catalogBusy ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-          ) : (
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-          )}
-          Actualiser
-        </button>
-      </h3>
-
-      <div className="relative mt-3">
-        <Search
-          className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
-          aria-hidden="true"
-        />
-        <input
-          type="search"
-          value={catalogQuery}
-          onChange={(event) => setCatalogQuery(event.target.value)}
-          placeholder="Rechercher une prestation (chemise, repassage…)"
-          aria-label="Rechercher dans les prestations"
-          className={`${fieldClassName} pl-10`}
-        />
-      </div>
-
-      {catalogBusy ? (
-        <p className="mt-3 flex items-center gap-2 text-[13px] text-zinc-500 dark:text-zinc-400">
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-          Chargement des prestations…
-        </p>
-      ) : catalogError ? (
-        <div className="mt-3 flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-[12.5px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>
-            Les services en ligne ne sont pas disponibles pour cette agence pour le moment
-            ({catalogError}). Contactez le pressing ou déposez votre linge au comptoir.
-          </span>
-        </div>
-      ) : catalog.length === 0 ? (
-        <p className="mt-3 rounded-2xl bg-zinc-50 px-4 py-4 text-[13px] text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
-          Aucune prestation n’est encore publiée par cette agence.
-        </p>
-      ) : filteredCatalog.length === 0 ? (
-        <p className="mt-3 rounded-2xl bg-zinc-50 px-4 py-4 text-[13px] text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
-          Aucune prestation ne correspond à « {catalogQuery.trim()} ». Essayez un autre mot, ou{' '}
-          <button
-            type="button"
-            onClick={() => setCatalogQuery('')}
-            className="font-bold text-blue-700 underline underline-offset-2 dark:text-teal-300"
-          >
-            effacez la recherche
-          </button>
-          .
-        </p>
-      ) : (
-        <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {filteredCatalog.map((item) => {
-            const inCartQuantity = item.legacyKey
-              ? cartQuantityByLegacyKey.get(item.legacyKey) ?? 0
-              : 0;
-            return (
-            <li
-              key={item.id}
-              className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 dark:border-zinc-700 dark:bg-zinc-800"
-            >
-              <div className="min-w-0">
-                <p className="truncate text-[13px] font-bold text-zinc-900 dark:text-zinc-100">
-                  {item.name}
-                </p>
-                <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400">
-                  {formatFCFA(item.unitPriceXof)}
-                  {item.pricingType === 'kilo' ? ' / kg' : item.unitLabel ? ` / ${item.unitLabel}` : ''}
-                  {item.description ? ` · ${item.description}` : ''}
-                </p>
-                {inCartQuantity > 0 && (
-                  <p className="mt-1 inline-flex rounded-full bg-blue-100 px-2 py-0.5 text-[10.5px] font-black text-blue-800 dark:bg-blue-950 dark:text-teal-300">
-                    × {inCartQuantity} dans votre déclaration
-                  </p>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => addToCart(item)}
-                disabled={!item.legacyKey}
-                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-2 text-[11.5px] font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
-                aria-label={`Ajouter ${item.name}`}
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                Ajouter
-              </button>
-            </li>
-            );
-          })}
-        </ul>
-      )}
-
-    </>
+  // Formulaire partagé de sélection des prestations : vue « Déclarer un linge »
+  // et étape 1 du parcours de ramassage partagent le même panier.
+  const prestationsFormBlock = (
+    <CustomerPrestationsForm
+      shopId={shopId}
+      catalog={catalog}
+      loading={catalogBusy}
+      error={catalogError}
+      onRefresh={() => void loadCatalog()}
+      onAdd={handleAddPrestation}
+      cartCountByKey={cartQuantityByLegacyKey}
+    />
   );
 
+  const renderCartRows = () => (
+    <ul className="mt-3 divide-y divide-zinc-100 border-t border-zinc-200 dark:divide-zinc-800/80 dark:border-zinc-800">
+      {cart.map((line) => {
+        const step = line.pricingType === 'kilo' ? 0.5 : 1;
+        return (
+          <li
+            key={line.lineKey}
+            className="flex flex-col gap-2.5 py-3 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[13px] font-semibold text-zinc-900 dark:text-zinc-100">
+                {line.name}
+              </p>
+              <p className="mt-0.5 text-[12px] text-zinc-500 dark:text-zinc-400">
+                <span>{line.serviceType}</span>
+                <span className="mx-1.5" aria-hidden="true">·</span>
+                <span
+                  className={
+                    line.isExpress
+                      ? 'font-medium text-blue-700 dark:text-blue-400'
+                      : ''
+                  }
+                >
+                  {line.isExpress ? 'Express 24h (×2)' : 'Standard'}
+                </span>
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center rounded-lg border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900">
+                <button
+                  type="button"
+                  onClick={() => updateQuantity(line.lineKey, line.quantity - step)}
+                  className="h-8 w-8 text-[14px] font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                  aria-label={`Diminuer ${line.name}`}
+                >
+                  −
+                </button>
+                <span className="min-w-[3rem] px-1 text-center text-[12.5px] font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                  {line.pricingType === 'kilo' ? `${line.quantity} kg` : line.quantity}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => updateQuantity(line.lineKey, line.quantity + step)}
+                  className="h-8 w-8 text-[14px] font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                  aria-label={`Augmenter ${line.name}`}
+                >
+                  +
+                </button>
+              </div>
+
+              <input
+                type="text"
+                value={line.color}
+                onChange={(event) =>
+                  setCart((current) =>
+                    current.map((candidate) =>
+                      candidate.lineKey === line.lineKey
+                        ? { ...candidate, color: event.target.value.slice(0, 80) }
+                        : candidate
+                    )
+                  )
+                }
+                placeholder="Couleur"
+                className="h-8 w-28 rounded-lg border border-zinc-200 bg-white px-2.5 text-[12px] text-zinc-900 placeholder:text-zinc-400 focus:border-blue-600 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                aria-label={`Couleur de ${line.name}`}
+              />
+
+              <span className="min-w-[4.75rem] text-right text-[13px] font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                {formatFCFA(getLineSubtotal(line))}
+              </span>
+
+              <button
+                type="button"
+                onClick={() => updateQuantity(line.lineKey, 0)}
+                className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 dark:hover:text-red-400"
+                aria-label={`Retirer ${line.name}`}
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+
+  const showMobileSummary =
+    cart.length > 0 && !pickupSuccess && (view === 'order' || pickupStep === 1);
+
   return (
-    <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
-      <h2 className="flex items-center gap-2 text-[15px] font-black text-zinc-950 dark:text-zinc-50">
+    <section
+      className={`rounded-2xl border border-zinc-200 bg-white p-4 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900 ${
+        showMobileSummary ? 'pb-24 lg:pb-6' : ''
+      }`}
+    >
+      <h2 className="flex items-center gap-2 text-[15.5px] font-bold tracking-tight text-zinc-950 dark:text-zinc-50">
         {view === 'pickup' ? (
           <>
-            <Truck className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden="true" />
-            Demander un ramassage à domicile
+            <Truck className="h-5 w-5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+            Demander un ramassage
           </>
         ) : (
           <>
-            <ShoppingBag className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden="true" />
+            <ShoppingBag className="h-5 w-5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
             Déclarer un linge
           </>
         )}
       </h2>
-      <p className="mt-1 text-[12.5px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+      <p className="mt-1 text-[12.5px] text-zinc-500 dark:text-zinc-400">
         {view === 'pickup'
-          ? 'Sélectionnez vos vêtements, indiquez le lieu et la date : le montant exact est calculé par l’agence à l’envoi et s’affiche dès la confirmation. Le pressing confirme chaque demande avant d’envoyer un coursier ; votre position GPS, si vous l’ajoutez, est transmise uniquement à l’agence choisie.'
-          : 'Ajoutez vos prestations au panier : l’agence recalculera le solde exact à la réception. Aucun paiement en ligne n’est demandé ici.'}
+          ? 'Choisissez vos articles, l’adresse et le créneau. L’agence confirme avant l’envoi du coursier.'
+          : 'Ajoutez vos articles : aucun paiement en ligne n’est demandé ici.'}
       </p>
 
       <div className="mt-4">
@@ -722,15 +791,14 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
 
       {view === 'order' && (
         <>
-      {catalogBlock}
+      {prestationsFormBlock}
       {cart.length > 0 && (
-        <div className="mt-4 rounded-2xl border border-blue-200 bg-blue-50/60 p-4 dark:border-blue-800 dark:bg-blue-950/30">
+        <div ref={cartSectionRef} className="mt-6 border-t border-zinc-200 pt-5 dark:border-zinc-800 scroll-mt-24">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="flex items-center gap-2 text-[13px] font-black text-zinc-900 dark:text-zinc-100">
-              <PackagePlus className="h-4 w-4 text-blue-700 dark:text-blue-300" aria-hidden="true" />
-              Votre déclaration
-              <span className="text-[11.5px] font-semibold text-zinc-500 dark:text-zinc-400">
-                {cartItemCount} article(s)
+            <h4 className="flex items-center gap-2 text-[14px] font-bold text-zinc-950 dark:text-zinc-50">
+              <span>Votre sélection</span>
+              <span className="text-[12px] font-normal text-zinc-500 dark:text-zinc-400">
+                {cartItemCount} article{cartItemCount > 1 ? 's' : ''}
               </span>
             </h4>
             <button
@@ -739,66 +807,37 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                 setCart([]);
                 setCreateError(null);
               }}
-              className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-zinc-700 transition hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              className="text-[12px] font-medium text-zinc-500 transition-colors hover:text-red-600 dark:text-zinc-400 dark:hover:text-red-400"
             >
-              Vider le panier
+              Vider la sélection
             </button>
           </div>
-          <ul className="mt-3 space-y-2.5">
-            {cart.map((line) => (
-              <li key={line.legacyKey} className="flex flex-wrap items-center gap-2 text-[13px]">
-                <span className="min-w-[120px] flex-1 font-semibold text-zinc-800 dark:text-zinc-200">
-                  {line.name}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => updateQuantity(line.legacyKey, line.quantity - 1)}
-                  className="rounded-lg border border-zinc-300 bg-white px-2 py-1 text-[12px] font-bold dark:border-zinc-600 dark:bg-zinc-900"
-                  aria-label={`Retirer un ${line.name}`}
-                >
-                  −
-                </button>
-                <span className="w-8 text-center font-bold tabular-nums">{line.quantity}</span>
-                <button
-                  type="button"
-                  onClick={() => updateQuantity(line.legacyKey, line.quantity + 1)}
-                  className="rounded-lg border border-zinc-300 bg-white px-2 py-1 text-[12px] font-bold dark:border-zinc-600 dark:bg-zinc-900"
-                  aria-label={`Ajouter un ${line.name}`}
-                >
-                  +
-                </button>
-                <input
-                  type="text"
-                  value={line.color}
-                  onChange={(event) =>
-                    setCart((current) =>
-                      current.map((candidate) =>
-                        candidate.legacyKey === line.legacyKey
-                          ? { ...candidate, color: event.target.value.slice(0, 80) }
-                          : candidate
-                      )
-                    )
-                  }
-                  placeholder="Couleur (option)"
-                  className="w-32 rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-[12px] dark:border-zinc-600 dark:bg-zinc-900"
-                  aria-label={`Couleur de ${line.name}`}
-                />
-                <span className="font-bold tabular-nums text-zinc-700 dark:text-zinc-200">
-                  {formatFCFA(Math.round(line.unitPriceXof * line.quantity))}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => updateQuantity(line.legacyKey, 0)}
-                  className="rounded-lg p-1.5 text-red-600 transition hover:bg-red-50 dark:hover:bg-red-950/40"
-                  aria-label={`Retirer ${line.name}`}
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
+          {renderCartRows()}
 
-          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {activeDeliveryZones.length > 0 && (
+              <div className="sm:col-span-2">
+                <label htmlFor="customer-order-zone" className={labelClassName}>
+                  Quartier / zone (tarif indicatif)
+                </label>
+                <select
+                  id="customer-order-zone"
+                  value={matchedZone?.id ?? ''}
+                  onChange={(event) => applyZoneSelection(event.target.value)}
+                  className={fieldClassName}
+                >
+                  <option value="">
+                    Choisir un quartier (optionnel)
+                  </option>
+                  {activeDeliveryZones.map((zone) => (
+                    <option key={zone.id} value={zone.id}>
+                      {zone.name} — {zone.fee > 0 ? formatFCFA(zone.fee) : 'Gratuit'}
+                      {zone.delayLabel ? ` (${zone.delayLabel})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="sm:col-span-2">
               <label htmlFor="customer-order-address" className={labelClassName}>
                 Adresse de ramassage / livraison (option)
@@ -811,6 +850,12 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                 placeholder="Rue, quartier, repère… (vide = retrait au comptoir selon l’agence)"
                 className={fieldClassName}
               />
+              {matchedZone && (
+                <p className="mt-1 text-[12px] font-semibold text-blue-700 dark:text-blue-300">
+                  Zone {matchedZone.name} · Livraison {matchedZone.fee > 0 ? formatFCFA(matchedZone.fee) : 'gratuite'}
+                  {matchedZone.delayLabel ? ` · ${matchedZone.delayLabel}` : ''}
+                </p>
+              )}
             </div>
             <div className="sm:col-span-2">
               <label htmlFor="customer-order-address-details" className={labelClassName}>
@@ -854,7 +899,7 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                       onClick={() => setPromisedDate(chipIso)}
                       className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
                         isSelected
-                          ? 'bg-blue-600 text-white dark:bg-teal-400 dark:text-zinc-950'
+                          ? 'bg-blue-600 text-white dark:bg-blue-500 dark:text-white'
                           : 'border border-zinc-300 bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800'
                       }`}
                     >
@@ -879,10 +924,13 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
             </div>
           </div>
 
-          <p className="mt-3 text-[12.5px] text-zinc-600 dark:text-zinc-300">
-            Total estimé <span className="font-black tabular-nums">{formatFCFA(cartTotal)}</span>
-            {' '}— le solde éventuel et les frais sont recalculés par l’agence lors de la
-            réception. Aucun paiement en ligne n’est demandé ici.
+          <p className="mt-4 border-t border-zinc-100 pt-3 text-[12.5px] text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
+            Total estimé{' '}
+            <span className="font-bold tabular-nums text-zinc-950 dark:text-zinc-50">
+              {formatFCFA(cartTotal)}
+            </span>
+            {hasExpressLine ? ' (tarif Express 24h ×2 inclus)' : ''}
+            {' '}— le solde exact et les frais éventuels sont recalculés par l’agence à la réception.
           </p>
 
           {createError && (
@@ -974,9 +1022,9 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                       onClick={() => goToPickupStep(stepNumber)}
                       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
                         isCurrent
-                          ? 'bg-blue-600 text-white dark:bg-teal-400 dark:text-zinc-950'
+                          ? 'bg-blue-600 text-white dark:bg-blue-500 dark:text-white'
                           : isDone
-                            ? 'bg-blue-100 text-blue-800 hover:bg-blue-200 dark:bg-blue-950 dark:text-teal-300 dark:hover:bg-blue-900'
+                            ? 'bg-blue-100 text-blue-800 hover:bg-blue-200 dark:bg-blue-950 dark:text-blue-300 dark:hover:bg-blue-900'
                             : 'border border-zinc-300 text-zinc-500 dark:border-zinc-700 dark:text-zinc-400'
                       }`}
                     >
@@ -991,88 +1039,48 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
             </ol>
 
             {pickupStep === 1 && (
-              <div className="mt-4">
-                {catalogBlock}
+              <div className="mt-2">
+                {prestationsFormBlock}
                 {cart.length > 0 ? (
-                  <div className="mt-4 rounded-2xl border border-blue-200 bg-blue-50/60 p-4 dark:border-blue-800 dark:bg-blue-950/30">
-                    <p className="flex items-center gap-2 text-[13px] font-black text-zinc-900 dark:text-zinc-100">
-                      <PackagePlus className="h-4 w-4 text-blue-700 dark:text-blue-300" aria-hidden="true" />
-                      Vos vêtements
-                      <span className="text-[11.5px] font-semibold text-zinc-500 dark:text-zinc-400">
-                        {cartItemCount} article(s)
+                  <div className="mt-6 border-t border-zinc-200 pt-5 dark:border-zinc-800">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="flex items-center gap-2 text-[14px] font-bold text-zinc-950 dark:text-zinc-50">
+                        <span>Vos vêtements sélectionnés</span>
+                        <span className="text-[12px] font-normal text-zinc-500 dark:text-zinc-400">
+                          {cartItemCount} article{cartItemCount > 1 ? 's' : ''}
+                        </span>
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCart([]);
+                          setPickupError(null);
+                        }}
+                        className="text-[12px] font-medium text-zinc-500 transition-colors hover:text-red-600 dark:text-zinc-400 dark:hover:text-red-400"
+                      >
+                        Tout retirer
+                      </button>
+                    </div>
+                    {renderCartRows()}
+                    <p className="mt-3 border-t border-zinc-100 pt-3 text-[12.5px] text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
+                      Sous-total estimé :{' '}
+                      <span className="font-bold tabular-nums text-zinc-950 dark:text-zinc-50">
+                        {formatFCFA(cartTotal)}
                       </span>
-                    </p>
-                    <ul className="mt-3 space-y-2.5">
-                      {cart.map((line) => (
-                        <li key={line.legacyKey} className="flex flex-wrap items-center gap-2 text-[13px]">
-                          <span className="min-w-[120px] flex-1 font-semibold text-zinc-800 dark:text-zinc-200">
-                            {line.name}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => updateQuantity(line.legacyKey, line.quantity - 1)}
-                            className="rounded-lg border border-zinc-300 bg-white px-2 py-1 text-[12px] font-bold dark:border-zinc-600 dark:bg-zinc-900"
-                            aria-label={`Retirer un ${line.name}`}
-                          >
-                            −
-                          </button>
-                          <span className="w-8 text-center font-bold tabular-nums">{line.quantity}</span>
-                          <button
-                            type="button"
-                            onClick={() => updateQuantity(line.legacyKey, line.quantity + 1)}
-                            className="rounded-lg border border-zinc-300 bg-white px-2 py-1 text-[12px] font-bold dark:border-zinc-600 dark:bg-zinc-900"
-                            aria-label={`Ajouter un ${line.name}`}
-                          >
-                            +
-                          </button>
-                          <input
-                            type="text"
-                            value={line.color}
-                            onChange={(event) =>
-                              setCart((current) =>
-                                current.map((candidate) =>
-                                  candidate.legacyKey === line.legacyKey
-                                    ? { ...candidate, color: event.target.value.slice(0, 80) }
-                                    : candidate
-                                )
-                              )
-                            }
-                            placeholder="Couleur (option)"
-                            className="w-32 rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-[12px] dark:border-zinc-600 dark:bg-zinc-900"
-                            aria-label={`Couleur de ${line.name}`}
-                          />
-                          <span className="font-bold tabular-nums text-zinc-700 dark:text-zinc-200">
-                            {formatFCFA(Math.round(line.unitPriceXof * line.quantity))}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => updateQuantity(line.legacyKey, 0)}
-                            className="rounded-lg p-1.5 text-red-600 transition hover:bg-red-50 dark:hover:bg-red-950/40"
-                            aria-label={`Retirer ${line.name}`}
-                          >
-                            <Trash2 className="h-4 w-4" aria-hidden="true" />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                    <p className="mt-3 text-[12.5px] text-zinc-600 dark:text-zinc-300">
-                      Sous-total des prestations (prix du catalogue) :{' '}
-                      <span className="font-black tabular-nums">{formatFCFA(cartTotal)}</span>
-                      {' '}— frais de ramassage/livraison et remise fidélité sont calculés par
-                      l’agence à l’envoi ; le montant exact s’affichera dès l’envoi réussi.
+                      {hasExpressLine ? ' (tarif Express 24h ×2 inclus)' : ''}
+                      {' '}— frais de ramassage/livraison et remise fidélité calculés par l’agence à l’envoi.
                     </p>
                   </div>
                 ) : (
-                  <p className="mt-3 rounded-2xl bg-zinc-50 px-4 py-4 text-[13px] text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
-                    Ajoutez les vêtements que le coursier récupérera : touchez « Ajouter » sur
-                    chaque prestation souhaitée.
+                  <p className="mt-4 text-[12.5px] text-zinc-500 dark:text-zinc-400">
+                    Ajoutez au moins une prestation ci-dessus pour continuer vers l’adresse de ramassage.
                   </p>
                 )}
                 {pickupErrorBox}
                 <button
                   type="button"
                   onClick={() => goToPickupStep(2)}
-                  className="mt-4 inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-[13.5px] font-bold text-white transition hover:bg-blue-700 dark:bg-teal-400 dark:text-zinc-950 dark:hover:bg-teal-300"
+                  className="mt-4 inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-[13.5px] font-bold text-white transition hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-400"
                 >
                   Continuer
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -1105,6 +1113,27 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                   </div>
                 )}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {activeDeliveryZones.length > 0 && (
+                    <div className="sm:col-span-2">
+                      <label htmlFor="customer-pickup-zone" className={labelClassName}>
+                        Quartier / zone
+                      </label>
+                      <select
+                        id="customer-pickup-zone"
+                        value={matchedZone?.id ?? ''}
+                        onChange={(event) => applyZoneSelection(event.target.value)}
+                        className={fieldClassName}
+                      >
+                        <option value="">Choisir un quartier (optionnel)</option>
+                        {activeDeliveryZones.map((zone) => (
+                          <option key={zone.id} value={zone.id}>
+                            {zone.name} — {zone.fee > 0 ? formatFCFA(zone.fee) : 'Gratuit'}
+                            {zone.delayLabel ? ` (${zone.delayLabel})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                   <div className="sm:col-span-2">
                     <label htmlFor="customer-pickup-address" className={labelClassName}>
                       Adresse de ramassage
@@ -1160,36 +1189,30 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                             pickupLocation.accuracyM !== null &&
                             pickupLocation.accuracyM > ACCURACY_WARNING_M
                               ? 'text-amber-700 dark:text-amber-300'
-                              : 'text-teal-700 dark:text-teal-300'
+                              : 'text-blue-700 dark:text-blue-300'
                           }`}
                         >
                           <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           {pickupLocation.accuracyM !== null &&
                           pickupLocation.accuracyM > ACCURACY_WARNING_M
-                            ? `Position détectée (± ${pickupLocation.accuracyM} m) : ${formatCoordinates(pickupLocation.latitude, pickupLocation.longitude)}. Votre position semble approximative. Essayez à l'extérieur ou précisez votre adresse.`
-                            : `Position exacte détectée${pickupLocation.accuracyM !== null ? ` (± ${pickupLocation.accuracyM} m)` : ''} : ${formatCoordinates(pickupLocation.latitude, pickupLocation.longitude)}. Précisez votre rue et votre repère ci-dessus : le coursier utilisera ce point GPS pour l'itinéraire.`}
+                            ? `Position approximative (± ${pickupLocation.accuracyM} m) : précisez votre rue ou repère.`
+                            : `Position GPS enregistrée${pickupLocation.accuracyM !== null ? ` (± ${pickupLocation.accuracyM} m)` : ''} · ${formatCoordinates(pickupLocation.latitude, pickupLocation.longitude)}`}
                         </p>
-                        <p className="mt-1 flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPickupLocation(null);
-                              setExactPositionError(null);
-                            }}
-                            className="text-[11.5px] font-semibold text-zinc-500 underline underline-offset-2 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100"
-                          >
-                            Retirer la position GPS
-                          </button>
-                          <span className="text-[11.5px] text-zinc-400 dark:text-zinc-500">
-                            Réappuyez sur « Utiliser ma position exacte » pour actualiser le point.
-                          </span>
-                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPickupLocation(null);
+                            setExactPositionError(null);
+                          }}
+                          className="mt-1 text-[11.5px] font-semibold text-zinc-500 underline underline-offset-2 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100"
+                        >
+                          Retirer la position GPS
+                        </button>
                       </>
                     )}
                     {!pickupLocation && !exactPositionError && (
                       <p className="mt-1.5 text-[11.5px] text-zinc-500 dark:text-zinc-400">
-                        Touchez « Utiliser ma position exacte » pour joindre la localisation GPS de
-                        votre téléphone à votre demande, ou saisissez votre adresse à la main.
+                        Ajoutez votre position GPS pour aider le coursier, ou saisissez l’adresse à la main.
                       </p>
                     )}
                   </div>
@@ -1267,7 +1290,7 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => goToPickupStep(3)}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-[13.5px] font-bold text-white transition hover:bg-blue-700 dark:bg-teal-400 dark:text-zinc-950 dark:hover:bg-teal-300"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-[13.5px] font-bold text-white transition hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-400"
                   >
                     Continuer
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -1308,7 +1331,7 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                             onClick={() => setPickupDate(chipIso)}
                             className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
                               isSelected
-                                ? 'bg-blue-600 text-white dark:bg-teal-400 dark:text-zinc-950'
+                                ? 'bg-blue-600 text-white dark:bg-blue-500 dark:text-white'
                                 : 'border border-zinc-300 bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800'
                             }`}
                           >
@@ -1323,7 +1346,8 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                       Créneau de ramassage
                     </span>
                     <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="customer-pickup-slot-label">
-                      {TIME_SLOTS.map((slot) => {
+                      {TIME_SLOTS.map((slot, index) => {
+                        const configuredSlot = activeCourierSlots[index];
                         const isSelected = pickupSlot === slot.id;
                         return (
                           <button
@@ -1331,17 +1355,22 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                             type="button"
                             aria-pressed={isSelected}
                             onClick={() => setPickupSlot(slot.id)}
-                            className={`min-h-[40px] rounded-xl px-3 py-2 text-[12.5px] font-bold transition ${
+                            className={`min-h-[42px] rounded-xl px-3 py-2 text-[12.5px] font-bold transition ${
                               isSelected
-                                ? 'bg-zinc-950 text-white dark:bg-zinc-50 dark:text-zinc-950'
+                                ? 'bg-blue-600 text-white dark:bg-blue-400 dark:text-zinc-950'
                                 : 'border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800'
                             }`}
                           >
-                            {slot.label}
+                            {configuredSlot ? formatCourierSlotOption(configuredSlot) : slot.label}
                           </button>
                         );
                       })}
                     </div>
+                    {!isPickupOperatingDay && (
+                      <p className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[12px] font-medium text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+                        Pas de tournée le {pickupDayName}. Choisissez un autre jour.
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label htmlFor="customer-pickup-return-date" className={labelClassName}>
@@ -1372,7 +1401,7 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                             onClick={() => setPromisedDate(chipIso)}
                             className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
                               isSelected
-                                ? 'bg-blue-600 text-white dark:bg-teal-400 dark:text-zinc-950'
+                                ? 'bg-blue-600 text-white dark:bg-blue-500 dark:text-white'
                                 : 'border border-zinc-300 bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800'
                             }`}
                           >
@@ -1429,7 +1458,7 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => goToPickupStep(4)}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-[13.5px] font-bold text-white transition hover:bg-blue-700 dark:bg-teal-400 dark:text-zinc-950 dark:hover:bg-teal-300"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-[13.5px] font-bold text-white transition hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-400"
                   >
                     Voir le récapitulatif
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -1446,20 +1475,28 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                   </h4>
                   <ul className="mt-2.5 space-y-1.5 text-[12.5px]">
                     {cart.map((line) => (
-                      <li key={line.legacyKey} className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-zinc-800 dark:text-zinc-200">
-                          {line.name} × {line.quantity}
-                          {line.color.trim() ? ` (${line.color.trim()})` : ''}
+                      <li key={line.lineKey} className="flex items-start justify-between gap-2">
+                        <span className="text-zinc-800 dark:text-zinc-200">
+                          <span className="font-semibold">
+                            {line.name} × {line.quantity}
+                            {line.pricingType === 'kilo' ? ' kg' : ''}
+                          </span>
+                          <span className="block text-[11.5px] text-zinc-500 dark:text-zinc-400">
+                            {line.serviceType}
+                            {line.isExpress ? ' · Express 24h (×2)' : ' · Standard'}
+                            {line.color.trim() ? ` · ${line.color.trim()}` : ''}
+                          </span>
                         </span>
                         <span className="font-bold tabular-nums text-zinc-700 dark:text-zinc-200">
-                          {formatFCFA(Math.round(line.unitPriceXof * line.quantity))}
+                          {formatFCFA(getLineSubtotal(line))}
                         </span>
                       </li>
                     ))}
                   </ul>
                   <p className="mt-2.5 border-t border-zinc-200 pt-2.5 text-[12.5px] text-zinc-700 dark:border-zinc-700 dark:text-zinc-200">
-                    Sous-total des prestations (prix du catalogue) :{' '}
+                    Sous-total estimé des prestations :{' '}
                     <span className="font-black tabular-nums">{formatFCFA(cartTotal)}</span>
+                    {hasExpressLine ? ' (Express 24h ×2 inclus)' : ''}
                   </p>
                   <dl className="mt-2.5 space-y-1.5 text-[12.5px] text-zinc-600 dark:text-zinc-300">
                     <div className="flex flex-wrap gap-x-2">
@@ -1498,11 +1535,8 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                       </div>
                     )}
                   </dl>
-                  <p className="mt-3 rounded-xl bg-blue-50 px-3 py-2.5 text-[12px] leading-relaxed text-blue-900 dark:bg-blue-950/50 dark:text-blue-100">
-                    Montant exact : l’agence calcule à l’envoi le total (prix du catalogue +
-                    frais de ramassage et de livraison − votre remise fidélité). Ce montant,
-                    figé par le serveur, s’affichera immédiatement après l’envoi et restera
-                    visible dans le suivi ci-dessous.
+                  <p className="mt-3 rounded-xl bg-blue-50 px-3 py-2.5 text-[12px] text-blue-900 dark:bg-blue-950/50 dark:text-blue-100">
+                    Le total exact (prestations + frais − remise fidélité) s’affiche dès l’envoi.
                   </p>
                 </div>
                 {pickupErrorBox}
@@ -1621,7 +1655,7 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                           step.state === 'done'
                             ? 'bg-emerald-500 text-white'
                             : step.state === 'current'
-                              ? 'bg-blue-600 text-white dark:bg-teal-400 dark:text-zinc-950'
+                              ? 'bg-blue-600 text-white dark:bg-blue-500 dark:text-white'
                               : 'bg-zinc-200 text-zinc-500 dark:bg-zinc-700 dark:text-zinc-300'
                         }`}
                       >
@@ -1644,6 +1678,37 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
           </ul>
         )}
       </div>
+      )}
+
+      {/* Récapitulatif compact fixe en bas sur mobile quand la sélection contient des articles */}
+      {showMobileSummary && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200 bg-white/95 px-4 py-2.5 shadow-[0_-6px_24px_-16px_rgba(15,23,42,0.3)] backdrop-blur-md dark:border-zinc-800 dark:bg-zinc-900/95 lg:hidden">
+          <div className="mx-auto flex max-w-xl items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[11.5px] font-medium text-zinc-500 dark:text-zinc-400 tabular-nums">
+                {cartItemCount} article{cartItemCount > 1 ? 's' : ''}
+                {hasExpressLine ? ' · Express' : ''}
+              </p>
+              <p className="text-[15px] font-bold leading-tight text-zinc-950 dark:text-zinc-50 tabular-nums">
+                {formatFCFA(cartTotal)}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (view === 'pickup') {
+                  goToPickupStep(2);
+                } else {
+                  cartSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+              }}
+              className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-4 text-[13px] font-semibold text-white whitespace-nowrap transition hover:bg-blue-700 active:scale-[0.98]"
+            >
+              <span>{view === 'pickup' ? 'Continuer' : 'Voir le panier'}</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
       )}
     </section>
   );

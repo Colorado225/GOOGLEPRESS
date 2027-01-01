@@ -99,12 +99,6 @@ export const useKeyboardShortcuts = ({
         notify('Dépenses (Alt+9)');
         return;
       }
-      if (e.altKey && e.key === '0') {
-        e.preventDefault();
-        setActiveScreen('reports');
-        notify('Rapports (Alt+0)');
-        return;
-      }
       if (e.altKey && (e.key.toLowerCase() === 's' || e.key.toLowerCase() === 'b')) {
         e.preventDefault();
         toggleSidebar();

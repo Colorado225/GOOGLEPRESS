@@ -54,6 +54,15 @@ const toPrice = (value: unknown): number | null => {
   return rounded;
 };
 
+const toWeightKg = (value: unknown): number | null => {
+  const numeric =
+    typeof value === 'string' ? Number(value.replace(',', '.').replace(/[\s\u00a0]/g, '')) : value;
+  if (typeof numeric !== 'number' || !Number.isFinite(numeric)) return null;
+  const rounded = Math.round(numeric * 100) / 100;
+  if (rounded <= 0 || rounded > 50) return null;
+  return rounded;
+};
+
 /**
  * Nettoie les vêtements enregistrés.
  *
@@ -94,6 +103,9 @@ export const normalizeCustomGarments = (value: unknown): CustomGarment[] => {
       unitLabel: toText(candidate.unitLabel) || 'pièce',
       emoji: toText(candidate.emoji) || '👕',
       imageDataUrl: isValidImageDataUrl(candidate.imageDataUrl) ? candidate.imageDataUrl : null,
+      ...(toWeightKg(candidate.defaultWeightKg) !== null
+        ? { defaultWeightKg: toWeightKg(candidate.defaultWeightKg)! }
+        : {}),
       description: toText(candidate.description) || undefined,
     });
 
@@ -165,6 +177,7 @@ export const customGarmentToClothingItem = (garment: CustomGarment): ClothingIte
   unitLabel: garment.unitLabel,
   emoji: garment.emoji,
   image: garment.imageDataUrl ?? undefined,
+  ...(garment.defaultWeightKg !== undefined ? { defaultWeightKg: garment.defaultWeightKg } : {}),
   description: garment.description,
 });
 
@@ -223,6 +236,9 @@ export const normalizeCatalogOverrides = (
     const unitLabel = toText(candidate.unitLabel);
     if (unitLabel) override.unitLabel = unitLabel;
 
+    const weightKg = toWeightKg(candidate.defaultWeightKg);
+    if (weightKg !== null) override.defaultWeightKg = weightKg;
+
     const description = toText(candidate.description);
     if (description) override.description = description;
 
@@ -252,6 +268,7 @@ export const applyGarmentOverride = (
     category: override.category ?? item.category,
     unitPrice: override.unitPrice ?? item.unitPrice,
     unitLabel: override.unitLabel ?? item.unitLabel,
+    defaultWeightKg: override.defaultWeightKg ?? item.defaultWeightKg,
     description: override.description ?? item.description,
   };
   if (override.imageDataUrl === null) merged.image = undefined;

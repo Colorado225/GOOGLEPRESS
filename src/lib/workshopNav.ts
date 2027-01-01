@@ -10,7 +10,7 @@ import type { WorkshopTab } from '../context/AppContext';
  */
 
 export const WORKSHOP_GROUP_KEY = 'workshop';
-export const WORKSHOP_GROUP_LABEL = 'Production & Remise';
+export const WORKSHOP_GROUP_LABEL = 'Atelier';
 export const WORKSHOP_GROUP_STORAGE_KEY = 'pressingpro_sidebar_group_workshop';
 
 /** Onglet affiché par défaut quand on ouvre l'atelier sans cible précise. */
@@ -27,31 +27,30 @@ export interface WorkshopSubTabDefinition {
 }
 
 /**
- * Ordre choisi = ordre du parcours métier : produire, ranger, remettre ou
- * livrer, encaisser et clôturer.
+ * Ordre choisi = ordre du parcours métier : en cours, ranger, livrer, caisse.
  */
 export const WORKSHOP_SUBTABS: readonly WorkshopSubTabDefinition[] = [
   {
     key: 'workshop:production',
-    label: 'Production',
+    label: 'En cours',
     workshopTab: 'production',
     icon: 'washing',
   },
   {
     key: 'workshop:storage',
-    label: 'Rangement atelier',
+    label: 'Rangement',
     workshopTab: 'storage',
     icon: 'archive',
   },
   {
     key: 'workshop:logistics',
-    label: 'Remises & Livraisons',
+    label: 'Livraisons',
     workshopTab: 'logistics',
     icon: 'truck',
   },
   {
     key: 'workshop:cash',
-    label: 'Caisse & Clôture',
+    label: 'Caisse',
     workshopTab: 'cash',
     icon: 'wallet',
   },

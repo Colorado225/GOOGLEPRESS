@@ -61,13 +61,13 @@ describe('erpPathForScreen', () => {
 
   it('intitule les écrans avec leur libellé métier', () => {
     // Sans nom de pressing connu, le nom du produit sert de repli.
-    expect(getErpScreenTitle('pos')).toBe('Réception (POS) — PressingPro CI');
+    expect(getErpScreenTitle('pos')).toBe('Nouvelle commande — PressingPro CI');
     // Sur un espace réel, le titre porte le nom du pressing.
-    expect(getErpScreenTitle('pos', 'Pressing Éclat')).toBe('Réception (POS) — Pressing Éclat');
-    expect(getErpScreenTitle('pos', '   ')).toBe('Réception (POS) — PressingPro CI');
-    expect(getErpScreenTitle('workshop')).toBe('Production & Remise — PressingPro CI');
-    expect(getErpScreenTitle('courier')).toBe('Ma tournée — PressingPro CI');
-    expect(getErpScreenTitle('courier', 'Pressing Éclat')).toBe('Ma tournée — Pressing Éclat');
+    expect(getErpScreenTitle('pos', 'Pressing Éclat')).toBe('Nouvelle commande — Pressing Éclat');
+    expect(getErpScreenTitle('pos', '   ')).toBe('Nouvelle commande — PressingPro CI');
+    expect(getErpScreenTitle('workshop')).toBe('Atelier — PressingPro CI');
+    expect(getErpScreenTitle('courier')).toBe('Livraisons — PressingPro CI');
+    expect(getErpScreenTitle('courier', 'Pressing Éclat')).toBe('Livraisons — Pressing Éclat');
   });
 });
 

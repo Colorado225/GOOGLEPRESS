@@ -12,7 +12,7 @@ type SegmentedTone = 'neutral' | 'blue' | 'teal';
 const ACTIVE_TONES: Record<SegmentedTone, string> = {
   neutral: 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-2xs',
   blue: 'bg-blue-600 text-white dark:bg-blue-400 dark:text-zinc-950',
-  teal: 'bg-teal-600 text-white dark:bg-teal-400 dark:text-zinc-950',
+  teal: 'bg-blue-600 text-white dark:bg-blue-400 dark:text-zinc-950',
 };
 
 interface SegmentedControlProps<T extends string> {

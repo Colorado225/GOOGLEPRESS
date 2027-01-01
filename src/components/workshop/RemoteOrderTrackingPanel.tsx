@@ -88,21 +88,21 @@ const LOGISTICS_BADGE_VARIANTS: Record<LogisticsTaskStatus, BadgeVariant> = {
 };
 
 const REALTIME_LABELS: Record<RemoteTrackingRealtimeStatus, string> = {
-  idle: 'Realtime non démarré',
-  connecting: 'Realtime : connexion…',
-  subscribed: 'Realtime connecté',
-  closed: 'Realtime fermé',
-  error: 'Realtime en erreur',
+  idle: 'Hors ligne',
+  connecting: 'Connexion…',
+  subscribed: 'En direct',
+  closed: 'Déconnecté',
+  error: 'Erreur de suivi',
 };
 
 const inputClassName =
-  'w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-[13px] text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-zinc-900 disabled:cursor-not-allowed disabled:bg-zinc-100 disabled:text-zinc-500 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:ring-zinc-100 dark:disabled:bg-zinc-800';
+  'w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-[13px] text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:cursor-not-allowed disabled:bg-zinc-100 disabled:text-zinc-500 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:ring-blue-400 dark:disabled:bg-zinc-800';
 
 const secondaryButtonClassName =
-  'inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-[12.5px] font-bold text-zinc-800 shadow-2xs transition-colors hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-zinc-900 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 dark:focus:ring-zinc-100';
+  'inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-[12.5px] font-bold text-zinc-800 shadow-2xs transition-colors hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 dark:focus:ring-blue-400';
 
 const primaryButtonClassName =
-  'inline-flex items-center justify-center gap-2 rounded-lg bg-[#09090b] px-3.5 py-2 text-[12.5px] font-bold text-white shadow-sm transition-colors hover:bg-zinc-800 focus:outline-none focus:ring-2 focus:ring-zinc-900 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-zinc-200 dark:focus:ring-zinc-100';
+  'inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-3.5 py-2 text-[12.5px] font-bold text-white shadow-sm transition-colors hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-blue-500 dark:hover:bg-blue-400';
 
 const formatRemoteDateTime = (value: string | null | undefined): string => {
   const date = parseStoredDateTime(value);
@@ -150,7 +150,7 @@ const formatLogisticsTaskSchedule = (task: RemoteLogisticsTask): string =>
     : `${task.scheduled_date} • Créneau non renseigné`;
 
 const RemoteOrderTrackingPanelInner: React.FC = () => {
-  const { requestSettingsTab, showToast } = useApp();
+  const { showToast } = useApp();
   const [session, setSession] = useState<Session | null>(null);
   const [authLoading, setAuthLoading] = useState(Boolean(supabase));
   const [shops, setShops] = useState<RemoteShop[]>([]);
@@ -402,74 +402,54 @@ const RemoteOrderTrackingPanelInner: React.FC = () => {
 
   if (!supabase) {
     return (
-      <section className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-[13px] text-amber-950 shadow-2xs dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-100">
-        <h2 className="flex items-center gap-2 text-[15px] font-black">
-          <AlertTriangle className="h-5 w-5" aria-hidden="true" /> Suivi distant non configuré
+      <section className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-[13px] text-amber-950 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-100">
+        <h2 className="flex items-center gap-2 text-[15px] font-bold">
+          <AlertTriangle className="h-4 w-4" aria-hidden="true" /> Synchronisation inactive
         </h2>
-        <p className="mt-2 leading-relaxed">
-          Les variables publiques Supabase ne sont pas présentes dans ce build. Les autres
-          onglets de l’atelier continuent d’utiliser les données locales de ce navigateur ;
-          aucune synchronisation entre appareils n’est donc active ici.
+        <p className="mt-1.5 text-amber-900/80 dark:text-amber-200/80">
+          Les commandes restent enregistrées sur cet appareil.
         </p>
-        <button
-          type="button"
-          onClick={() => requestSettingsTab('backend')}
-          className={`${secondaryButtonClassName} mt-4`}
-        >
-          Ouvrir Paramètres → Backend Supabase
-        </button>
       </section>
     );
   }
 
   if (authLoading) {
     return (
-      <p className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white p-5 text-[13px] font-semibold text-zinc-600 shadow-2xs dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+      <p className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white p-5 text-[13px] font-medium text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
         <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-        Vérification de la session Supabase…
+        Vérification…
       </p>
     );
   }
 
   if (!session) {
     return (
-      <section className="rounded-xl border border-zinc-200 bg-white p-5 text-[13px] shadow-2xs dark:border-zinc-700 dark:bg-zinc-900">
-        <h2 className="flex items-center gap-2 text-[15px] font-black text-zinc-950 dark:text-zinc-50">
-          <ShieldCheck className="h-5 w-5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-          Connexion requise pour le suivi distant
+      <section className="rounded-xl border border-zinc-200 bg-white p-5 text-[13px] dark:border-zinc-700 dark:bg-zinc-900">
+        <h2 className="flex items-center gap-2 text-[15px] font-bold text-zinc-950 dark:text-zinc-50">
+          <ShieldCheck className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+          Connexion requise
         </h2>
-        <p className="mt-2 leading-relaxed text-zinc-600 dark:text-zinc-400">
-          Connectez un compte Supabase autorisé, puis revenez dans cet onglet. Les commandes
-          locales visibles dans Production, Rangement et Tournées ne sont pas envoyées
-          automatiquement vers le serveur.
+        <p className="mt-1.5 text-zinc-600 dark:text-zinc-400">
+          Connectez-vous pour consulter les commandes en ligne.
         </p>
-        <button
-          type="button"
-          onClick={() => requestSettingsTab('backend')}
-          className={`${primaryButtonClassName} mt-4`}
-        >
-          Se connecter dans Paramètres → Backend Supabase
-        </button>
       </section>
     );
   }
 
   return (
     <section aria-labelledby="remote-order-tracking-title" className="space-y-4">
-      <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-2xs dark:border-zinc-700 dark:bg-zinc-900">
+      <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2
               id="remote-order-tracking-title"
-              className="flex items-center gap-2 text-[16px] font-black text-zinc-950 dark:text-zinc-50"
+              className="flex items-center gap-2 text-[15px] font-bold text-zinc-950 dark:text-zinc-50"
             >
-              <RadioTower className="h-5 w-5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-              Suivi distant Supabase
+              <RadioTower className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+              Commandes en ligne
             </h2>
-            <p className="mt-1 max-w-3xl text-[12.5px] leading-relaxed text-zinc-600 dark:text-zinc-400">
-              Premier lot synchronisé : commandes déjà présentes dans Supabase, transitions de
-              production par RPC atomique et historique partagé. Les onglets historiques de
-              l’atelier restent locaux tant que la création des commandes n’est pas basculée.
+            <p className="mt-1 text-[12.5px] text-zinc-500 dark:text-zinc-400">
+              Suivi des commandes reçues depuis internet.
             </p>
             <p className="mt-2 text-[12px] font-semibold text-zinc-500 dark:text-zinc-400">
               Session : {session.user.email ?? session.user.id} ·{' '}

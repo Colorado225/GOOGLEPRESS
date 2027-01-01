@@ -143,11 +143,11 @@ const LOGISTICS_BADGE_VARIANTS: Record<LogisticsTaskStatus, BadgeVariant> = {
 };
 
 const REALTIME_LABELS: Record<RemoteTrackingRealtimeStatus, string> = {
-  idle: 'Suivi temps réel non démarré',
-  connecting: 'Connexion au suivi…',
-  subscribed: 'Suivi temps réel connecté',
-  closed: 'Suivi temps réel fermé',
-  error: 'Suivi temps réel en erreur',
+  idle: 'Hors ligne',
+  connecting: 'Connexion…',
+  subscribed: 'En direct',
+  closed: 'Déconnecté',
+  error: 'Erreur de suivi',
 };
 
 const LINK_REQUEST_BADGE_VARIANTS: Record<CustomerLinkRequestStatus, BadgeVariant> = {
@@ -258,6 +258,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
   const profileFormInitializedRef = useRef(false);
   const initialLookupDoneRef = useRef(false);
   const invitationAttemptRef = useRef(false);
+  const orderDetailRef = useRef<HTMLElement>(null);
 
   const metadataName = getMetadataString(session.user.user_metadata, ['full_name', 'name']);
   const metadataPhone = getMetadataString(session.user.user_metadata, ['phone_e164', 'phone']);
@@ -830,7 +831,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
 
         {section === 'accueil' && (
         <section className="rounded-3xl bg-[#09090b] p-6 text-white shadow-xl shadow-zinc-950/10">
-          <p className="text-[12px] font-black uppercase tracking-[0.18em] text-teal-300">
+          <p className="text-[12px] font-black uppercase tracking-[0.18em] text-blue-300">
             Bienvenue
           </p>
           <h1 className="mt-2 text-2xl font-black tracking-tight sm:text-3xl">
@@ -886,9 +887,9 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                       setOrderFilter('en-cours');
                       goToSection('commandes');
                     }}
-                    className="rounded-3xl border border-zinc-200 bg-white p-4 text-left shadow-2xs transition hover:border-blue-300 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-teal-400/60"
+                    className="rounded-3xl border border-zinc-200 bg-white p-4 text-left shadow-2xs transition hover:border-blue-300 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-blue-400/60"
                   >
-                    <PackageCheck className="h-5 w-5 text-blue-700 dark:text-teal-300" aria-hidden="true" />
+                    <PackageCheck className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden="true" />
                     <p className="mt-2 text-[22px] font-black tabular-nums leading-none">{ordersSummary.enCours}</p>
                     <p className="mt-1 text-[12px] font-semibold text-zinc-500 dark:text-zinc-400">Commande(s) en cours</p>
                   </button>
@@ -898,9 +899,9 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                       setOrderFilter('pretes');
                       goToSection('commandes');
                     }}
-                    className="rounded-3xl border border-zinc-200 bg-white p-4 text-left shadow-2xs transition hover:border-blue-300 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-teal-400/60"
+                    className="rounded-3xl border border-zinc-200 bg-white p-4 text-left shadow-2xs transition hover:border-blue-300 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-blue-400/60"
                   >
-                    <CheckCircle2 className="h-5 w-5 text-teal-600 dark:text-teal-300" aria-hidden="true" />
+                    <CheckCircle2 className="h-5 w-5 text-blue-600 dark:text-blue-300" aria-hidden="true" />
                     <p className="mt-2 text-[22px] font-black tabular-nums leading-none">{ordersSummary.pretes}</p>
                     <p className="mt-1 text-[12px] font-semibold text-zinc-500 dark:text-zinc-400">Prête(s) à retirer</p>
                   </button>
@@ -910,7 +911,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                       setOrderFilter('a-payer');
                       goToSection('commandes');
                     }}
-                    className="rounded-3xl border border-zinc-200 bg-white p-4 text-left shadow-2xs transition hover:border-blue-300 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-teal-400/60"
+                    className="rounded-3xl border border-zinc-200 bg-white p-4 text-left shadow-2xs transition hover:border-blue-300 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-blue-400/60"
                   >
                     <Wallet className="h-5 w-5 text-amber-600 dark:text-amber-300" aria-hidden="true" />
                     <p className="mt-2 text-[16px] font-black tabular-nums leading-tight">{formatFCFA(ordersSummary.resteAPayerXof)}</p>
@@ -921,9 +922,9 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                   <button
                     type="button"
                     onClick={() => goToSection('notifications')}
-                    className="rounded-3xl border border-zinc-200 bg-white p-4 text-left shadow-2xs transition hover:border-blue-300 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-teal-400/60"
+                    className="rounded-3xl border border-zinc-200 bg-white p-4 text-left shadow-2xs transition hover:border-blue-300 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-blue-400/60"
                   >
-                    <Bell className="h-5 w-5 text-blue-700 dark:text-teal-300" aria-hidden="true" />
+                    <Bell className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden="true" />
                     <p className="mt-2 text-[22px] font-black tabular-nums leading-none">{unreadNotificationsCount}</p>
                     <p className="mt-1 text-[12px] font-semibold text-zinc-500 dark:text-zinc-400">Notification(s) non lue(s)</p>
                   </button>
@@ -932,7 +933,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                 {/* À faire maintenant : déduit des données réelles du compte. */}
                 <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
                   <h2 className="flex items-center gap-2 text-[15px] font-black">
-                    <Clock3 className="h-5 w-5 text-blue-700 dark:text-teal-300" aria-hidden="true" />
+                    <Clock3 className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden="true" />
                     À faire maintenant
                   </h2>
                   <ul className="mt-3 space-y-2">
@@ -971,11 +972,11 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                             setOrderFilter('pretes');
                             goToSection('commandes');
                           }}
-                          className="flex w-full items-center gap-3 rounded-2xl border border-teal-200 bg-teal-50 px-3.5 py-3 text-left text-[13px] transition hover:bg-teal-100/70 dark:border-teal-800 dark:bg-teal-950/30 dark:hover:bg-teal-950/50"
+                          className="flex w-full items-center gap-3 rounded-2xl border border-blue-200 bg-blue-50 px-3.5 py-3 text-left text-[13px] transition hover:bg-blue-100/70 dark:border-blue-800 dark:bg-blue-950/30 dark:hover:bg-blue-950/50"
                         >
-                          <CheckCircle2 className="h-4 w-4 shrink-0 text-teal-700 dark:text-teal-300" aria-hidden="true" />
-                          <span className="flex-1 font-semibold text-teal-950 dark:text-teal-100">{ordersSummary.pretes} commande(s) prête(s) à retirer chez le pressing.</span>
-                          <ArrowRight className="h-4 w-4 shrink-0 text-teal-700 dark:text-teal-300" aria-hidden="true" />
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-blue-700 dark:text-blue-300" aria-hidden="true" />
+                          <span className="flex-1 font-semibold text-blue-950 dark:text-blue-100">{ordersSummary.pretes} commande(s) prête(s) à retirer chez le pressing.</span>
+                          <ArrowRight className="h-4 w-4 shrink-0 text-blue-700 dark:text-blue-300" aria-hidden="true" />
                         </button>
                       </li>
                     )}
@@ -997,7 +998,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                     )}
                     {profile?.phone_e164 && links.length > 0 && pendingRequests.length === 0 && ordersSummary.pretes === 0 && ordersSummary.aPayerCount === 0 && (
                       <li className="flex items-center gap-3 rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-[13px] dark:border-zinc-700 dark:bg-zinc-800">
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-teal-600 dark:text-teal-300" aria-hidden="true" />
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-300" aria-hidden="true" />
                         <span className="font-semibold text-zinc-700 dark:text-zinc-200">Tout est à jour : aucune action requise pour le moment.</span>
                       </li>
                     )}
@@ -1022,14 +1023,14 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                       setOrderFilter('toutes');
                       goToSection('commandes');
                     }}
-                    className="rounded-3xl border border-zinc-200 bg-white p-4 text-left shadow-2xs transition hover:border-blue-300 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-teal-400/60"
+                    className="rounded-3xl border border-zinc-200 bg-white p-4 text-left shadow-2xs transition hover:border-blue-300 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-blue-400/60"
                   >
-                    <PackageCheck className="h-5 w-5 text-blue-700 dark:text-teal-300" aria-hidden="true" />
+                    <PackageCheck className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden="true" />
                     <p className="mt-2 text-[13.5px] font-black leading-tight">Suivre mes commandes</p>
                     <p className="mt-0.5 text-[11.5px] text-zinc-500 dark:text-zinc-400">Production &amp; remise</p>
                   </button>
-                  <button type="button" onClick={() => goToSection('pressings')} className="rounded-3xl border border-zinc-200 bg-white p-4 text-left shadow-2xs transition hover:border-blue-300 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-teal-400/60">
-                    <Building2 className="h-5 w-5 text-blue-700 dark:text-teal-300" aria-hidden="true" />
+                  <button type="button" onClick={() => goToSection('pressings')} className="rounded-3xl border border-zinc-200 bg-white p-4 text-left shadow-2xs transition hover:border-blue-300 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-blue-400/60">
+                    <Building2 className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden="true" />
                     <p className="mt-2 text-[13.5px] font-black leading-tight">Mes pressings</p>
                     <p className="mt-0.5 text-[11.5px] text-zinc-500 dark:text-zinc-400">{links.length} fiche(s) liée(s)</p>
                   </button>
@@ -1039,7 +1040,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                   <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
                     <div className="flex items-center justify-between gap-2">
                       <h2 className="flex items-center gap-2 text-[15px] font-black">
-                        <PackageCheck className="h-5 w-5 text-blue-700 dark:text-teal-300" aria-hidden="true" />
+                        <PackageCheck className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden="true" />
                         Dernières commandes
                       </h2>
                       <button
@@ -1048,7 +1049,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                           setOrderFilter('toutes');
                           goToSection('commandes');
                         }}
-                        className="inline-flex items-center gap-1 text-[12.5px] font-bold text-blue-700 hover:underline dark:text-teal-300"
+                        className="inline-flex items-center gap-1 text-[12.5px] font-bold text-blue-700 hover:underline dark:text-blue-300"
                       >
                         Tout voir
                         <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1063,7 +1064,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                             <button
                               type="button"
                               onClick={() => goToOrder(order.id)}
-                              className="w-full rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-left transition hover:border-blue-300 dark:border-zinc-700 dark:bg-zinc-800 dark:hover:border-teal-400/60"
+                              className="w-full rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-left transition hover:border-blue-300 dark:border-zinc-700 dark:bg-zinc-800 dark:hover:border-blue-400/60"
                             >
                               <span className="flex flex-wrap items-center justify-between gap-2">
                                 <span className="text-[13px] font-black text-zinc-950 dark:text-zinc-50">
@@ -1079,7 +1080,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                               </span>
                               <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700" aria-hidden="true">
                                 <span
-                                  className="block h-full rounded-full bg-blue-600 dark:bg-teal-400"
+                                  className="block h-full rounded-full bg-blue-600 dark:bg-blue-400"
                                   style={{ width: `${getOrderProgressPercent(order.status)}%` }}
                                 />
                               </span>
@@ -1098,7 +1099,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                 {tasks.some((task) => task.status === 'scheduled' || task.status === 'en_route') && (
                   <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
                     <h2 className="flex items-center gap-2 text-[15px] font-black">
-                      <Truck className="h-5 w-5 text-blue-700 dark:text-teal-300" aria-hidden="true" />
+                      <Truck className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden="true" />
                       Prochains passages
                     </h2>
                     <ul className="mt-3 space-y-2">
@@ -1442,7 +1443,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                     )}
 
                     {previewPressing && (
-                      <div className="rounded-xl border border-teal-200 bg-teal-50/80 p-3 text-[12.5px] text-teal-950 dark:border-teal-800 dark:bg-teal-950/35 dark:text-teal-100">
+                      <div className="rounded-xl border border-blue-200 bg-blue-50/80 p-3 text-[12.5px] text-blue-950 dark:border-blue-800 dark:bg-blue-950/35 dark:text-blue-100">
                         <p className="font-black">
                           {previewPressing.shopName}
                           {previewPressing.city ? ` · ${previewPressing.city}` : ''}
@@ -1541,7 +1542,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                             </p>
                           ) : request.notificationStatus === 'pending' ? (
                             <p className="mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">
-                              Notification enregistrée en file d’attente interne (l’envoi externe e-mail/SMS/push n’est pas encore activé sur cette installation).
+                              Notification enregistrée dans votre espace client.
                             </p>
                           ) : null}
                         </li>
@@ -1750,18 +1751,36 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
               </section>
             )}
 
-            {section === 'commandes' && links.length > 0 && (
-              <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)]">
+            {section === 'commandes' && links.length > 0 && (() => {
+              const activeCount = orders.filter((order) => order.status !== 'delivered').length;
+              const readyCount = orders.filter((order) => order.status === 'ready').length;
+              const totalRemaining = orders.reduce((sum, order) => sum + getRemainingBalance(order), 0);
+              const selectedRemaining = selectedOrder ? getRemainingBalance(selectedOrder) : 0;
+              const scrollToOrderDetail = () => {
+                orderDetailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              };
+
+              return (
+              <>
+              <div className={`grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)] ${selectedOrder ? 'pb-24 xl:pb-0' : ''}`}>
                 <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
-                  <h2 className="flex items-center gap-2 text-[15px] font-black">
-                    <PackageCheck className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden="true" />
-                    Mes commandes
-                  </h2>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h2 className="flex items-center gap-2 text-[15px] font-black">
+                      <PackageCheck className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden="true" />
+                      Mes commandes
+                    </h2>
+                    {orders.length > 0 && (
+                      <p className="text-[12px] font-semibold text-zinc-500 tabular-nums dark:text-zinc-400">
+                        {activeCount} en cours
+                        {readyCount > 0 ? ` · ${readyCount} prête${readyCount > 1 ? 's' : ''}` : ''}
+                        {totalRemaining > 0 ? ` · ${formatFCFA(totalRemaining)} dus` : ' · Tout soldé'}
+                      </p>
+                    )}
+                  </div>
 
                   {orders.length === 0 ? (
                     <p className="mt-4 rounded-2xl bg-zinc-50 px-4 py-5 text-center text-[13px] text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
-                      Aucune commande distante n’est encore visible pour les
-                      fiches liées à ce compte.
+                      Aucune commande pour le moment.
                     </p>
                   ) : (
                     <>
@@ -1813,7 +1832,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                             setOrderFilter('toutes');
                             setOrderQuery('');
                           }}
-                          className="font-bold text-blue-700 underline underline-offset-2 dark:text-teal-300"
+                          className="font-bold text-blue-700 underline underline-offset-2 dark:text-blue-300"
                         >
                           Réinitialiser
                         </button>
@@ -1899,9 +1918,14 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
 
                             <button
                               type="button"
-                              onClick={() => setSelectedOrderId(order.id)}
+                              onClick={() => {
+                                setSelectedOrderId(order.id);
+                                if (typeof window !== 'undefined' && window.innerWidth < 1280) {
+                                  requestAnimationFrame(scrollToOrderDetail);
+                                }
+                              }}
                               aria-pressed={selected}
-                              className={`${authSecondaryButtonClassName} mt-4`}
+                              className={`${authSecondaryButtonClassName} mt-4 min-h-11`}
                             >
                               <History className="h-4 w-4" aria-hidden="true" />
                               Voir l’historique
@@ -1915,7 +1939,10 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                   )}
                 </section>
 
-                <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
+                <section
+                  ref={orderDetailRef}
+                  className="scroll-mt-24 rounded-3xl border border-zinc-200 bg-white p-5 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900"
+                >
                   <h2 className="flex items-center gap-2 text-[15px] font-black">
                     <History className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden="true" />
                     Historique de suivi
@@ -1936,7 +1963,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                         <div className="mt-4 rounded-2xl bg-zinc-50 p-3.5 dark:bg-zinc-800">
                           <p className="flex items-center gap-2 text-[12.5px] font-black text-zinc-800 dark:text-zinc-100">
                             <Truck className="h-4 w-4" aria-hidden="true" />
-                            Logistique, séparée de la production
+                            Ramassage & livraison
                           </p>
                           <ul className="mt-2 space-y-2">
                             {selectedTasks.map((task) => (
@@ -1999,7 +2026,34 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                   )}
                 </section>
               </div>
-            )}
+
+              {selectedOrder && (
+                <div className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200 bg-white/95 px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] shadow-lg backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/95 xl:hidden">
+                  <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-[13px] font-black text-zinc-950 dark:text-zinc-50">
+                        {getTicketLabel(selectedOrder)} · {ORDER_STATUS_LABELS[selectedOrder.status]}
+                      </p>
+                      <p className="truncate text-[12px] font-semibold text-zinc-500 tabular-nums dark:text-zinc-400">
+                        {selectedRemaining > 0 ? `Reste ${formatFCFA(selectedRemaining)}` : 'Soldée'}
+                        {' · '}
+                        {getOrderProgressPercent(selectedOrder.status)} %
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={scrollToOrderDetail}
+                      className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-4 text-[13px] font-bold text-white transition hover:bg-blue-700 active:scale-[0.98] dark:bg-blue-400 dark:text-zinc-950 dark:hover:bg-blue-300"
+                    >
+                      <History className="h-4 w-4" aria-hidden="true" />
+                      Voir le suivi
+                    </button>
+                  </div>
+                </div>
+              )}
+              </>
+              );
+            })()}
           </>
         )}
           </div>

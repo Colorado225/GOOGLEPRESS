@@ -174,8 +174,8 @@ export const SubscriptionSection: React.FC = () => {
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-300">
               {trial.active
-                ? 'Pendant l’essai, les fonctions Pro sont ouvertes : espace client, tournées et carte, preuve de remise, rapports détaillés. À l’échéance, la formule Free reste utilisable avec ses plafonds.'
-                : 'L’essai est terminé : les plafonds Free s’appliquent. Choisissez une formule pour retrouver les fonctions Pro et lever les limites.'}
+                ? 'Fonctions Pro ouvertes pendant l’essai. Retour aux limites Free à l’échéance.'
+                : 'Essai terminé : limites Free actives. Choisissez une formule pour tout débloquer.'}
             </p>
           </div>
         )}
@@ -183,10 +183,10 @@ export const SubscriptionSection: React.FC = () => {
         <p className="mt-3 flex items-start gap-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/60 px-3 py-2 text-[11.5px] leading-relaxed text-zinc-600 dark:text-zinc-300">
           <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>
-            <strong className="font-bold">Aucun paiement n’est encaissé dans l’application.</strong>{' '}
+            <strong className="font-bold">Aucun paiement dans l’application.</strong>{' '}
             {live
-              ? 'Choisir une formule dépose une demande dans votre espace ; l’équipe l’active après paiement. La formule, la date d’essai et les plafonds sont lus dans la base, jamais dans le navigateur.'
-              : 'En démonstration locale, le choix ne change que cet appareil. Sur un compte réel, la demande est enregistrée dans la base et l’équipe l’active après paiement.'}
+              ? 'Votre demande est transmise à l’équipe pour activation.'
+              : 'Mode démo : choix enregistré sur cet appareil uniquement.'}
           </span>
         </p>
       </section>
@@ -240,7 +240,7 @@ export const SubscriptionSection: React.FC = () => {
                   {plan.label}
                 </h3>
                 {isCurrent && (
-                  <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                  <span className="rounded-full border border-blue-300 bg-blue-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-blue-700 dark:border-blue-700 dark:bg-blue-950 dark:text-blue-300">
                     Actuelle
                   </span>
                 )}
@@ -258,7 +258,7 @@ export const SubscriptionSection: React.FC = () => {
                 )}
               </p>
               {billing === 'yearly' && saving > 0 && (
-                <p className="mt-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                <p className="mt-1 text-[11px] font-semibold text-blue-700 dark:text-blue-400">
                   {formatXof(saving)} économisés par an
                 </p>
               )}
@@ -293,7 +293,7 @@ export const SubscriptionSection: React.FC = () => {
                     className="flex items-start gap-1.5 text-[11.5px] leading-snug text-zinc-700 dark:text-zinc-300"
                   >
                     <Check
-                      className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400"
                       aria-hidden="true"
                     />
                     <span>{feature}</span>
@@ -319,7 +319,7 @@ export const SubscriptionSection: React.FC = () => {
                 type="button"
                 disabled={isCurrent || requestPending}
                 onClick={() => void choose(plan)}
-                className={`mt-4 w-full rounded-lg px-3 py-2 text-[12.5px] font-bold transition-colors focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-100 ${
+                className={`mt-4 min-h-11 sm:min-h-10 w-full rounded-xl px-3 py-2 text-[12.5px] font-bold transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                   isCurrent
                     ? 'cursor-default border border-zinc-200 bg-zinc-100 text-zinc-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-500'
                     : plan.highlighted

@@ -99,11 +99,11 @@ const AUDIENCE_THEME: Record<AuthAudience, AudienceTheme> = {
   },
   customer: {
     label: 'Espace client',
-    dotClassName: 'bg-teal-300',
-    iconClassName: 'text-teal-200',
+    dotClassName: 'bg-blue-300',
+    iconClassName: 'text-blue-200',
     featureIconClassName:
-      'bg-teal-300/10 text-teal-200 ring-1 ring-inset ring-teal-200/25',
-    panelGlowClassName: 'bg-teal-300/20',
+      'bg-blue-300/10 text-blue-200 ring-1 ring-inset ring-blue-200/25',
+    panelGlowClassName: 'bg-blue-300/20',
     headline: (
       <>
         Votre linge, suivi
@@ -153,13 +153,13 @@ const BrandMark: React.FC<{
           compact ? 'h-9 w-9' : 'h-11 w-11'
         } ${
           onDark
-            ? 'bg-teal-400/15 ring-1 ring-inset ring-teal-300/30'
-            : 'bg-blue-600 dark:bg-teal-400'
+            ? 'bg-blue-400/15 ring-1 ring-inset ring-blue-300/30'
+            : 'bg-blue-600 dark:bg-blue-400'
         }`}
       >
         <Shirt
           className={`${compact ? 'h-4.5 w-4.5' : 'h-5 w-5'} ${
-            onDark ? 'text-teal-300' : 'text-white dark:text-zinc-950'
+            onDark ? 'text-blue-300' : 'text-white dark:text-zinc-950'
           }`}
           aria-hidden="true"
         />
@@ -443,11 +443,11 @@ const BrandPanel: React.FC<{ audience: AuthAudience }> = ({ audience }) => {
     <section className="relative hidden overflow-hidden bg-zinc-950 p-8 md:flex md:flex-col lg:p-10">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -left-24 -top-28 h-80 w-80 rounded-full bg-teal-500/15 blur-3xl"
+        className="pointer-events-none absolute -left-24 -top-28 h-80 w-80 rounded-full bg-blue-500/15 blur-3xl"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -bottom-28 -right-24 h-80 w-80 rounded-full bg-teal-600/10 blur-3xl"
+        className="pointer-events-none absolute -bottom-28 -right-24 h-80 w-80 rounded-full bg-blue-600/10 blur-3xl"
       />
 
       <div className="relative flex h-full flex-col">
@@ -456,7 +456,7 @@ const BrandPanel: React.FC<{ audience: AuthAudience }> = ({ audience }) => {
         <div className="mt-10">
           <p
             className={`text-[12px] font-semibold ${
-              audience === 'staff' ? 'text-amber-300' : 'text-teal-300'
+              audience === 'staff' ? 'text-amber-300' : 'text-blue-300'
             }`}
           >
             {theme.label}
@@ -510,13 +510,13 @@ const MobileBrandBar: React.FC<{ audience: AuthAudience }> = ({ audience }) => {
     <div className="relative overflow-hidden bg-zinc-950 px-5 py-4 md:hidden">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -right-10 -top-14 h-40 w-40 rounded-full bg-teal-500/20 blur-2xl"
+        className="pointer-events-none absolute -right-10 -top-14 h-40 w-40 rounded-full bg-blue-500/20 blur-2xl"
       />
       <div className="relative flex items-center justify-between gap-3">
         <BrandMark tone="dark" audience={audience} compact />
         <span
           className={`hidden shrink-0 text-[12px] font-semibold sm:inline ${
-            audience === 'staff' ? 'text-amber-300' : 'text-teal-300'
+            audience === 'staff' ? 'text-amber-300' : 'text-blue-300'
           }`}
         >
           {theme.label}
@@ -572,7 +572,7 @@ export const AuthShell: React.FC<AuthShellProps> = ({
                 className={`text-[12px] font-semibold ${
                   audience === 'staff'
                     ? 'text-amber-700 dark:text-amber-300'
-                    : 'text-teal-700 dark:text-teal-300'
+                    : 'text-blue-700 dark:text-blue-300'
                 }`}
               >
                 {theme.label}
@@ -741,7 +741,7 @@ export const AuthLoadingScreen: React.FC<{ label: string }> = ({ label }) => (
   <main className="flex min-h-screen flex-col items-center justify-center gap-5 bg-zinc-50 px-4 dark:bg-zinc-950">
     <BrandMark tone="light" audience="staff" />
     <p className="flex items-center gap-2.5 rounded-xl border border-zinc-200 bg-white px-5 py-3.5 text-[13px] font-medium text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
-      <Loader2 className="h-4 w-4 animate-spin text-blue-600 dark:text-teal-300" aria-hidden="true" />
+      <Loader2 className="h-4 w-4 animate-spin text-blue-600 dark:text-blue-300" aria-hidden="true" />
       <span role="status">{label}</span>
     </p>
   </main>

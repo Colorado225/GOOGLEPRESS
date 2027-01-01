@@ -126,7 +126,7 @@ export const CustomerSidebar: React.FC<CustomerSidebarProps> = ({
   const navContent = (
     <>
       <div className="flex items-center gap-3 px-1">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-[15px] font-black text-white shadow-md shadow-blue-600/25 dark:bg-teal-400 dark:text-zinc-950">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-[15px] font-black text-white shadow-md shadow-blue-600/25">
           P
         </span>
         <div className="min-w-0 flex-1">
@@ -151,7 +151,7 @@ export const CustomerSidebar: React.FC<CustomerSidebarProps> = ({
       <div className="mt-5 flex items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/70 px-3 py-3">
         <span
           aria-hidden="true"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-teal-400/15 text-[13px] font-black text-teal-300"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-500/20 text-[13px] font-black text-blue-300"
         >
           {getInitials(displayName)}
         </span>
@@ -176,7 +176,7 @@ export const CustomerSidebar: React.FC<CustomerSidebarProps> = ({
               aria-current={isActive ? 'page' : undefined}
               className={`group flex min-h-[46px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-[13.5px] transition ${
                 isActive
-                  ? 'bg-blue-600 font-bold text-white shadow-md shadow-blue-600/25 dark:bg-teal-400 dark:text-zinc-950 dark:shadow-none'
+                  ? 'bg-blue-600 font-bold text-white shadow-md shadow-blue-600/25'
                   : 'font-medium text-zinc-300 hover:bg-zinc-800/80 hover:text-white'
               }`}
             >
@@ -188,8 +188,8 @@ export const CustomerSidebar: React.FC<CustomerSidebarProps> = ({
                 <span
                   className={`inline-flex min-h-[20px] min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-black tabular-nums ${
                     isActive
-                      ? 'bg-white/25 text-white dark:bg-zinc-950/15 dark:text-zinc-950'
-                      : 'bg-teal-400/20 text-teal-300'
+                      ? 'bg-white/25 text-white'
+                      : 'bg-blue-500/25 text-blue-200'
                   }`}
                   title={badge.label}
                   aria-label={badge.label}
@@ -306,7 +306,7 @@ export const CustomerMobileTabs: React.FC<CustomerMobileTabsProps> = ({
               className={`inline-flex min-h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10.5px] font-black tabular-nums ${
                 isActive
                   ? 'bg-white/25 dark:bg-zinc-950/15'
-                  : 'bg-blue-600 text-white dark:bg-teal-400 dark:text-zinc-950'
+                  : 'bg-blue-600 text-white'
               }`}
               title={badge.label}
               aria-label={badge.label}
