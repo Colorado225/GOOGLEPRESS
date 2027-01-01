@@ -12,13 +12,8 @@ import {
   MapPin,
   ArrowLeft,
   ShoppingBag,
-  Users,
-  Star,
-  Wallet,
   Download,
   MessageCircle,
-  PackageCheck,
-  UserCheck,
   RefreshCw,
   Loader2,
   Building2,
@@ -28,7 +23,6 @@ import {
 import { Tabs } from '../common/Tabs';
 import { SegmentedControl } from '../common/SegmentedControl';
 import { Badge, TablePaginationFooter, type BadgeVariant } from '../common/DataTable';
-import { KpiCard } from '../common/ModuleCommon';
 import { usePagination } from '../../lib/pagination';
 import { Customer } from '../../types';
 import {
@@ -313,18 +307,30 @@ export const ClientsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* KPI compacts */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 mb-4">
-        <KpiCard label="Clients" value={String(customers.length)} hint="enregistrés" />
-        <KpiCard label="VIP & fidélité" value={String(loyalCount)} hint="remise active" tone="success" />
-        <KpiCard label="À relancer" value={String(readyCustomersCount)} hint="commande prête" />
-        <KpiCard
-          label="Soldes dus"
-          value={formatFCFA(totalDue)}
-          hint="à encaisser"
-          tone={totalDue > 0 ? 'warning' : 'default'}
-        />
-      </div>
+      {/* Bande de chiffres compacte : une ligne, sans cartes. */}
+      <dl
+        aria-label="Chiffres clés"
+        className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[12px] text-zinc-500 dark:text-zinc-400 tabular-nums"
+      >
+        <div className="flex items-baseline gap-1">
+          <dt className="inline">Clients</dt>
+          <dd className="font-bold text-zinc-900 dark:text-zinc-100">{customers.length}</dd>
+        </div>
+        <div className="flex items-baseline gap-1">
+          <dt className="inline">VIP</dt>
+          <dd className="font-bold text-emerald-700 dark:text-emerald-300">{loyalCount}</dd>
+        </div>
+        <div className="flex items-baseline gap-1">
+          <dt className="inline">À relancer</dt>
+          <dd className="font-bold text-zinc-900 dark:text-zinc-100">{readyCustomersCount}</dd>
+        </div>
+        <div className="flex items-baseline gap-1">
+          <dt className="inline">Soldes dus</dt>
+          <dd className={`font-bold ${totalDue > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-zinc-900 dark:text-zinc-100'}`}>
+            {formatFCFA(totalDue)}
+          </dd>
+        </div>
+      </dl>
 
       {/* Onglets par segment de clientèle */}
       <Tabs
@@ -333,11 +339,11 @@ export const ClientsPage: React.FC = () => {
         activeId={tab}
         onChange={setTab}
         tabs={[
-          { id: 'all', label: 'Tous les clients', icon: <Users className="w-4 h-4" aria-hidden="true" />, badge: searchedCustomers.length },
-          { id: 'loyalty', label: 'VIP & fidélité', icon: <Star className="w-4 h-4" aria-hidden="true" />, badge: countFor('loyalty') },
-          { id: 'ready', label: 'Prêts à retirer', icon: <PackageCheck className="w-4 h-4" aria-hidden="true" />, badge: countFor('ready') },
-          { id: 'due', label: 'Soldes dus', icon: <Wallet className="w-4 h-4" aria-hidden="true" />, badge: countFor('due') },
-          { id: 'requests', label: 'Demandes de liaison', icon: <UserCheck className="w-4 h-4" aria-hidden="true" />, badge: countFor('requests') },
+          { id: 'all', label: 'Tous', badge: searchedCustomers.length },
+          { id: 'loyalty', label: 'VIP', badge: countFor('loyalty') },
+          { id: 'ready', label: 'Prêts', badge: countFor('ready') },
+          { id: 'due', label: 'Dus', badge: countFor('due') },
+          { id: 'requests', label: 'Liaisons', badge: countFor('requests') },
         ]}
       />
 

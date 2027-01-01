@@ -22,6 +22,8 @@ export interface RemoteCatalogItem {
   unitPriceXof: number;
   unitLabel: string | null;
   description: string | null;
+  /** Miniature (data URL) de la photo du comptoir, ou `null`. */
+  imageUrl: string | null;
   sortOrder: number;
 }
 
@@ -118,12 +120,69 @@ export async function syncRemoteCatalog(
   if (error) throw new Error(error.message);
 
   const payload = (data ?? {}) as { synced_count?: unknown; deactivated_count?: unknown };
+
+  // Les miniatures sont facultatives : un échec ici n'annule pas la synchronisation
+  // des prix (le catalogue reste utilisable, sans photo côté client).
+  try {
+    await syncRemoteCatalogImages(shopId, shopSettings, resolved);
+  } catch {
+    // Volontairement silencieux : voir commentaire ci-dessus.
+  }
+
   return {
     shopId,
     syncedCount: typeof payload.synced_count === 'number' ? payload.synced_count : items.length,
     deactivatedCount:
       typeof payload.deactivated_count === 'number' ? payload.deactivated_count : 0,
   };
+}
+
+/** Taille max d'une miniature transmise (caractères de la data URL, cf. migration 20261101100000). */
+export const MAX_CATALOG_IMAGE_CHARS = 262144;
+
+/**
+ * Miniatures des vêtements personnalisés avec photo, par clé de catalogue
+ * (`pressing:<service>:<vêtement>`). Les photos trop lourdes sont ignorées.
+ */
+export const buildRemoteCatalogImages = (
+  shopSettings: ShopSettings
+): Array<{ legacy_key: string; image_url: string }> => {
+  const pressingKeys = new Set(
+    buildPressingCatalogEntries(getGarmentCatalog(shopSettings), shopSettings.pressing).map(
+      (entry) => entry.legacyKey
+    )
+  );
+  const images: Array<{ legacy_key: string; image_url: string }> = [];
+  for (const garment of shopSettings.customGarments) {
+    const image = garment.imageDataUrl;
+    if (!image || image.length > MAX_CATALOG_IMAGE_CHARS) continue;
+    for (const service of shopSettings.pressing.services) {
+      const legacyKey = `pressing:${service.id}:${garment.id}`;
+      if (pressingKeys.has(legacyKey)) {
+        images.push({ legacy_key: legacyKey, image_url: image });
+      }
+    }
+  }
+  return images;
+};
+
+/** Pousse les miniatures du comptoir vers le catalogue client (personnel habilité). */
+export async function syncRemoteCatalogImages(
+  shopId: string,
+  shopSettings: ShopSettings,
+  client?: Client | null
+): Promise<number> {
+  const resolved = requireSupabaseClient(client);
+  const images = buildRemoteCatalogImages(shopSettings);
+  if (images.length === 0) return 0;
+  // La RPC n'est pas dans les types générés tant que la migration n'est pas appliquée.
+  const { data, error } = await (
+    resolved as unknown as {
+      rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
+    }
+  ).rpc('set_service_catalog_images', { p_shop_id: shopId, p_images: images });
+  if (error) throw new Error(error.message);
+  return typeof data === 'number' ? data : 0;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -188,6 +247,7 @@ export async function listMyServiceCatalog(
       unitPriceXof: readNumber(raw, 'unit_price_xof'),
       unitLabel: readNullableString(raw, 'unit_label'),
       description: readNullableString(raw, 'description'),
+      imageUrl: readNullableString(raw, 'image_url'),
       sortOrder: readNumber(raw, 'sort_order'),
     };
   });

@@ -153,27 +153,32 @@ export async function createMyPickupRequest(
   return normalized;
 }
 
-export interface CreateMyPickupWithOrderInput extends CreateMyPickupRequestInput {
-  /** Vêtements/prestations déclarés pour le ramassage (prix lus côté serveur). */
-  lines: CreateRemoteOrderLineInput[];
-  /** Date et heure de retour souhaitées (le jour du ramassage ou plus tard). */
-  promisedAt: string;
-  deliveryDate: string;
-  deliveryTimeSlot: LogisticsTimeSlot;
+/** Ligne de linge déclarée par photo au comptoir virtuel : aucun prix. */
+export interface PickupDeclaredLineInput {
+  catalogItemId: string;
+  quantity: number;
+}
+
+export interface PickupDeclaredItem {
+  catalog_item_id: string;
+  name: string;
+  service_label: string;
+  service_category: string;
+  quantity: number;
+}
+
+export interface CreateMyPickupDeclarationInput extends CreateMyPickupRequestInput {
+  items: PickupDeclaredLineInput[];
 }
 
 /**
- * Ramassage avec vêtements déclarés : commande chiffrée par le serveur et
- * demande liée, créées dans une seule transaction (`create_my_pickup_with_order`,
- * migration 20261030200000). Aucun prix n'est accepté du navigateur : le
- * total figé (`declared_total_xof`) est celui de la commande serveur.
- *
- * Pas de repli silencieux : si la RPC n'est pas encore déployée sur cet
- * environnement, l'erreur est explicite et la sélection du client est
- * conservée (aucune demande sans commande n'est envoyée à sa place).
+ * Déclaration de ramassage SANS prix (migration 20261101100000, non appliquée
+ * tant que l'opérateur ne l'a pas validée). Le client indique les vêtements
+ * par photo et le type de prestation ; le pressing vérifie la demande puis
+ * envoie le reçu par la messagerie interne. Aucune commande n'est créée ici.
  */
-export async function createMyPickupWithOrder(
-  input: CreateMyPickupWithOrderInput,
+export async function createMyPickupDeclaration(
+  input: CreateMyPickupDeclarationInput,
   client?: Client | null
 ): Promise<RemotePickupRequest> {
   const resolved = requireSupabaseClient(client);
@@ -181,63 +186,64 @@ export async function createMyPickupWithOrder(
   if (idempotencyKey.length < 8 || idempotencyKey.length > 120) {
     throw new Error('Clé d’idempotence requise (8 à 120 caractères).');
   }
-  if (!input.lines || input.lines.length === 0) {
+  if (!input.items || input.items.length === 0) {
     throw new Error('Sélectionnez au moins un vêtement pour le ramassage.');
   }
 
   const location = normalizePickupLocation(input.location ?? null);
-  const lines = input.lines.map((line) => ({
-    catalogItemId: line.catalogItemId ?? null,
-    legacyKey: line.legacyKey ?? null,
-    quantity: line.quantity,
-    color: line.color?.trim() || null,
-    serviceType: line.serviceType?.trim() || null,
-    isExpress: line.isExpress ?? null,
+  const items = input.items.map((item) => ({
+    catalog_item_id: item.catalogItemId,
+    quantity: item.quantity,
   })) as unknown as Json;
 
-  const { data, error } = await resolved.rpc(
-    'create_my_pickup_with_order',
-    {
-      p_shop_id: input.shopId,
-      p_customer_id: input.customerId,
-      p_lines: lines,
-      p_promised_at: input.promisedAt,
-      p_delivery_date: input.deliveryDate,
-      p_delivery_time_slot: input.deliveryTimeSlot,
-      p_address: input.address.trim(),
-      p_address_details: input.addressDetails?.trim() || null,
-      p_requested_date: input.requestedDate,
-      p_requested_time_slot: input.requestedTimeSlot,
-      p_estimated_bags: input.estimatedBags ?? null,
-      p_instructions: input.instructions?.trim() || null,
-      p_idempotency_key: idempotencyKey,
-      p_location_latitude: location?.latitude ?? null,
-      p_location_longitude: location?.longitude ?? null,
-      p_location_accuracy_m: location?.accuracyM ?? null,
-      p_location_source: location?.source ?? null,
-      p_location_recorded_at: location?.capturedAt ?? null,
-    } as never,
-  ) as unknown as {
-    data: Tables<'pickup_requests'> | null;
-    error: { code?: string; message: string } | null;
-  };
-
-  if (error) {
-    if (isMissingRpcFunctionError(error)) {
-      throw new Error(
-        'Le ramassage avec déclaration de vêtements n’est pas encore activé pour cette agence. Votre sélection est conservée : réessayez plus tard ou contactez le pressing.',
-      );
+  const { data, error } = await (
+    resolved as unknown as {
+      rpc: (
+        fn: string,
+        args: Record<string, unknown>
+      ) => Promise<{ data: Tables<'pickup_requests'> | null; error: { message: string } | null }>;
     }
-    throw new Error(error.message);
-  }
-  if (!data) throw new Error('La demande de ramassage n’a renvoyé aucun résultat.');
-  const normalized = normalizePickupRequest(data);
-  if (!normalized) throw new Error('La demande renvoyée par Supabase est invalide.');
-  if (!normalized.declared_order_id) {
-    throw new Error('La commande déclarée n’a pas été liée à la demande. Contactez le pressing.');
-  }
-  return normalized;
+  ).rpc('create_my_pickup_declaration', {
+    p_shop_id: input.shopId,
+    p_customer_id: input.customerId,
+    p_items: items,
+    p_address: input.address.trim(),
+    p_address_details: input.addressDetails?.trim() || null,
+    p_requested_date: input.requestedDate,
+    p_requested_time_slot: input.requestedTimeSlot,
+    p_estimated_bags: input.estimatedBags ?? null,
+    p_instructions: input.instructions?.trim() || null,
+    p_idempotency_key: idempotencyKey,
+    p_location_latitude: location?.latitude ?? null,
+    p_location_longitude: location?.longitude ?? null,
+    p_location_accuracy_m: location?.accuracyM ?? null,
+    p_location_source: location?.source ?? null,
+    p_location_recorded_at: location?.capturedAt ?? null,
+  });
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error('Réponse de demande de ramassage invalide.');
+  return data as RemotePickupRequest;
 }
+
+/** Lignes déclarées d'une demande (sans prix), lues depuis `declared_items`. */
+export const readPickupDeclaredItems = (request: object): PickupDeclaredItem[] => {
+  // `declared_items` n'est pas encore dans les types générés (migration non appliquée).
+  const raw = (request as { declared_items?: unknown }).declared_items;
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry) => {
+    if (typeof entry !== 'object' || entry === null) return [];
+    const record = entry as Record<string, unknown>;
+    return [
+      {
+        catalog_item_id: String(record.catalog_item_id ?? ''),
+        name: String(record.name ?? 'Vêtement'),
+        service_label: String(record.service_label ?? 'Prestation'),
+        service_category: String(record.service_category ?? ''),
+        quantity: Number(record.quantity ?? 0),
+      },
+    ];
+  });
+};
 
 export type PickupTimelineStepId = 'sent' | 'confirmed' | 'preparing' | 'ready';
 

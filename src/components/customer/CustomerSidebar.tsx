@@ -10,7 +10,6 @@ import {
   Menu,
   RadioTower,
   RefreshCw,
-  Shirt,
   Truck,
   UserRound,
   X,
@@ -32,7 +31,6 @@ import {
 const SECTION_ICONS: Record<CustomerSectionId, React.ReactNode> = {
   accueil: <House className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />,
   commandes: <PackageCheck className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />,
-  'nouvelle-commande': <Shirt className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />,
   ramassage: <Truck className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />,
   pressings: <Building2 className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />,
   messages: <MessageCircle className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />,

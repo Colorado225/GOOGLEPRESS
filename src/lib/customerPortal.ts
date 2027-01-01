@@ -15,7 +15,6 @@ import type { OrderStatus } from '../types';
 export type CustomerSectionId =
   | 'accueil'
   | 'commandes'
-  | 'nouvelle-commande'
   | 'ramassage'
   | 'pressings'
   | 'messages'
@@ -47,13 +46,6 @@ export const CUSTOMER_SECTIONS: readonly CustomerSectionDefinition[] = [
     description: 'Suivez l’avancement de chaque dépôt, de la réception à la remise.',
     title: 'Mes commandes',
     path: '/client/commandes',
-  },
-  {
-    id: 'nouvelle-commande',
-    label: 'Nouvelle commande',
-    description: 'Composez votre déclaration de linge depuis le catalogue de votre pressing.',
-    title: 'Nouvelle commande',
-    path: '/client/nouvelle-commande',
   },
   {
     id: 'ramassage',

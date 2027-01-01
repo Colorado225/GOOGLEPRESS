@@ -22,7 +22,6 @@ import {
   Save,
   Search,
   ShieldCheck,
-  Shirt,
   Truck,
   UserRound,
   Wallet,
@@ -125,7 +124,7 @@ import {
   type AuthNavigate,
 } from '../auth/AuthShell';
 import type { LogisticsTaskStatus, LogisticsTimeSlot, OrderStatus } from '../../types';
-import { CustomerServicesPanel } from './CustomerServicesPanel';
+import { CustomerPickupPanel } from './CustomerPickupPanel';
 import {
   CustomerMessagesPanel,
   type CustomerOrderFocus,
@@ -1031,11 +1030,6 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
 
                 {/* Actions rapides vers les autres sections d'activité. */}
                 <section aria-label="Actions rapides" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                  <button type="button" onClick={() => goToSection('nouvelle-commande')} className="rounded-3xl bg-[#0b111a] p-4 text-left text-white shadow-md transition hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-zinc-200">
-                    <Shirt className="h-5 w-5" aria-hidden="true" />
-                    <p className="mt-2 text-[13.5px] font-black leading-tight">Déclarer un linge</p>
-                    <p className="mt-0.5 text-[11.5px] opacity-70">Nouvelle commande</p>
-                  </button>
                   <button type="button" onClick={() => goToSection('ramassage')} className="rounded-3xl bg-[#0b111a] p-4 text-left text-white shadow-md transition hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-zinc-200">
                     <Truck className="h-5 w-5" aria-hidden="true" />
                     <p className="mt-2 text-[13.5px] font-black leading-tight">Demander un ramassage</p>
@@ -1717,33 +1711,23 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
               </section>
             )}
 
-            {/* Une seule instance, toujours montée : panier et point GPS
-                survivent au changement d'onglet ; seule la vue affichée
-                suit la section (masquée hors nouvelle-commande/ramassage). */}
-            {links.length > 0 && (
-              <div className={section === 'nouvelle-commande' || section === 'ramassage' ? '' : 'hidden'}>
-                <CustomerServicesPanel
-                  links={links}
-                  customers={customers}
-                  shops={shops}
-                  view={section === 'ramassage' ? 'pickup' : 'order'}
-                  onOrderCreated={(order) => {
-                    setSelectedOrderId(order.id);
-                    goToSection('commandes');
-                  }}
-                  onRefresh={() => void loadAccount(false, false)}
-                />
-              </div>
+            {links.length > 0 && section === 'ramassage' && (
+              <CustomerPickupPanel
+                links={links}
+                customers={customers}
+                shops={shops}
+                onRefresh={() => void loadAccount(false, false)}
+              />
             )}
 
-            {links.length === 0 && (section === 'nouvelle-commande' || section === 'ramassage') && (
+            {links.length === 0 && section === 'ramassage' && (
               <section className="rounded-3xl border border-dashed border-amber-300 bg-amber-50 p-6 text-center shadow-2xs dark:border-amber-800 dark:bg-amber-950/40">
                 <Truck className="mx-auto h-8 w-8 text-amber-400 dark:text-amber-300" aria-hidden="true" />
                 <h2 className="mt-3 text-[15px] font-black text-amber-950 dark:text-amber-100">
                   Rattachez d’abord votre pressing
                 </h2>
                 <p className="mx-auto mt-1.5 max-w-md text-[13px] leading-relaxed text-amber-900 dark:text-amber-100">
-                  Pour déclarer un linge ou demander un ramassage, votre compte doit
+                  Pour demander un ramassage à domicile, votre compte doit
                   être relié à la fiche client de votre pressing.
                 </p>
                 <button

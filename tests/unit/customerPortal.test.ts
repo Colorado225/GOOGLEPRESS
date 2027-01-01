@@ -26,11 +26,10 @@ const sampleOrders: CustomerOrderFilterable[] = [
 ];
 
 describe('customerPortal sections (barre latérale)', () => {
-  it('expose les huit sections d’activité dans l’ordre du menu', () => {
+  it('expose les sept sections d’activité dans l’ordre du menu', () => {
     expect(CUSTOMER_SECTIONS.map((section) => section.id)).toEqual([
       'accueil',
       'commandes',
-      'nouvelle-commande',
       'ramassage',
       'pressings',
       'messages',
@@ -44,7 +43,6 @@ describe('customerPortal sections (barre latérale)', () => {
     expect(new Set(paths).size).toBe(paths.length);
     expect(customerPathForSection('accueil')).toBe('/client');
     expect(customerPathForSection('commandes')).toBe('/client/commandes');
-    expect(customerPathForSection('nouvelle-commande')).toBe('/client/nouvelle-commande');
     expect(customerPathForSection('ramassage')).toBe('/client/ramassage');
     expect(customerPathForSection('pressings')).toBe('/client/pressings');
     expect(customerPathForSection('notifications')).toBe('/client/notifications');

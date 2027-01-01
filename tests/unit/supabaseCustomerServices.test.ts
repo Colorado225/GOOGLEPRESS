@@ -1,11 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   createMyPickupRequest,
-  createMyPickupWithOrder,
   getPickupTimelineSteps,
   pickupRequestGeoPoint,
   type CreateMyPickupRequestInput,
-  type CreateMyPickupWithOrderInput,
   type RemotePickupRequest,
 } from '../../src/lib/supabaseCustomerServices';
 import type { Tables } from '../../src/lib/database.types';
@@ -215,108 +213,6 @@ describe('supabaseCustomerServices — pickupRequestGeoPoint', () => {
     );
     expect(point?.accuracyM).toBeUndefined();
     expect(point?.source).toBe('manual');
-  });
-});
-
-describe('supabaseCustomerServices — createMyPickupWithOrder (ramassage avec vêtements)', () => {
-  const withOrderInput: CreateMyPickupWithOrderInput = {
-    ...baseInput,
-    lines: [
-      { legacyKey: 'pressing:lavage:c1', quantity: 2 },
-      { legacyKey: 'pressing:lavage:kilo', quantity: 1.5 },
-    ],
-    promisedAt: '2027-01-05T12:00:00',
-    deliveryDate: '2027-01-05',
-    deliveryTimeSlot: '14:00-16:00',
-  };
-  const declaredRow = () =>
-    pickupRow({
-      declared_order_id: '55555555-5555-4555-8555-555555555555',
-      declared_total_xof: 7060,
-      declared_ticket_label: '#TK-42',
-      declared_lines_count: 2,
-    });
-
-  it('envoie lignes, retour souhaité et GPS structuré à la RPC transactionnelle, en un seul appel', async () => {
-    const { client, rpc } = fakeClient([
-      {
-        data: pickupRow({
-          location_latitude: LOCATION.latitude,
-          location_longitude: LOCATION.longitude,
-          ...{
-            declared_order_id: '55555555-5555-4555-8555-555555555555',
-            declared_total_xof: 7060,
-            declared_ticket_label: '#TK-42',
-            declared_lines_count: 2,
-          },
-        } as Partial<Tables<'pickup_requests'>>),
-        error: null,
-      },
-    ]);
-
-    const created = await createMyPickupWithOrder({ ...withOrderInput, location: LOCATION }, client);
-
-    expect(created.declared_total_xof).toBe(7060);
-    expect(created.declared_ticket_label).toBe('#TK-42');
-    expect(rpc).toHaveBeenCalledTimes(1);
-    expect(rpc.mock.calls[0]?.[0]).toBe('create_my_pickup_with_order');
-    const args = rpcArgsAt(rpc, 0);
-    expect(args.p_delivery_date).toBe('2027-01-05');
-    expect(args.p_delivery_time_slot).toBe('14:00-16:00');
-    expect(args.p_promised_at).toBe('2027-01-05T12:00:00');
-    expect(args.p_location_latitude).toBe(LOCATION.latitude);
-    expect(args.p_location_source).toBe('device');
-    const lines = args.p_lines as Array<Record<string, unknown>>;
-    expect(lines).toHaveLength(2);
-    expect(lines[0]).toMatchObject({ legacyKey: 'pressing:lavage:c1', quantity: 2 });
-    expect(lines[1]).toMatchObject({ legacyKey: 'pressing:lavage:kilo', quantity: 1.5 });
-    // Aucun prix ne transite côté navigateur.
-    expect(lines[0]).not.toHaveProperty('unitPrice');
-  });
-
-  it('sans GPS, transmet des paramètres null (demande manuelle liée)', async () => {
-    const { client, rpc } = fakeClient([{ data: declaredRow(), error: null }]);
-
-    await createMyPickupWithOrder({ ...withOrderInput, location: null }, client);
-
-    const args = rpcArgsAt(rpc, 0);
-    expect(args.p_location_latitude).toBeNull();
-    expect(args.p_location_longitude).toBeNull();
-    expect(args.p_location_source).toBeNull();
-    expect(args.p_location_recorded_at).toBeNull();
-  });
-
-  it('RPC absente (PGRST202) : erreur claire, aucun repli vers la demande simple', async () => {
-    const { client, rpc } = fakeClient([
-      {
-        data: null,
-        error: {
-          code: 'PGRST202',
-          message: 'Could not find the function public.create_my_pickup_with_order in the schema cache',
-        },
-      },
-    ]);
-
-    await expect(createMyPickupWithOrder(withOrderInput, client)).rejects.toThrow(
-      /pas encore activé/i,
-    );
-    expect(rpc).toHaveBeenCalledTimes(1);
-    expect(rpc.mock.calls[0]?.[0]).toBe('create_my_pickup_with_order');
-  });
-
-  it('propage les erreurs serveur (validation, catalogue)', async () => {
-    const { client } = fakeClient([
-      { data: null, error: { code: '23503', message: 'Prestation absente ou inactive dans le catalogue de cette agence' } },
-    ]);
-    await expect(createMyPickupWithOrder(withOrderInput, client)).rejects.toThrow(/absente ou inactive/i);
-  });
-
-  it('refuse une déclaration sans vêtement avant tout appel réseau', async () => {
-    const { client, rpc } = fakeClient([]);
-    await expect(
-      createMyPickupWithOrder({ ...withOrderInput, lines: [] }, client),
-    ).rejects.toThrow(/au moins un vêtement/i);
-    expect(rpc).not.toHaveBeenCalled();
   });
 });
 
