@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js';
 import {
   AlertCircle,
+  ArrowRight,
   Ban,
   Bell,
   Building2,
@@ -20,6 +21,7 @@ import {
   Save,
   Search,
   ShieldCheck,
+  Shirt,
   Truck,
   UserRound,
   Wallet,
@@ -29,6 +31,7 @@ import { Badge, type BadgeVariant } from '../common/DataTable';
 import { formatFCFA } from '../../data/demoData';
 import { formatLongDateTime, formatPromisedLong, parseStoredDateTime } from '../../lib/dates';
 import {
+  buildCustomerPathWithPressing,
   clearPendingInvitationToken,
   clearPendingPressingSlug,
   CUSTOMER_LOGIN_PATH,
@@ -99,6 +102,20 @@ import {
   type RemoteShop,
   type RemoteTrackingRealtimeStatus,
 } from '../../lib/supabaseOrders';
+import {
+  CUSTOMER_ORDER_FILTERS,
+  customerPathForSection,
+  filterCustomerOrders,
+  getCustomerSection,
+  summarizeCustomerOrders,
+  type CustomerOrderFilter,
+  type CustomerSectionId,
+} from '../../lib/customerPortal';
+import {
+  CustomerMobileHeader,
+  CustomerMobileTabs,
+  CustomerSidebar,
+} from './CustomerSidebar';
 import {
   AuthAlert,
   authInputClassName,
@@ -188,11 +205,14 @@ const formatTaskSchedule = (task: RemoteLogisticsTask): string =>
 interface CustomerAccountPageProps {
   session: Session;
   onNavigate: AuthNavigate;
+  /** Section active, lue dans l'URL par le portail client. */
+  section: CustomerSectionId;
 }
 
 export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
   session,
   onNavigate,
+  section,
 }) => {
   const [profile, setProfile] = useState<CustomerProfile | null>(null);
   const [links, setLinks] = useState<CustomerAccountLink[]>([]);
@@ -216,6 +236,10 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
   const [profilePhone, setProfilePhone] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [orderQuery, setOrderQuery] = useState('');
+  const [orderFilter, setOrderFilter] = useState<CustomerOrderFilter>('toutes');
+  const [notifFilter, setNotifFilter] = useState<'toutes' | 'non-lues'>('toutes');
   const [linkRequests, setLinkRequests] = useState<MyCustomerLinkRequest[]>([]);
   const [pressingInput, setPressingInput] = useState<string>(() => {
     if (typeof window === 'undefined') return '';
@@ -407,6 +431,13 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
       setPressingInput(urlSlug);
       setShowNewRequestForm(true);
       void handleLookupPressing(urlSlug);
+      // La demande de rattachement vit désormais dans la section
+      // « Mes pressings » : on y amène le client dès l'ouverture du lien,
+      // en conservant le slug dans l'URL.
+      onNavigate(
+        buildCustomerPathWithPressing(customerPathForSection('pressings'), urlSlug),
+        { replace: true }
+      );
       return;
     }
     const storedSlug = readPendingPressingSlug();
@@ -417,8 +448,9 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
       setPressingInput(storedSlug);
       setShowNewRequestForm(true);
       void handleLookupPressing(storedSlug);
+      onNavigate(customerPathForSection('pressings'), { replace: true });
     }
-  }, [handleLookupPressing]);
+  }, [handleLookupPressing, onNavigate]);
 
   const selectedOrder = useMemo(
     () => orders.find((order) => order.id === selectedOrderId) ?? null,
@@ -495,6 +527,71 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
   const unreadNotificationsCount = useMemo(
     () => countUnreadNotifications(notifications),
     [notifications]
+  );
+
+  const activeSection = getCustomerSection(section);
+  const realtimeVariant: 'success' | 'destructive' | 'warning' =
+    realtimeStatus === 'subscribed'
+      ? 'success'
+      : realtimeStatus === 'error'
+        ? 'destructive'
+        : 'warning';
+
+  // Commandes enrichies pour la recherche et les filtres de la section
+  // « Mes commandes » : solde restant et texte recherchable réels.
+  const enrichedOrders = useMemo(
+    () =>
+      orders.map((order) => ({
+        order,
+        status: order.status,
+        remainingXof: getRemainingBalance(order),
+        searchText: `${getTicketLabel(order)} ${getLinesSummary(order)} ${
+          shopsById.get(order.shop_id)?.name ?? ''
+        } ${ORDER_STATUS_LABELS[order.status]}`,
+      })),
+    [orders, shopsById]
+  );
+
+  const ordersSummary = useMemo(
+    () => summarizeCustomerOrders(enrichedOrders),
+    [enrichedOrders]
+  );
+
+  const filteredOrders = useMemo(
+    () => filterCustomerOrders(enrichedOrders, orderFilter, orderQuery).map((entry) => entry.order),
+    [enrichedOrders, orderFilter, orderQuery]
+  );
+
+  const orderFilterCounts = useMemo(() => {
+    const counts = {} as Record<CustomerOrderFilter, number>;
+    for (const filter of CUSTOMER_ORDER_FILTERS) {
+      counts[filter.id] = filterCustomerOrders(enrichedOrders, filter.id, '').length;
+    }
+    return counts;
+  }, [enrichedOrders]);
+
+  const visibleNotifications = useMemo(
+    () =>
+      notifFilter === 'non-lues'
+        ? notifications.filter((item) => item.status !== 'read')
+        : notifications,
+    [notifications, notifFilter]
+  );
+
+  const goToSection = useCallback(
+    (nextSection: CustomerSectionId) => {
+      setMobileMenuOpen(false);
+      if (nextSection !== section) onNavigate(customerPathForSection(nextSection));
+    },
+    [onNavigate, section]
+  );
+
+  const goToOrder = useCallback(
+    (orderId: string) => {
+      setSelectedOrderId(orderId);
+      goToSection('commandes');
+    },
+    [goToSection]
   );
 
   const handleMarkNotificationRead = async (deliveryId: string) => {
@@ -592,7 +689,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
       return;
     }
     if (!profile?.phone_e164) {
-      setError('Enregistrez d’abord votre numéro de téléphone dans « Mes coordonnées » avant d’envoyer une demande.');
+      setError('Enregistrez d’abord votre numéro de téléphone dans « Mon compte » avant d’envoyer une demande.');
       return;
     }
 
@@ -657,64 +754,81 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
 
   return (
     <main className="min-h-screen bg-[#f4f4f5] text-zinc-950 dark:bg-zinc-950 dark:text-zinc-50">
-      <header className="border-b border-zinc-200 bg-white/95 dark:border-zinc-800 dark:bg-zinc-900/95">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#09090b] text-lg font-black text-white dark:bg-zinc-100 dark:text-zinc-950">
-              P
-            </span>
-            <div>
-              <p className="text-[15px] font-black leading-tight">PressingPro CI</p>
-              <p className="text-[12px] text-zinc-500 dark:text-zinc-400">Mon espace client</p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge
-              variant={
-                realtimeStatus === 'subscribed'
-                  ? 'success'
-                  : realtimeStatus === 'error'
-                    ? 'destructive'
-                    : 'warning'
-              }
-            >
-              <RadioTower className="h-3.5 w-3.5" aria-hidden="true" />
-              {REALTIME_LABELS[realtimeStatus]}
-            </Badge>
-            <button
-              type="button"
-              onClick={() => {
-                void loadAccount(true, true);
-                setEventsRefreshKey((key) => key + 1);
-              }}
-              disabled={loading}
-              className={authSecondaryButtonClassName}
-            >
-              {loading ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              )}
-              Actualiser
-            </button>
-            <button
-              type="button"
-              onClick={() => void signOut()}
-              disabled={signingOut}
-              className={authSecondaryButtonClassName}
-            >
-              {signingOut ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <LogOut className="h-4 w-4" aria-hidden="true" />
-              )}
-              Se déconnecter
-            </button>
-          </div>
-        </div>
-      </header>
+      <div className="flex min-h-screen w-full items-stretch">
+        <CustomerSidebar
+          displayName={accountDisplayName}
+          email={session.user.email ?? null}
+          section={section}
+          badges={{
+            notificationsUnread: unreadNotificationsCount,
+            pendingLinkRequests: pendingRequests.length,
+            readyOrders: ordersSummary.pretes,
+          }}
+          realtimeLabel={REALTIME_LABELS[realtimeStatus]}
+          onSelectSection={goToSection}
+          onRefresh={() => {
+            void loadAccount(true, true);
+            setEventsRefreshKey((key) => key + 1);
+          }}
+          refreshing={loading}
+          onSignOut={() => void signOut()}
+          signingOut={signingOut}
+          mobileOpen={mobileMenuOpen}
+          onCloseMobile={() => setMobileMenuOpen(false)}
+        />
 
-      <div className="mx-auto w-full max-w-6xl space-y-4 px-4 py-6 sm:px-6">
+        <div className="min-w-0 flex-1">
+          <div className="mx-auto w-full max-w-5xl space-y-4 px-4 pb-10 sm:px-6">
+            <CustomerMobileHeader
+              displayName={accountDisplayName}
+              realtimeLabel={REALTIME_LABELS[realtimeStatus]}
+              realtimeVariant={realtimeVariant}
+              onOpenMenu={() => setMobileMenuOpen(true)}
+            />
+            <CustomerMobileTabs
+              section={section}
+              badges={{
+                notificationsUnread: unreadNotificationsCount,
+                pendingLinkRequests: pendingRequests.length,
+                readyOrders: ordersSummary.pretes,
+              }}
+              onSelectSection={goToSection}
+            />
+
+            <div className="flex flex-wrap items-start justify-between gap-3 pt-4 lg:pt-6">
+              <div className="min-w-0">
+                <h1 className="text-[22px] font-black tracking-tight sm:text-[26px]">
+                  {activeSection.label}
+                </h1>
+                <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+                  {activeSection.description}
+                </p>
+              </div>
+              <div className="hidden flex-wrap items-center gap-2 lg:flex">
+                <Badge variant={realtimeVariant}>
+                  <RadioTower className="h-3.5 w-3.5" aria-hidden="true" />
+                  {REALTIME_LABELS[realtimeStatus]}
+                </Badge>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void loadAccount(true, true);
+                    setEventsRefreshKey((key) => key + 1);
+                  }}
+                  disabled={loading}
+                  className={authSecondaryButtonClassName}
+                >
+                  {loading ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  Actualiser
+                </button>
+              </div>
+            </div>
+
+        {section === 'accueil' && (
         <section className="rounded-3xl bg-[#09090b] p-6 text-white shadow-xl shadow-zinc-950/10">
           <p className="text-[12px] font-black uppercase tracking-[0.18em] text-teal-300">
             Bienvenue
@@ -749,6 +863,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
             )}
           </div>
         </section>
+        )}
 
         {error ? <AuthAlert tone="error">{error}</AuthAlert> : null}
         {message ? <AuthAlert tone="success">{message}</AuthAlert> : null}
@@ -760,7 +875,258 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
           </p>
         ) : (
           <>
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(320px,0.8fr)_minmax(0,1.2fr)]">
+            {section === 'accueil' && (
+              <div className="space-y-4">
+                {/* Indicateurs : calculés uniquement sur les commandes
+                    visibles des fiches liées (aucun chiffre d'exemple). */}
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrderFilter('en-cours');
+                      goToSection('commandes');
+                    }}
+                    className="rounded-3xl border border-zinc-200 bg-white p-4 text-left shadow-2xs transition hover:border-blue-300 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-teal-400/60"
+                  >
+                    <PackageCheck className="h-5 w-5 text-blue-700 dark:text-teal-300" aria-hidden="true" />
+                    <p className="mt-2 text-[22px] font-black tabular-nums leading-none">{ordersSummary.enCours}</p>
+                    <p className="mt-1 text-[12px] font-semibold text-zinc-500 dark:text-zinc-400">Commande(s) en cours</p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrderFilter('pretes');
+                      goToSection('commandes');
+                    }}
+                    className="rounded-3xl border border-zinc-200 bg-white p-4 text-left shadow-2xs transition hover:border-blue-300 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-teal-400/60"
+                  >
+                    <CheckCircle2 className="h-5 w-5 text-teal-600 dark:text-teal-300" aria-hidden="true" />
+                    <p className="mt-2 text-[22px] font-black tabular-nums leading-none">{ordersSummary.pretes}</p>
+                    <p className="mt-1 text-[12px] font-semibold text-zinc-500 dark:text-zinc-400">Prête(s) à retirer</p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrderFilter('a-payer');
+                      goToSection('commandes');
+                    }}
+                    className="rounded-3xl border border-zinc-200 bg-white p-4 text-left shadow-2xs transition hover:border-blue-300 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-teal-400/60"
+                  >
+                    <Wallet className="h-5 w-5 text-amber-600 dark:text-amber-300" aria-hidden="true" />
+                    <p className="mt-2 text-[16px] font-black tabular-nums leading-tight">{formatFCFA(ordersSummary.resteAPayerXof)}</p>
+                    <p className="mt-1 text-[12px] font-semibold text-zinc-500 dark:text-zinc-400">
+                      Reste à payer{ordersSummary.aPayerCount > 0 ? ` · ${ordersSummary.aPayerCount} commande(s)` : ''}
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => goToSection('notifications')}
+                    className="rounded-3xl border border-zinc-200 bg-white p-4 text-left shadow-2xs transition hover:border-blue-300 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-teal-400/60"
+                  >
+                    <Bell className="h-5 w-5 text-blue-700 dark:text-teal-300" aria-hidden="true" />
+                    <p className="mt-2 text-[22px] font-black tabular-nums leading-none">{unreadNotificationsCount}</p>
+                    <p className="mt-1 text-[12px] font-semibold text-zinc-500 dark:text-zinc-400">Notification(s) non lue(s)</p>
+                  </button>
+                </div>
+
+                {/* À faire maintenant : déduit des données réelles du compte. */}
+                <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
+                  <h2 className="flex items-center gap-2 text-[15px] font-black">
+                    <Clock3 className="h-5 w-5 text-blue-700 dark:text-teal-300" aria-hidden="true" />
+                    À faire maintenant
+                  </h2>
+                  <ul className="mt-3 space-y-2">
+                    {!profile?.phone_e164 && (
+                      <li>
+                        <button type="button" onClick={() => goToSection('compte')} className="flex w-full items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-left text-[13px] transition hover:bg-amber-100/70 dark:border-amber-800 dark:bg-amber-950/40 dark:hover:bg-amber-950/60">
+                          <Phone className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+                          <span className="flex-1 font-semibold text-amber-950 dark:text-amber-100">Enregistrez votre numéro de téléphone pour vous rattacher à un pressing.</span>
+                          <ArrowRight className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+                        </button>
+                      </li>
+                    )}
+                    {links.length === 0 && (
+                      <li>
+                        <button type="button" onClick={() => goToSection('pressings')} className="flex w-full items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-left text-[13px] transition hover:bg-amber-100/70 dark:border-amber-800 dark:bg-amber-950/40 dark:hover:bg-amber-950/60">
+                          <Building2 className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+                          <span className="flex-1 font-semibold text-amber-950 dark:text-amber-100">Rattachez votre pressing pour retrouver vos commandes.</span>
+                          <ArrowRight className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+                        </button>
+                      </li>
+                    )}
+                    {pendingRequests.length > 0 && (
+                      <li>
+                        <button type="button" onClick={() => goToSection('pressings')} className="flex w-full items-center gap-3 rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-left text-[13px] transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700/60">
+                          <Clock3 className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-300" aria-hidden="true" />
+                          <span className="flex-1 font-semibold text-zinc-800 dark:text-zinc-100">{pendingRequests.length} demande(s) de rattachement en cours de vérification.</span>
+                          <ArrowRight className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden="true" />
+                        </button>
+                      </li>
+                    )}
+                    {ordersSummary.pretes > 0 && (
+                      <li>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOrderFilter('pretes');
+                            goToSection('commandes');
+                          }}
+                          className="flex w-full items-center gap-3 rounded-2xl border border-teal-200 bg-teal-50 px-3.5 py-3 text-left text-[13px] transition hover:bg-teal-100/70 dark:border-teal-800 dark:bg-teal-950/30 dark:hover:bg-teal-950/50"
+                        >
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-teal-700 dark:text-teal-300" aria-hidden="true" />
+                          <span className="flex-1 font-semibold text-teal-950 dark:text-teal-100">{ordersSummary.pretes} commande(s) prête(s) à retirer chez le pressing.</span>
+                          <ArrowRight className="h-4 w-4 shrink-0 text-teal-700 dark:text-teal-300" aria-hidden="true" />
+                        </button>
+                      </li>
+                    )}
+                    {ordersSummary.aPayerCount > 0 && (
+                      <li>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOrderFilter('a-payer');
+                            goToSection('commandes');
+                          }}
+                          className="flex w-full items-center gap-3 rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-left text-[13px] transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700/60"
+                        >
+                          <Wallet className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-300" aria-hidden="true" />
+                          <span className="flex-1 font-semibold text-zinc-800 dark:text-zinc-100">Solde restant : {formatFCFA(ordersSummary.resteAPayerXof)} sur {ordersSummary.aPayerCount} commande(s).</span>
+                          <ArrowRight className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden="true" />
+                        </button>
+                      </li>
+                    )}
+                    {profile?.phone_e164 && links.length > 0 && pendingRequests.length === 0 && ordersSummary.pretes === 0 && ordersSummary.aPayerCount === 0 && (
+                      <li className="flex items-center gap-3 rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-[13px] dark:border-zinc-700 dark:bg-zinc-800">
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-teal-600 dark:text-teal-300" aria-hidden="true" />
+                        <span className="font-semibold text-zinc-700 dark:text-zinc-200">Tout est à jour : aucune action requise pour le moment.</span>
+                      </li>
+                    )}
+                  </ul>
+                </section>
+
+                {/* Actions rapides vers les autres sections d'activité. */}
+                <section aria-label="Actions rapides" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  <button type="button" onClick={() => goToSection('nouvelle-commande')} className="rounded-3xl bg-[#0b111a] p-4 text-left text-white shadow-md transition hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-zinc-200">
+                    <Shirt className="h-5 w-5" aria-hidden="true" />
+                    <p className="mt-2 text-[13.5px] font-black leading-tight">Déclarer un linge</p>
+                    <p className="mt-0.5 text-[11.5px] opacity-70">Nouvelle commande</p>
+                  </button>
+                  <button type="button" onClick={() => goToSection('ramassage')} className="rounded-3xl bg-[#0b111a] p-4 text-left text-white shadow-md transition hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-zinc-200">
+                    <Truck className="h-5 w-5" aria-hidden="true" />
+                    <p className="mt-2 text-[13.5px] font-black leading-tight">Demander un ramassage</p>
+                    <p className="mt-0.5 text-[11.5px] opacity-70">À domicile, avec GPS</p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrderFilter('toutes');
+                      goToSection('commandes');
+                    }}
+                    className="rounded-3xl border border-zinc-200 bg-white p-4 text-left shadow-2xs transition hover:border-blue-300 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-teal-400/60"
+                  >
+                    <PackageCheck className="h-5 w-5 text-blue-700 dark:text-teal-300" aria-hidden="true" />
+                    <p className="mt-2 text-[13.5px] font-black leading-tight">Suivre mes commandes</p>
+                    <p className="mt-0.5 text-[11.5px] text-zinc-500 dark:text-zinc-400">Production &amp; remise</p>
+                  </button>
+                  <button type="button" onClick={() => goToSection('pressings')} className="rounded-3xl border border-zinc-200 bg-white p-4 text-left shadow-2xs transition hover:border-blue-300 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-teal-400/60">
+                    <Building2 className="h-5 w-5 text-blue-700 dark:text-teal-300" aria-hidden="true" />
+                    <p className="mt-2 text-[13.5px] font-black leading-tight">Mes pressings</p>
+                    <p className="mt-0.5 text-[11.5px] text-zinc-500 dark:text-zinc-400">{links.length} fiche(s) liée(s)</p>
+                  </button>
+                </section>
+
+                {orders.length > 0 && (
+                  <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="flex items-center gap-2 text-[15px] font-black">
+                        <PackageCheck className="h-5 w-5 text-blue-700 dark:text-teal-300" aria-hidden="true" />
+                        Dernières commandes
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOrderFilter('toutes');
+                          goToSection('commandes');
+                        }}
+                        className="inline-flex items-center gap-1 text-[12.5px] font-bold text-blue-700 hover:underline dark:text-teal-300"
+                      >
+                        Tout voir
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <ul className="mt-4 space-y-2.5">
+                      {orders.slice(0, 3).map((order) => {
+                        const shop = shopsById.get(order.shop_id);
+                        const remaining = getRemainingBalance(order);
+                        return (
+                          <li key={order.id}>
+                            <button
+                              type="button"
+                              onClick={() => goToOrder(order.id)}
+                              className="w-full rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-left transition hover:border-blue-300 dark:border-zinc-700 dark:bg-zinc-800 dark:hover:border-teal-400/60"
+                            >
+                              <span className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-[13px] font-black text-zinc-950 dark:text-zinc-50">
+                                  {getTicketLabel(order)}
+                                  {shop ? ` · ${shop.name}` : ''}
+                                </span>
+                                <Badge variant={ORDER_BADGE_VARIANTS[order.status]} size="sm">
+                                  {ORDER_STATUS_LABELS[order.status]}
+                                </Badge>
+                              </span>
+                              <span className="mt-0.5 block truncate text-[12px] text-zinc-500 dark:text-zinc-400">
+                                {getLinesSummary(order)}
+                              </span>
+                              <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700" aria-hidden="true">
+                                <span
+                                  className="block h-full rounded-full bg-blue-600 dark:bg-teal-400"
+                                  style={{ width: `${getOrderProgressPercent(order.status)}%` }}
+                                />
+                              </span>
+                              <span className="mt-1.5 flex flex-wrap gap-x-3 text-[11.5px] font-semibold tabular-nums text-zinc-500 dark:text-zinc-400">
+                                <span>Promis : {formatPromisedDate(order.promised_at)}</span>
+                                <span>{remaining > 0 ? `Reste ${formatFCFA(remaining)}` : 'Soldée'}</span>
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                )}
+
+                {tasks.some((task) => task.status === 'scheduled' || task.status === 'en_route') && (
+                  <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
+                    <h2 className="flex items-center gap-2 text-[15px] font-black">
+                      <Truck className="h-5 w-5 text-blue-700 dark:text-teal-300" aria-hidden="true" />
+                      Prochains passages
+                    </h2>
+                    <ul className="mt-3 space-y-2">
+                      {tasks
+                        .filter((task) => task.status === 'scheduled' || task.status === 'en_route')
+                        .slice(0, 3)
+                        .map((task) => {
+                          const linkedOrder = task.order_id ? orders.find((o) => o.id === task.order_id) : undefined;
+                          return (
+                            <li key={task.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-zinc-50 px-3.5 py-3 text-[12.5px] dark:bg-zinc-800">
+                              <span className="font-semibold text-zinc-800 dark:text-zinc-100">
+                                {task.kind === 'pickup' ? 'Ramassage' : 'Livraison'}
+                                {linkedOrder ? ` · ${getTicketLabel(linkedOrder)}` : ''} · {formatTaskSchedule(task)}
+                              </span>
+                              <Badge variant={LOGISTICS_BADGE_VARIANTS[task.status]} size="sm">
+                                {LOGISTICS_STATUS_LABELS[task.status]}
+                              </Badge>
+                            </li>
+                          );
+                        })}
+                    </ul>
+                  </section>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-4">
+            {section === 'compte' && (
               <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
                 <h2 className="flex items-center gap-2 text-[15px] font-black">
                   <UserRound className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden="true" />
@@ -819,8 +1185,40 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                     Enregistrer mes coordonnées
                   </button>
                 </form>
-              </section>
 
+                <dl className="mt-5 space-y-2 border-t border-zinc-100 pt-4 text-[12.5px] dark:border-zinc-800">
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <dt className="font-semibold text-zinc-500 dark:text-zinc-400">Adresse e-mail de session</dt>
+                    <dd className="font-bold text-zinc-900 dark:text-zinc-100">{session.user.email ?? 'Non renseignée'}</dd>
+                  </div>
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <dt className="font-semibold text-zinc-500 dark:text-zinc-400">Fiches client liées</dt>
+                    <dd className="font-bold tabular-nums text-zinc-900 dark:text-zinc-100">{links.length}</dd>
+                  </div>
+                  {lastSyncAt && (
+                    <div className="flex flex-wrap justify-between gap-2">
+                      <dt className="font-semibold text-zinc-500 dark:text-zinc-400">Dernière lecture</dt>
+                      <dd className="font-semibold text-zinc-700 dark:text-zinc-200">
+                        {new Intl.DateTimeFormat('fr-FR', {
+                          dateStyle: 'full',
+                          timeStyle: 'short',
+                        }).format(lastSyncAt)}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+                {hasStaffMembership && (
+                  <p className="mt-4 flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-[12.5px] leading-relaxed text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+                    <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    Ce compte possède aussi un rôle équipe : utilisez l’application métier
+                    (tableau de bord du pressing) pour le travail quotidien, et cet espace
+                    uniquement pour vos commandes personnelles liées.
+                  </p>
+                )}
+              </section>
+            )}
+
+            {section === 'pressings' && (
               <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="flex items-center gap-2 text-[15px] font-black">
@@ -1152,9 +1550,21 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                   </div>
                 )}
               </section>
+            )}
             </div>
 
-            {notifications.length > 0 && (
+            {section === 'notifications' && notifications.length === 0 && (
+              <section className="rounded-3xl border border-dashed border-zinc-300 bg-white p-6 text-center shadow-2xs dark:border-zinc-700 dark:bg-zinc-900">
+                <Bell className="mx-auto h-8 w-8 text-zinc-300 dark:text-zinc-600" aria-hidden="true" />
+                <h2 className="mt-3 text-[15px] font-black">Aucune notification</h2>
+                <p className="mx-auto mt-1.5 max-w-sm text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+                  Vous recevrez ici les réponses de vos pressings : rattachement approuvé
+                  ou refusé, et mises à jour importantes de vos demandes.
+                </p>
+              </section>
+            )}
+
+            {section === 'notifications' && notifications.length > 0 && (
               <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="flex items-center gap-2 text-[15px] font-black">
@@ -1183,8 +1593,39 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                   )}
                 </div>
 
+                <div className="mt-4 flex flex-wrap gap-1.5" role="group" aria-label="Filtrer les notifications">
+                  {(
+                    [
+                      { id: 'toutes', label: 'Toutes' },
+                      { id: 'non-lues', label: `Non lues (${unreadNotificationsCount})` },
+                    ] as const
+                  ).map((chip) => {
+                    const isSelected = notifFilter === chip.id;
+                    return (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => setNotifFilter(chip.id)}
+                        className={`rounded-full px-3 py-1.5 text-[12px] font-bold transition ${
+                          isSelected
+                            ? 'bg-zinc-950 text-white dark:bg-zinc-50 dark:text-zinc-950'
+                            : 'border border-zinc-300 bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800'
+                        }`}
+                      >
+                        {chip.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {visibleNotifications.length === 0 ? (
+                  <p className="mt-4 rounded-2xl bg-zinc-50 px-4 py-5 text-center text-[13px] text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+                    Aucune notification non lue. Tout est à jour.
+                  </p>
+                ) : (
                 <ul className="mt-4 space-y-2.5">
-                  {notifications.map((item) => {
+                  {visibleNotifications.map((item) => {
                     const isUnread = item.status !== 'read';
                     return (
                       <li
@@ -1247,20 +1688,69 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                     );
                   })}
                 </ul>
+                )}
               </section>
             )}
 
+            {/* Une seule instance, toujours montée : panier et point GPS
+                survivent au changement d'onglet ; seule la vue affichée
+                suit la section (masquée hors nouvelle-commande/ramassage). */}
             {links.length > 0 && (
-              <CustomerServicesPanel
-                links={links}
-                customers={customers}
-                shops={shops}
-                onOrderCreated={(order) => setSelectedOrderId(order.id)}
-                onRefresh={() => void loadAccount(false, false)}
-              />
+              <div className={section === 'nouvelle-commande' || section === 'ramassage' ? '' : 'hidden'}>
+                <CustomerServicesPanel
+                  links={links}
+                  customers={customers}
+                  shops={shops}
+                  view={section === 'ramassage' ? 'pickup' : 'order'}
+                  onOrderCreated={(order) => {
+                    setSelectedOrderId(order.id);
+                    goToSection('commandes');
+                  }}
+                  onRefresh={() => void loadAccount(false, false)}
+                />
+              </div>
             )}
 
-            {links.length > 0 && (
+            {links.length === 0 && (section === 'nouvelle-commande' || section === 'ramassage') && (
+              <section className="rounded-3xl border border-dashed border-amber-300 bg-amber-50 p-6 text-center shadow-2xs dark:border-amber-800 dark:bg-amber-950/40">
+                <Truck className="mx-auto h-8 w-8 text-amber-400 dark:text-amber-300" aria-hidden="true" />
+                <h2 className="mt-3 text-[15px] font-black text-amber-950 dark:text-amber-100">
+                  Rattachez d’abord votre pressing
+                </h2>
+                <p className="mx-auto mt-1.5 max-w-md text-[13px] leading-relaxed text-amber-900 dark:text-amber-100">
+                  Pour déclarer un linge ou demander un ramassage, votre compte doit
+                  être relié à la fiche client de votre pressing.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => goToSection('pressings')}
+                  className="mt-4 inline-flex items-center gap-2 rounded-xl bg-zinc-950 px-4 py-2.5 text-[13px] font-bold text-white transition hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+                >
+                  <Link2 className="h-4 w-4" aria-hidden="true" />
+                  Aller à Mes pressings
+                </button>
+              </section>
+            )}
+
+            {section === 'commandes' && links.length === 0 && (
+              <section className="rounded-3xl border border-dashed border-amber-300 bg-amber-50 p-6 text-center shadow-2xs dark:border-amber-800 dark:bg-amber-950/40">
+                <PackageCheck className="mx-auto h-8 w-8 text-amber-400 dark:text-amber-300" aria-hidden="true" />
+                <h2 className="mt-3 text-[15px] font-black text-amber-950 dark:text-amber-100">Aucune commande à suivre pour le moment</h2>
+                <p className="mx-auto mt-1.5 max-w-md text-[13px] leading-relaxed text-amber-900 dark:text-amber-100">
+                  Rattachez votre pressing pour retrouver vos commandes et leur suivi en temps réel.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => goToSection('pressings')}
+                  className="mt-4 inline-flex items-center gap-2 rounded-xl bg-zinc-950 px-4 py-2.5 text-[13px] font-bold text-white transition hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+                >
+                  <Link2 className="h-4 w-4" aria-hidden="true" />
+                  Aller à Mes pressings
+                </button>
+              </section>
+            )}
+
+            {section === 'commandes' && links.length > 0 && (
               <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)]">
                 <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
                   <h2 className="flex items-center gap-2 text-[15px] font-black">
@@ -1274,8 +1764,63 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                       fiches liées à ce compte.
                     </p>
                   ) : (
+                    <>
+                    <div className="relative mt-4">
+                      <Search
+                        className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
+                        aria-hidden="true"
+                      />
+                      <input
+                        type="search"
+                        value={orderQuery}
+                        onChange={(event) => setOrderQuery(event.target.value)}
+                        placeholder="Rechercher un ticket, un article, un pressing…"
+                        aria-label="Rechercher dans mes commandes"
+                        className={`${authInputClassName} pl-10`}
+                      />
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Filtrer mes commandes">
+                      {CUSTOMER_ORDER_FILTERS.map((filter) => {
+                        const isSelected = orderFilter === filter.id;
+                        return (
+                          <button
+                            key={filter.id}
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={() => setOrderFilter(filter.id)}
+                            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-bold transition ${
+                              isSelected
+                                ? 'bg-zinc-950 text-white dark:bg-zinc-50 dark:text-zinc-950'
+                                : 'border border-zinc-300 bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800'
+                            }`}
+                          >
+                            {filter.label}
+                            <span className={`tabular-nums ${isSelected ? 'opacity-80' : 'text-zinc-400 dark:text-zinc-500'}`}>
+                              {orderFilterCounts[filter.id]}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {filteredOrders.length === 0 ? (
+                      <p className="mt-4 rounded-2xl bg-zinc-50 px-4 py-5 text-center text-[13px] text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+                        Aucune commande ne correspond à ce filtre
+                        {orderQuery.trim() ? ` et à « ${orderQuery.trim()} »` : ''}.{' '}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOrderFilter('toutes');
+                            setOrderQuery('');
+                          }}
+                          className="font-bold text-blue-700 underline underline-offset-2 dark:text-teal-300"
+                        >
+                          Réinitialiser
+                        </button>
+                      </p>
+                    ) : (
                     <ul className="mt-4 space-y-3">
-                      {orders.map((order) => {
+                      {filteredOrders.map((order) => {
                         const shop = shopsById.get(order.shop_id);
                         const orderTasks = tasksByOrderId.get(order.id) ?? [];
                         const latestTask = orderTasks[0];
@@ -1365,6 +1910,8 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                         );
                       })}
                     </ul>
+                    )}
+                    </>
                   )}
                 </section>
 
@@ -1455,6 +2002,8 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
             )}
           </>
         )}
+          </div>
+        </div>
       </div>
     </main>
   );

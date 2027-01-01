@@ -8,6 +8,7 @@ import {
   PackagePlus,
   Plus,
   RefreshCw,
+  Search,
   Shirt,
   ShoppingBag,
   Trash2,
@@ -59,12 +60,21 @@ interface CartLine {
   color: string;
 }
 
+export type CustomerServicesView = 'order' | 'pickup';
+
 interface CustomerServicesPanelProps {
   links: Array<{ customer_id: string; organization_id: string }>;
   customers: LinkedCustomer[];
   shops: RemoteShop[];
   onOrderCreated: (order: RemoteOrder) => void;
   onRefresh: () => void;
+  /**
+   * Activité affichée : la déclaration de linge (catalogue + panier) ou la
+   * demande de ramassage (GPS compris). L'autre activité reste montée dans
+   * le même composant — panier, adresse et point GPS survivent donc au
+   * changement d'onglet de la barre latérale.
+   */
+  view?: CustomerServicesView;
 }
 
 const INTENT_KEY = 'pressingpro_customer_order_intent';
@@ -75,9 +85,11 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
   shops,
   onOrderCreated,
   onRefresh,
+  view = 'order',
 }) => {
   const [shopId, setShopId] = useState<string>('');
   const [catalog, setCatalog] = useState<RemoteCatalogItem[]>([]);
+  const [catalogQuery, setCatalogQuery] = useState('');
   const [catalogBusy, setCatalogBusy] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [cart, setCart] = useState<CartLine[]>([]);
@@ -218,6 +230,43 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
       ),
     [cart]
   );
+
+  const normalizeCatalogSearch = (value: string): string =>
+    value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+
+  const filteredCatalog = useMemo(() => {
+    const needle = normalizeCatalogSearch(catalogQuery);
+    if (!needle) return catalog;
+    return catalog.filter((item) =>
+      normalizeCatalogSearch(
+        `${item.name} ${item.description ?? ''} ${item.unitLabel ?? ''}`
+      ).includes(needle)
+    );
+  }, [catalog, catalogQuery]);
+
+  const cartQuantityByLegacyKey = useMemo(() => {
+    const quantities = new Map<string, number>();
+    for (const line of cart) quantities.set(line.legacyKey, line.quantity);
+    return quantities;
+  }, [cart]);
+
+  const cartItemCount = useMemo(
+    () => cart.reduce((sum, line) => sum + line.quantity, 0),
+    [cart]
+  );
+
+  /** Raccourcis de date de retrait : aujourd'hui, demain, +2 j, +3 j. */
+  const isoInDays = (days: number): string => {
+    const date = new Date();
+    date.setDate(date.getDate() + days);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
+      date.getDate()
+    ).padStart(2, '0')}`;
+  };
 
   const linkedCustomerForShop = useMemo(() => {
     if (!shopId) return null;
@@ -420,9 +469,23 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
   return (
     <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
       <h2 className="flex items-center gap-2 text-[15px] font-black text-zinc-950 dark:text-zinc-50">
-        <ShoppingBag className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden="true" />
-        Déclarer un linge &amp; demander un ramassage
+        {view === 'pickup' ? (
+          <>
+            <Truck className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden="true" />
+            Demander un ramassage à domicile
+          </>
+        ) : (
+          <>
+            <ShoppingBag className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden="true" />
+            Déclarer un linge
+          </>
+        )}
       </h2>
+      <p className="mt-1 text-[12.5px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+        {view === 'pickup'
+          ? 'Le pressing confirme chaque demande avant d’envoyer un coursier. Votre position GPS, si vous l’ajoutez, est transmise uniquement à l’agence choisie.'
+          : 'Ajoutez vos prestations au panier : l’agence recalculera le solde exact à la réception. Aucun paiement en ligne n’est demandé ici.'}
+      </p>
 
       <div className="mt-4">
         <label htmlFor="customer-services-shop" className={labelClassName}>
@@ -447,6 +510,8 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
         </select>
       </div>
 
+      {view === 'order' && (
+        <>
       <h3 className="mt-5 flex items-center gap-2 text-[13.5px] font-black text-zinc-900 dark:text-zinc-100">
         <Shirt className="h-4 w-4 text-blue-700 dark:text-blue-300" aria-hidden="true" />
         Prestations de l’agence
@@ -465,6 +530,21 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
         </button>
       </h3>
 
+      <div className="relative mt-3">
+        <Search
+          className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
+          aria-hidden="true"
+        />
+        <input
+          type="search"
+          value={catalogQuery}
+          onChange={(event) => setCatalogQuery(event.target.value)}
+          placeholder="Rechercher une prestation (chemise, repassage…)"
+          aria-label="Rechercher dans les prestations"
+          className={`${fieldClassName} pl-10`}
+        />
+      </div>
+
       {catalogBusy ? (
         <p className="mt-3 flex items-center gap-2 text-[13px] text-zinc-500 dark:text-zinc-400">
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -482,9 +562,25 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
         <p className="mt-3 rounded-2xl bg-zinc-50 px-4 py-4 text-[13px] text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
           Aucune prestation n’est encore publiée par cette agence.
         </p>
+      ) : filteredCatalog.length === 0 ? (
+        <p className="mt-3 rounded-2xl bg-zinc-50 px-4 py-4 text-[13px] text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+          Aucune prestation ne correspond à « {catalogQuery.trim()} ». Essayez un autre mot, ou{' '}
+          <button
+            type="button"
+            onClick={() => setCatalogQuery('')}
+            className="font-bold text-blue-700 underline underline-offset-2 dark:text-teal-300"
+          >
+            effacez la recherche
+          </button>
+          .
+        </p>
       ) : (
         <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {catalog.map((item) => (
+          {filteredCatalog.map((item) => {
+            const inCartQuantity = item.legacyKey
+              ? cartQuantityByLegacyKey.get(item.legacyKey) ?? 0
+              : 0;
+            return (
             <li
               key={item.id}
               className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 dark:border-zinc-700 dark:bg-zinc-800"
@@ -498,6 +594,11 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                   {item.pricingType === 'kilo' ? ' / kg' : item.unitLabel ? ` / ${item.unitLabel}` : ''}
                   {item.description ? ` · ${item.description}` : ''}
                 </p>
+                {inCartQuantity > 0 && (
+                  <p className="mt-1 inline-flex rounded-full bg-blue-100 px-2 py-0.5 text-[10.5px] font-black text-blue-800 dark:bg-blue-950 dark:text-teal-300">
+                    × {inCartQuantity} dans votre déclaration
+                  </p>
+                )}
               </div>
               <button
                 type="button"
@@ -510,16 +611,32 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                 Ajouter
               </button>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
 
       {cart.length > 0 && (
         <div className="mt-4 rounded-2xl border border-blue-200 bg-blue-50/60 p-4 dark:border-blue-800 dark:bg-blue-950/30">
-          <h4 className="flex items-center gap-2 text-[13px] font-black text-zinc-900 dark:text-zinc-100">
-            <PackagePlus className="h-4 w-4 text-blue-700 dark:text-blue-300" aria-hidden="true" />
-            Votre déclaration
-          </h4>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="flex items-center gap-2 text-[13px] font-black text-zinc-900 dark:text-zinc-100">
+              <PackagePlus className="h-4 w-4 text-blue-700 dark:text-blue-300" aria-hidden="true" />
+              Votre déclaration
+              <span className="text-[11.5px] font-semibold text-zinc-500 dark:text-zinc-400">
+                {cartItemCount} article(s)
+              </span>
+            </h4>
+            <button
+              type="button"
+              onClick={() => {
+                setCart([]);
+                setCreateError(null);
+              }}
+              className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-zinc-700 transition hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              Vider le panier
+            </button>
+          </div>
           <ul className="mt-3 space-y-2.5">
             {cart.map((line) => (
               <li key={line.legacyKey} className="flex flex-wrap items-center gap-2 text-[13px]">
@@ -575,6 +692,32 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
           </ul>
 
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <label htmlFor="customer-order-address" className={labelClassName}>
+                Adresse de ramassage / livraison (option)
+              </label>
+              <input
+                id="customer-order-address"
+                type="text"
+                value={pickupAddress}
+                onChange={(event) => setPickupAddress(event.target.value)}
+                placeholder="Rue, quartier, repère… (vide = retrait au comptoir selon l’agence)"
+                className={fieldClassName}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="customer-order-address-details" className={labelClassName}>
+                Complément (bâtiment, étage…) (option)
+              </label>
+              <input
+                id="customer-order-address-details"
+                type="text"
+                value={pickupDetails}
+                onChange={(event) => setPickupDetails(event.target.value)}
+                placeholder="Appeler à l’arrivée, code porte…"
+                className={fieldClassName}
+              />
+            </div>
             <div>
               <label htmlFor="customer-promised-date" className={labelClassName}>
                 Date souhaitée pour le retrait
@@ -587,6 +730,32 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                 onChange={(event) => setPromisedDate(event.target.value)}
                 className={fieldClassName}
               />
+              <div className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label="Date de retrait rapide">
+                {[
+                  { days: 0, label: "Aujourd'hui" },
+                  { days: 1, label: 'Demain' },
+                  { days: 2, label: '+2 jours' },
+                  { days: 3, label: '+3 jours' },
+                ].map((chip) => {
+                  const chipIso = isoInDays(chip.days);
+                  const isSelected = promisedDate === chipIso;
+                  return (
+                    <button
+                      key={chip.label}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => setPromisedDate(chipIso)}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                        isSelected
+                          ? 'bg-blue-600 text-white dark:bg-teal-400 dark:text-zinc-950'
+                          : 'border border-zinc-300 bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800'
+                      }`}
+                    >
+                      {chip.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
             <div>
               <label htmlFor="customer-order-note" className={labelClassName}>
@@ -638,11 +807,33 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
         </div>
       )}
 
-      <div className="mt-6 border-t border-zinc-200 pt-5 dark:border-zinc-800">
-        <h3 className="flex items-center gap-2 text-[13.5px] font-black text-zinc-900 dark:text-zinc-100">
-          <Truck className="h-4 w-4 text-blue-700 dark:text-blue-300" aria-hidden="true" />
-          Demander un ramassage à domicile
-        </h3>
+        </>
+      )}
+
+      {view === 'pickup' && (
+      <div className="mt-2">
+        {requests.length > 0 && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 dark:border-zinc-700 dark:bg-zinc-800">
+            <p className="text-[12px] font-semibold text-zinc-600 dark:text-zinc-300">
+              Dernière adresse utilisée :{' '}
+              <span className="font-bold text-zinc-900 dark:text-zinc-100">
+                {requests[0].address}
+                {requests[0].address_details ? ` — ${requests[0].address_details}` : ''}
+              </span>
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setPickupAddress(requests[0].address);
+                setPickupDetails(requests[0].address_details ?? '');
+                setPickupError(null);
+              }}
+              className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-zinc-700 transition hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              Réutiliser cette adresse
+            </button>
+          </div>
+        )}
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <label htmlFor="customer-pickup-address" className={labelClassName}>
@@ -758,37 +949,64 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
             />
           </div>
           <div>
-            <label htmlFor="customer-pickup-slot" className={labelClassName}>
+            <span id="customer-pickup-slot-label" className={labelClassName}>
               Créneau
-            </label>
-            <select
-              id="customer-pickup-slot"
-              value={pickupSlot}
-              onChange={(event) => setPickupSlot(event.target.value as LogisticsTimeSlot)}
-              className={fieldClassName}
-            >
-              {TIME_SLOTS.map((slot) => (
-                <option key={slot.id} value={slot.id}>
-                  {slot.label}
-                </option>
-              ))}
-            </select>
+            </span>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="customer-pickup-slot-label">
+              {TIME_SLOTS.map((slot) => {
+                const isSelected = pickupSlot === slot.id;
+                return (
+                  <button
+                    key={slot.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => setPickupSlot(slot.id)}
+                    className={`min-h-[40px] rounded-xl px-3 py-2 text-[12.5px] font-bold transition ${
+                      isSelected
+                        ? 'bg-zinc-950 text-white dark:bg-zinc-50 dark:text-zinc-950'
+                        : 'border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800'
+                    }`}
+                  >
+                    {slot.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
           <div>
             <label htmlFor="customer-pickup-bags" className={labelClassName}>
               Nombre de sacs estimés
             </label>
-            <input
-              id="customer-pickup-bags"
-              type="number"
-              min={1}
-              max={999}
-              value={pickupBags}
-              onChange={(event) =>
-                setPickupBags(Math.max(1, Math.min(999, Number(event.target.value) || 1)))
-              }
-              className={fieldClassName}
-            />
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPickupBags((current) => Math.max(1, current - 1))}
+                disabled={pickupBags <= 1}
+                className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-xl border border-zinc-300 bg-white text-[16px] font-black text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-40 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                aria-label="Retirer un sac estimé"
+              >
+                −
+              </button>
+              <input
+                id="customer-pickup-bags"
+                type="number"
+                min={1}
+                max={999}
+                value={pickupBags}
+                onChange={(event) =>
+                  setPickupBags(Math.max(1, Math.min(999, Number(event.target.value) || 1)))
+                }
+                className={`${fieldClassName} text-center`}
+              />
+              <button
+                type="button"
+                onClick={() => setPickupBags((current) => Math.min(999, current + 1))}
+                className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-xl border border-zinc-300 bg-white text-[16px] font-black text-zinc-700 transition hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                aria-label="Ajouter un sac estimé"
+              >
+                +
+              </button>
+            </div>
           </div>
           <div>
             <label htmlFor="customer-pickup-notes" className={labelClassName}>
@@ -882,6 +1100,7 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
           </ul>
         )}
       </div>
+      )}
     </section>
   );
 };
