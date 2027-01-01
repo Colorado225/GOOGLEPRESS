@@ -191,6 +191,18 @@ export const getBaseGarment = (id: string): ClothingItem | undefined =>
   INITIAL_CLOTHING_ITEMS.find((item) => item.id === id);
 
 /**
+ * Photo embarquée d'un vêtement standard, retrouvée depuis une clé de catalogue
+ * `pressing:<service>:<vêtement>`. Sert de repli côté client quand la base n'a
+ * pas encore de miniature pour cette prestation. Les vêtements personnalisés
+ * n'ont pas de photo embarquée : ils dépendent de la synchronisation.
+ */
+export const bundledGarmentImageForLegacyKey = (legacyKey: string | null): string | undefined => {
+  if (!legacyKey?.startsWith('pressing:')) return undefined;
+  const garmentId = legacyKey.slice(legacyKey.lastIndexOf(':') + 1);
+  return getBaseGarment(garmentId)?.image;
+};
+
+/**
  * Un vêtement par son identifiant, avec son nom et sa photo effectifs :
  * vêtements créés par le pressing d'abord, puis catalogue fourni retouché.
  * Contrairement à `getGarmentCatalog`, les vêtements masqués sont résolus eux
