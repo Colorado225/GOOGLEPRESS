@@ -1,6 +1,17 @@
-import type { CourierTimeSlot, DeliveryZone, LaundryOrder, ShopSettings, WeekdayCode } from '../types';
+import type {
+  CourierTimeSlot,
+  DeliveryZone,
+  LaundryOrder,
+  LogisticsTimeSlot,
+  ShopSettings,
+  WeekdayCode,
+} from '../types';
 import { DEFAULT_COURIER_SCHEDULE } from './shopSettings';
-import { normalizeLogisticsFee } from './logistics';
+import {
+  LOGISTICS_TIME_SLOTS,
+  getLogisticsTimeSlotLabel,
+  normalizeLogisticsFee,
+} from './logistics';
 import { normalizeText } from './utils';
 import { formatFCFA } from '../data/demoData';
 
@@ -60,6 +71,33 @@ export function resolveDeliveryFeeForAddress(
   return normalizeLogisticsFee(shopSettings.deliveryFee);
 }
 
+/** Échappe un nom de quartier pour un usage sûr dans une RegExp. */
+const escapeRegExp = (value: string): string =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Applique un quartier choisi dans un sélecteur à l'adresse libre, sans
+ * jamais dupliquer le quartier : si l'adresse contient déjà une zone
+ * active, son nom est remplacé ; sinon le quartier est préfixé.
+ * Partagé par le POS et l'espace client pour un tarif auto identique.
+ */
+export function applyDeliveryZoneToAddress(
+  shopSettings: ShopSettings,
+  address: string,
+  zone: DeliveryZone
+): string {
+  const trimmed = address.trim();
+  if (!trimmed) return zone.name;
+  const existing = matchDeliveryZoneByAddress(shopSettings, trimmed);
+  if (existing) {
+    return trimmed.replace(
+      new RegExp(escapeRegExp(existing.name), 'i'),
+      zone.name
+    );
+  }
+  return `${zone.name} — ${trimmed}`;
+}
+
 /** Retourne les créneaux horaires actifs des coursiers. */
 export function getActiveCourierSlots(shopSettings: ShopSettings): CourierTimeSlot[] {
   const schedule = shopSettings.courierSchedule ?? DEFAULT_COURIER_SCHEDULE;
@@ -84,6 +122,114 @@ export function isCourierOperatingDate(
 /** Libellé d'affichage d'un créneau coursier (ex. « Matin (08:00–12:00) »). */
 export function formatCourierSlotOption(slot: CourierTimeSlot): string {
   return `${slot.label} (${slot.startTime}–${slot.endTime})`;
+}
+
+/** Convertit « HH:MM » en minutes depuis minuit ; `null` si invalide. */
+const timeToMinutes = (value: string): number | null => {
+  const match = /^(\d{2}):(\d{2})$/.exec(value.trim());
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return null;
+  return hours * 60 + minutes;
+};
+
+/** Plage [début, fin) en minutes d'un créneau logistique « HH:MM-HH:MM ». */
+const logisticsSlotRange = (
+  slotId: LogisticsTimeSlot
+): [number, number] | null => {
+  const [start, end] = slotId.split('-');
+  const startMin = timeToMinutes(start ?? '');
+  const endMin = timeToMinutes(end ?? '');
+  if (startMin === null || endMin === null || endMin <= startMin) return null;
+  return [startMin, endMin];
+};
+
+/**
+ * Créneau coursier actif qui couvre un créneau logistique donné.
+ * Un créneau logistique est proposé seulement s'il chevauche un créneau
+ * coursier actif : c'est le lien « horaires des coursiers → créneaux
+ * proposés » partagé par le POS et l'espace client. `null` = hors horaires.
+ */
+export function findCourierSlotForLogisticsSlot(
+  slotId: LogisticsTimeSlot,
+  shopSettings: ShopSettings
+): CourierTimeSlot | null {
+  const range = logisticsSlotRange(slotId);
+  if (!range) return null;
+  const [slotStart, slotEnd] = range;
+  return (
+    getActiveCourierSlots(shopSettings).find((courierSlot) => {
+      const courierStart = timeToMinutes(courierSlot.startTime);
+      const courierEnd = timeToMinutes(courierSlot.endTime);
+      if (courierStart === null || courierEnd === null) return false;
+      // Chevauchement strict : le créneau logistique commence avant la
+      // fin du créneau coursier et finit après son début.
+      return slotStart < courierEnd && slotEnd > courierStart;
+    }) ?? null
+  );
+}
+
+/** Indique si un créneau logistique est proposable selon les horaires coursiers. */
+export function isLogisticsSlotAvailable(
+  slotId: LogisticsTimeSlot,
+  shopSettings: ShopSettings
+): boolean {
+  return findCourierSlotForLogisticsSlot(slotId, shopSettings) !== null;
+}
+
+export interface AvailableLogisticsSlot {
+  id: LogisticsTimeSlot;
+  label: string;
+  /** Libellé du créneau coursier couvrant ce créneau, si renseigné. */
+  courierLabel?: string;
+}
+
+/**
+ * Créneaux logistiques proposables (dans l'ordre chronologique), déduits
+ * des créneaux coursiers actifs. Vide si aucun créneau coursier n'est actif.
+ */
+export function getAvailableLogisticsSlots(
+  shopSettings: ShopSettings
+): AvailableLogisticsSlot[] {
+  return LOGISTICS_TIME_SLOTS.filter((slot) =>
+    isLogisticsSlotAvailable(slot.id, shopSettings)
+  ).map((slot) => {
+    const courierSlot = findCourierSlotForLogisticsSlot(slot.id, shopSettings);
+    return {
+      id: slot.id,
+      label: slot.label,
+      courierLabel: courierSlot?.label,
+    };
+  });
+}
+
+/**
+ * Libellé d'option pour un créneau logistique, enrichi du créneau coursier
+ * couvrant (ex. « 08h – 10h · Matin »), ou `null` si hors horaires.
+ */
+export function formatLogisticsSlotOption(
+  slotId: LogisticsTimeSlot,
+  shopSettings: ShopSettings
+): string | null {
+  const courierSlot = findCourierSlotForLogisticsSlot(slotId, shopSettings);
+  if (!courierSlot) return null;
+  return `${getLogisticsTimeSlotLabel(slotId)} · ${courierSlot.label}`;
+}
+
+/**
+ * Indique si une date + un créneau sont tous deux proposables :
+ * jour de tournée actif ET créneau couvert par les horaires coursiers.
+ */
+export function isLogisticsSlotAvailableOnDate(
+  isoDate: string,
+  slotId: LogisticsTimeSlot,
+  shopSettings: ShopSettings
+): boolean {
+  return (
+    isCourierOperatingDate(isoDate, shopSettings) &&
+    isLogisticsSlotAvailable(slotId, shopSettings)
+  );
 }
 
 /** Libellé court du jour de la semaine pour une date ISO. */

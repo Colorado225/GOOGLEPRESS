@@ -27,7 +27,11 @@ import {
   isHomeDeliveryOrder,
   normalizeLogisticsFee,
 } from '../../lib/logistics';
-import { resolveDeliveryFeeForAddress } from '../../lib/logisticsOptions';
+import {
+  isCourierOperatingDate,
+  isLogisticsSlotAvailable,
+  resolveDeliveryFeeForAddress,
+} from '../../lib/logisticsOptions';
 import { generateDeliveryCode } from '../../lib/deliveryProof';
 import { appendOrderPayment, creditCashRegister } from '../../lib/cashRegister';
 import { countOrdersInMonth, guardMonthlyOrderCount } from '../../lib/planAccess';
@@ -210,6 +214,14 @@ export const createOrderActions = (deps: OrderActionsDeps): OrderActions => {
       }
       if (!isValidISODate(deliveryDateISO) || deliveryDateISO < todayISO()) {
         notify('Choisissez une date de livraison valide, aujourd’hui ou plus tard.');
+        return null;
+      }
+      if (!isCourierOperatingDate(deliveryDateISO, shopSettings)) {
+        notify(`Aucune tournée n’est prévue ce jour-là selon les horaires coursiers.`);
+        return null;
+      }
+      if (!isLogisticsSlotAvailable(deliveryTimeSlot, shopSettings)) {
+        notify('Choisissez un créneau couvert par les horaires des coursiers.');
         return null;
       }
     }

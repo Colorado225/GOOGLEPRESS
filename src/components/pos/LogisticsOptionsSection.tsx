@@ -1,18 +1,19 @@
-import React from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Calendar, Clock, MapPin, PackageCheck, Store, Truck, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { formatFCFA } from '../../data/demoData';
 import { resolvePromisedDate, toISODate, todayISO } from '../../lib/dates';
 import { resolveOrderPickupOption } from '../../lib/pricing';
 import {
-  LOGISTICS_TIME_SLOTS,
   formatLogisticsSchedule,
   getLogisticsTimeSlotLabel,
 } from '../../lib/logistics';
 import {
+  applyDeliveryZoneToAddress,
   formatCourierSlotOption,
   getActiveCourierSlots,
   getActiveDeliveryZones,
+  getAvailableLogisticsSlots,
   getWeekdayLabelForDate,
   isCourierOperatingDate,
   matchDeliveryZoneByAddress,
@@ -101,24 +102,27 @@ export const LogisticsOptionsSection: React.FC = () => {
   const matchedZone = matchDeliveryZoneByAddress(shopSettings, deliveryAddress);
   const effectiveDeliveryFee = resolveDeliveryFeeForAddress(shopSettings, deliveryAddress);
   const activeCourierSlots = getActiveCourierSlots(shopSettings);
+  const availableSlots = useMemo(
+    () => getAvailableLogisticsSlots(shopSettings),
+    [shopSettings]
+  );
   const isOperatingDay = isCourierOperatingDate(deliveryDateISO, shopSettings);
   const selectedDayName = getWeekdayLabelForDate(deliveryDateISO);
+
+  // Si le créneau choisi sort des horaires coursiers (paramètres modifiés),
+  // on rebascule sur le premier créneau proposable au lieu de bloquer.
+  useEffect(() => {
+    if (!wantsHomeDelivery || availableSlots.length === 0) return;
+    if (!availableSlots.some((slot) => slot.id === deliveryTimeSlot)) {
+      setDeliveryTimeSlot(availableSlots[0].id);
+    }
+  }, [wantsHomeDelivery, availableSlots, deliveryTimeSlot, setDeliveryTimeSlot]);
 
   const handleZoneChange = (zoneId: string) => {
     if (!zoneId) return;
     const zone = activeZones.find((item) => item.id === zoneId);
     if (!zone) return;
-    const trimmed = deliveryAddress.trim();
-    if (!trimmed) {
-      setDeliveryAddress(zone.name);
-      return;
-    }
-    const existing = matchDeliveryZoneByAddress(shopSettings, trimmed);
-    if (existing) {
-      setDeliveryAddress(trimmed.replace(new RegExp(existing.name, 'i'), zone.name));
-    } else {
-      setDeliveryAddress(`${zone.name} — ${trimmed}`);
-    }
+    setDeliveryAddress(applyDeliveryZoneToAddress(shopSettings, deliveryAddress, zone));
   };
 
   return (
@@ -290,24 +294,32 @@ export const LogisticsOptionsSection: React.FC = () => {
                   id="pos-delivery-slot"
                   value={deliveryTimeSlot}
                   onChange={(e) => setDeliveryTimeSlot(e.target.value as LogisticsTimeSlot)}
-                  className="pos-field pl-10"
+                  disabled={availableSlots.length === 0}
+                  className="pos-field pl-10 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {LOGISTICS_TIME_SLOTS.map((slot, index) => {
-                    const configuredSlot = activeCourierSlots[index];
-                    return (
+                  {availableSlots.length === 0 ? (
+                    <option value={deliveryTimeSlot}>Aucun créneau actif</option>
+                  ) : (
+                    availableSlots.map((slot) => (
                       <option key={slot.id} value={slot.id}>
-                        {configuredSlot ? formatCourierSlotOption(configuredSlot) : slot.label}
+                        {slot.label}
+                        {slot.courierLabel ? ` · ${slot.courierLabel}` : ''}
                       </option>
-                    );
-                  })}
+                    ))
+                  )}
                 </select>
               </div>
+              {availableSlots.length === 0 && (
+                <p className="mt-1.5 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950 px-3 py-2 text-[12px] leading-relaxed text-amber-800 dark:text-amber-200">
+                  Aucun créneau coursier actif : activez-en un dans Paramètres → Livraison → Horaires.
+                </p>
+              )}
             </div>
           </div>
 
           {!isOperatingDay && (
-            <p className="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950 px-3 py-2 text-[12px] leading-relaxed text-amber-800 dark:text-amber-200">
-              Pas de tournée prévue le {selectedDayName} selon vos horaires coursiers.
+            <p role="alert" className="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950 px-3 py-2 text-[12px] leading-relaxed text-amber-800 dark:text-amber-200">
+              Pas de tournée prévue le {selectedDayName} selon vos horaires coursiers. Choisissez un jour de tournée pour valider.
             </p>
           )}
 

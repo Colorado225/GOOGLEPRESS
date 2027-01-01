@@ -4,6 +4,7 @@ import { formatFCFA } from '../../data/demoData';
 import { useApp } from '../../context/AppContext';
 import { formatLogisticsSchedule, isHomeDeliveryOrder, isHomePickupOrder } from '../../lib/logistics';
 import { isOrderLate } from '../../lib/reports';
+import { buildOrderReadyWhatsAppHref } from '../../lib/logisticsOptions';
 import {
   formatPackageCount,
   getOrderStorageCode,
@@ -38,7 +39,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
   onSelectForHandover,
   onAssignStorage,
 }) => {
-  const { setPreviewTicket, settleAndDeliverOrder, focusLogisticsTask, logisticsTasks } = useApp();
+  const { setPreviewTicket, settleAndDeliverOrder, focusLogisticsTask, logisticsTasks, shopSettings } = useApp();
 
   const isLate = isOrderLate(order);
   const isReady = order.status === 'ready';
@@ -232,6 +233,24 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
           )}
         </div>
       </div>
+
+      {/* Rappel WhatsApp en un appui pour une commande prête */}
+      {isReady && (() => {
+        const waHref = buildOrderReadyWhatsAppHref(order, shopSettings.name);
+        if (!waHref) return null;
+        return (
+          <a
+            href={waHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            aria-label={`Rappel WhatsApp pour ${order.customerName}`}
+            className="mt-2 inline-flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-600/40 text-[12px] font-semibold text-emerald-700 hover:bg-emerald-50 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-950/50"
+          >
+            WhatsApp · rappeler le client
+          </a>
+        );
+      })()}
 
       {/* Ready column action buttons */}
       {isReady && (

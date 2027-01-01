@@ -170,6 +170,30 @@ describe('pdfGenerator — PDF vectoriel, une page, contenu réel', () => {
     expect(pdfInflatedText(bytes)).toContain('#TK-2854');
   });
 
+  it('en-tête et pied de ticket personnalisés : présents sur le reçu client, pied absent de la fiche atelier', async () => {
+    const shop: TicketPdfShop = {
+      ...SHOP,
+      city: 'Abidjan',
+      email: 'contact@pressing.test',
+      openingHours: 'Lun-Sam 08:00-19:00',
+      ticketHeader: 'RCCM CI-ABJ-2027-B-1234',
+      ticketFooter: 'Retrait sous 30 jours - Merci de votre confiance',
+    };
+    const clientBytes = await generateBytes(makeOrder(), 'client', shop);
+    const clientText = pdfInflatedText(clientBytes);
+    expect(clientText).toContain('RCCM');
+    expect(clientText).toContain('Retrait sous 30 jours');
+    expect(clientText).toContain('contact@pressing.test');
+    expect(clientText).toContain('Lun-Sam');
+    expect(pdfPageBoxes(clientBytes)).toHaveLength(1);
+
+    const atelierBytes = await generateBytes(makeOrder(), 'atelier', shop);
+    const atelierText = pdfInflatedText(atelierBytes);
+    // L'en-tête boutique reste sur les deux exemplaires ; le pied client non.
+    expect(atelierText).toContain('RCCM');
+    expect(atelierText).not.toContain('Retrait sous 30 jours');
+  });
+
   it('logo illisible ou non pris en charge : repli monogramme, pas d’erreur fatale', async () => {
     const bytes = await generateBytes(makeOrder(), 'client', {
       ...SHOP,

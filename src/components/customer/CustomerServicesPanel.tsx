@@ -44,22 +44,16 @@ import {
   mergeShopSettings,
 } from '../../lib/shopSettings';
 import {
-  formatCourierSlotOption,
-  getActiveCourierSlots,
+  applyDeliveryZoneToAddress,
   getActiveDeliveryZones,
+  getAvailableLogisticsSlots,
   getWeekdayLabelForDate,
   isCourierOperatingDate,
   matchDeliveryZoneByAddress,
+  resolveDeliveryFeeForAddress,
 } from '../../lib/logisticsOptions';
+import { getLogisticsTimeSlotLabel } from '../../lib/logistics';
 import type { ShopSettings } from '../../types';
-
-const TIME_SLOTS: Array<{ id: LogisticsTimeSlot; label: string }> = [
-  { id: '08:00-10:00', label: '8 h – 10 h' },
-  { id: '10:00-12:00', label: '10 h – 12 h' },
-  { id: '14:00-16:00', label: '14 h – 16 h' },
-  { id: '16:00-18:00', label: '16 h – 18 h' },
-  { id: '18:00-20:00', label: '18 h – 20 h' },
-];
 
 const PICKUP_STATUS_LABELS: Record<RemotePickupRequest['status'], string> = {
   pending: 'En attente de confirmation',
@@ -236,12 +230,17 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
     () => getActiveDeliveryZones(localShopSettings),
     [localShopSettings]
   );
-  const activeCourierSlots = useMemo(
-    () => getActiveCourierSlots(localShopSettings),
+  const availableSlots = useMemo(
+    () => getAvailableLogisticsSlots(localShopSettings),
     [localShopSettings]
   );
   const matchedZone = useMemo(
     () => matchDeliveryZoneByAddress(localShopSettings, pickupAddress),
+    [localShopSettings, pickupAddress]
+  );
+  /** Tarif de livraison appliqué automatiquement selon le quartier reconnu. */
+  const autoDeliveryFee = useMemo(
+    () => resolveDeliveryFeeForAddress(localShopSettings, pickupAddress),
     [localShopSettings, pickupAddress]
   );
   const isPickupOperatingDay = useMemo(
@@ -254,18 +253,20 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
     if (!zoneId) return;
     const zone = activeDeliveryZones.find((item) => item.id === zoneId);
     if (!zone) return;
-    const trimmed = pickupAddress.trim();
-    if (!trimmed) {
-      setPickupAddress(zone.name);
-      return;
-    }
-    const existing = matchDeliveryZoneByAddress(localShopSettings, trimmed);
-    if (existing) {
-      setPickupAddress(trimmed.replace(new RegExp(existing.name, 'i'), zone.name));
-    } else {
-      setPickupAddress(`${zone.name} — ${trimmed}`);
-    }
+    setPickupAddress(applyDeliveryZoneToAddress(localShopSettings, pickupAddress, zone));
   };
+
+  // Les créneaux sont déduits des horaires coursiers actifs : si les
+  // paramètres changent, on rebascule sur un créneau réellement proposable.
+  useEffect(() => {
+    if (availableSlots.length === 0) return;
+    if (!availableSlots.some((slot) => slot.id === pickupSlot)) {
+      setPickupSlot(availableSlots[0].id);
+    }
+    if (!availableSlots.some((slot) => slot.id === pickupReturnSlot)) {
+      setPickupReturnSlot(availableSlots[0].id);
+    }
+  }, [availableSlots, pickupSlot, pickupReturnSlot]);
 
   const handleAddPrestation = (selection: CustomerPrestationSelection) => {
     const legacyKey = selection.item.legacyKey;
@@ -321,10 +322,12 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
     });
   };
 
-  const cartTotal = useMemo(
+  const cartSubtotal = useMemo(
     () => cart.reduce((sum, line) => sum + getLineSubtotal(line), 0),
     [cart]
   );
+  /** Sous-total prestations + tarif de livraison automatique du quartier. */
+  const cartTotal = cartSubtotal + autoDeliveryFee;
 
   const hasExpressLine = useMemo(
     () => cart.some((line) => line.isExpress),
@@ -502,6 +505,14 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
         setPickupError('Choisissez une date de ramassage valide, aujourd’hui ou plus tard.');
         return false;
       }
+      if (!isPickupOperatingDay) {
+        setPickupError(`Pas de tournée le ${pickupDayName}. Choisissez un jour de ramassage actif.`);
+        return false;
+      }
+      if (!availableSlots.some((slot) => slot.id === pickupSlot)) {
+        setPickupError('Choisissez un créneau de ramassage selon les horaires des coursiers.');
+        return false;
+      }
       if (!promisedDate || promisedDate < pickupDate) {
         setPickupError('La date de retour souhaitée doit être le jour du ramassage ou plus tard.');
         return false;
@@ -536,6 +547,16 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
     const todayIso = new Date().toISOString().slice(0, 10);
     if (!pickupDate || pickupDate < todayIso) {
       setPickupError('Choisissez une date de ramassage valide, aujourd’hui ou plus tard.');
+      setPickupStep(3);
+      return;
+    }
+    if (!isPickupOperatingDay) {
+      setPickupError(`Pas de tournée le ${pickupDayName}. Choisissez un jour de ramassage actif.`);
+      setPickupStep(3);
+      return;
+    }
+    if (!availableSlots.some((slot) => slot.id === pickupSlot)) {
+      setPickupError('Choisissez un créneau de ramassage selon les horaires des coursiers.');
       setPickupStep(3);
       return;
     }
@@ -818,7 +839,7 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
             {activeDeliveryZones.length > 0 && (
               <div className="sm:col-span-2">
                 <label htmlFor="customer-order-zone" className={labelClassName}>
-                  Quartier / zone (tarif indicatif)
+                  Quartier / zone (tarif appliqué automatiquement)
                 </label>
                 <select
                   id="customer-order-zone"
@@ -850,12 +871,12 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                 placeholder="Rue, quartier, repère… (vide = retrait au comptoir selon l’agence)"
                 className={fieldClassName}
               />
-              {matchedZone && (
-                <p className="mt-1 text-[12px] font-semibold text-blue-700 dark:text-blue-300">
-                  Zone {matchedZone.name} · Livraison {matchedZone.fee > 0 ? formatFCFA(matchedZone.fee) : 'gratuite'}
-                  {matchedZone.delayLabel ? ` · ${matchedZone.delayLabel}` : ''}
-                </p>
-              )}
+              <p className="mt-1 text-[12px] font-semibold text-blue-700 dark:text-blue-300">
+                {matchedZone
+                  ? `Zone ${matchedZone.name} · Livraison ${autoDeliveryFee > 0 ? formatFCFA(autoDeliveryFee) : 'gratuite'} (tarif auto)`
+                  : `Tarif de livraison par défaut : ${autoDeliveryFee > 0 ? formatFCFA(autoDeliveryFee) : 'gratuit'} (tarif auto)`}
+                {matchedZone?.delayLabel ? ` · ${matchedZone.delayLabel}` : ''}
+              </p>
             </div>
             <div className="sm:col-span-2">
               <label htmlFor="customer-order-address-details" className={labelClassName}>
@@ -924,14 +945,23 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
             </div>
           </div>
 
-          <p className="mt-4 border-t border-zinc-100 pt-3 text-[12.5px] text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
-            Total estimé{' '}
-            <span className="font-bold tabular-nums text-zinc-950 dark:text-zinc-50">
-              {formatFCFA(cartTotal)}
-            </span>
-            {hasExpressLine ? ' (tarif Express 24h ×2 inclus)' : ''}
-            {' '}— le solde exact et les frais éventuels sont recalculés par l’agence à la réception.
-          </p>
+          <div className="mt-4 space-y-1 border-t border-zinc-100 pt-3 text-[12.5px] text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
+            <div className="flex items-center justify-between gap-2">
+              <span>Prestations {hasExpressLine ? '(Express 24h ×2 inclus)' : ''}</span>
+              <span className="tabular-nums">{formatFCFA(cartSubtotal)}</span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span>Livraison · {matchedZone ? matchedZone.name : 'tarif agence'} (auto)</span>
+              <span className="font-semibold tabular-nums">{formatFCFA(autoDeliveryFee)}</span>
+            </div>
+            <div className="flex items-center justify-between gap-2 border-t border-zinc-100 pt-1.5 text-[13.5px] font-bold text-zinc-950 dark:border-zinc-800 dark:text-zinc-50">
+              <span>Total estimé</span>
+              <span className="tabular-nums">{formatFCFA(cartTotal)}</span>
+            </div>
+            <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400">
+              Le solde exact et la remise fidélité éventuelle sont confirmés par l’agence à la réception.
+            </p>
+          </div>
 
           {createError && (
             <p className="mt-3 flex items-start gap-2 rounded-xl bg-red-50 px-3 py-2.5 text-[12.5px] font-semibold text-red-800 dark:bg-red-950/40 dark:text-red-200">
@@ -1062,14 +1092,20 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                       </button>
                     </div>
                     {renderCartRows()}
-                    <p className="mt-3 border-t border-zinc-100 pt-3 text-[12.5px] text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
-                      Sous-total estimé :{' '}
-                      <span className="font-bold tabular-nums text-zinc-950 dark:text-zinc-50">
-                        {formatFCFA(cartTotal)}
-                      </span>
-                      {hasExpressLine ? ' (tarif Express 24h ×2 inclus)' : ''}
-                      {' '}— frais de ramassage/livraison et remise fidélité calculés par l’agence à l’envoi.
-                    </p>
+                    <div className="mt-3 space-y-1 border-t border-zinc-100 pt-3 text-[12.5px] text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
+                      <div className="flex items-center justify-between gap-2">
+                        <span>Prestations {hasExpressLine ? '(Express 24h ×2 inclus)' : ''}</span>
+                        <span className="tabular-nums">{formatFCFA(cartSubtotal)}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span>Livraison · {matchedZone ? matchedZone.name : 'tarif agence'} (auto)</span>
+                        <span className="font-semibold tabular-nums">{formatFCFA(autoDeliveryFee)}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 font-bold text-zinc-950 dark:text-zinc-50">
+                        <span>Total estimé</span>
+                        <span className="tabular-nums">{formatFCFA(cartTotal)}</span>
+                      </div>
+                    </div>
                   </div>
                 ) : (
                   <p className="mt-4 text-[12.5px] text-zinc-500 dark:text-zinc-400">
@@ -1346,8 +1382,7 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                       Créneau de ramassage
                     </span>
                     <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="customer-pickup-slot-label">
-                      {TIME_SLOTS.map((slot, index) => {
-                        const configuredSlot = activeCourierSlots[index];
+                      {availableSlots.map((slot) => {
                         const isSelected = pickupSlot === slot.id;
                         return (
                           <button
@@ -1361,10 +1396,15 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                                 : 'border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800'
                             }`}
                           >
-                            {configuredSlot ? formatCourierSlotOption(configuredSlot) : slot.label}
+                            {slot.label}{slot.courierLabel ? ` · ${slot.courierLabel}` : ''}
                           </button>
                         );
                       })}
+                      {availableSlots.length === 0 && (
+                        <p className="text-[12px] text-amber-700 dark:text-amber-300">
+                          Aucun créneau coursier actif pour le moment.
+                        </p>
+                      )}
                     </div>
                     {!isPickupOperatingDay && (
                       <p className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[12px] font-medium text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
@@ -1419,7 +1459,7 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                       Créneau de retour souhaité
                     </span>
                     <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="customer-pickup-return-slot-label">
-                      {TIME_SLOTS.map((slot) => {
+                      {availableSlots.map((slot) => {
                         const isSelected = pickupReturnSlot === slot.id;
                         return (
                           <button
@@ -1493,17 +1533,25 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                       </li>
                     ))}
                   </ul>
-                  <p className="mt-2.5 border-t border-zinc-200 pt-2.5 text-[12.5px] text-zinc-700 dark:border-zinc-700 dark:text-zinc-200">
-                    Sous-total estimé des prestations :{' '}
-                    <span className="font-black tabular-nums">{formatFCFA(cartTotal)}</span>
-                    {hasExpressLine ? ' (Express 24h ×2 inclus)' : ''}
-                  </p>
+                  <div className="mt-2.5 space-y-1 border-t border-zinc-200 pt-2.5 text-[12.5px] text-zinc-700 dark:border-zinc-700 dark:text-zinc-200">
+                    <div className="flex items-center justify-between gap-2">
+                      <span>Prestations {hasExpressLine ? '(Express 24h ×2 inclus)' : ''}</span>
+                      <span className="font-semibold tabular-nums">{formatFCFA(cartSubtotal)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span>Livraison · {matchedZone ? matchedZone.name : 'tarif agence'} (auto)</span>
+                      <span className="font-semibold tabular-nums">{formatFCFA(autoDeliveryFee)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 border-t border-zinc-200 pt-1.5 font-black text-zinc-950 dark:border-zinc-700 dark:text-zinc-50">
+                      <span>Total estimé</span>
+                      <span className="tabular-nums">{formatFCFA(cartTotal)}</span>
+                    </div>
+                  </div>
                   <dl className="mt-2.5 space-y-1.5 text-[12.5px] text-zinc-600 dark:text-zinc-300">
                     <div className="flex flex-wrap gap-x-2">
                       <dt className="font-bold text-zinc-800 dark:text-zinc-100">Ramassage :</dt>
                       <dd>
-                        le {pickupDate} ·{' '}
-                        {TIME_SLOTS.find((slot) => slot.id === pickupSlot)?.label ?? pickupSlot}
+                        le {pickupDate} · {getLogisticsTimeSlotLabel(pickupSlot)}
                       </dd>
                     </div>
                     <div className="flex flex-wrap gap-x-2">
@@ -1519,9 +1567,7 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                     <div className="flex flex-wrap gap-x-2">
                       <dt className="font-bold text-zinc-800 dark:text-zinc-100">Retour souhaité :</dt>
                       <dd>
-                        le {promisedDate} ·{' '}
-                        {TIME_SLOTS.find((slot) => slot.id === pickupReturnSlot)?.label ??
-                          pickupReturnSlot}
+                        le {promisedDate} · {getLogisticsTimeSlotLabel(pickupReturnSlot)}
                       </dd>
                     </div>
                     <div className="flex flex-wrap gap-x-2">

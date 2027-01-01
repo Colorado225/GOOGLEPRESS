@@ -40,7 +40,16 @@ import {
 export type TicketPdfVariant = "client" | "atelier";
 export type TicketPdfShop = Pick<
   ShopSettings,
-  "name" | "tagline" | "address" | "phone" | "logoDataUrl"
+  | "name"
+  | "tagline"
+  | "address"
+  | "phone"
+  | "logoDataUrl"
+  | "city"
+  | "email"
+  | "openingHours"
+  | "ticketHeader"
+  | "ticketFooter"
 >;
 
 /**
@@ -1103,7 +1112,11 @@ export function shareViaWhatsApp(
   shopName: string,
   message?: string,
 ): void {
-  const cleanPhone = phone.replace(/\D/g, "");
+  // Même normalisation que les rappels « commande prête » : un numéro
+  // ivoirien local à 10 chiffres (07…) devient international (22507…),
+  // sinon wa.me rejette le lien.
+  const digits = phone.replace(/\D/g, "");
+  const cleanPhone = digits.length === 10 ? `225${digits}` : digits;
   const defaultMessage = `Bonjour ! Voici votre ticket n°${ticketNumber} de ${shopName}. Merci pour votre confiance !`;
   const finalMessage = encodeURIComponent(message || defaultMessage);
   window.open(`https://wa.me/${cleanPhone}?text=${finalMessage}`, "_blank");
