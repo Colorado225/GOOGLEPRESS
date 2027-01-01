@@ -72,6 +72,11 @@ const OrdersPage = lazy(() =>
     default: module.OrdersPage,
   }))
 );
+const MessagesPage = lazy(() =>
+  import('./components/messages/MessagesPage').then((module) => ({
+    default: module.MessagesPage,
+  }))
+);
 const ClientsPage = lazy(() =>
   import('./components/clients/ClientsPage').then((module) => ({
     default: module.ClientsPage,
@@ -229,6 +234,7 @@ const MainLayout: React.FC = () => {
                   {activeScreen === 'courier' && <CourierPage />}
                   {activeScreen === 'orders' && <OrdersPage />}
                   {activeScreen === 'clients' && <ClientsPage />}
+                  {activeScreen === 'messages' && <MessagesPage />}
                   {activeScreen === 'employees' && <EmployeesPage />}
                   {activeScreen === 'inventory' && <InventoryPage />}
                   {activeScreen === 'expenses' && <ExpensesPage />}

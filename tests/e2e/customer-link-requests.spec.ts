@@ -38,7 +38,6 @@ test.describe('Rattachement client — parcours QR et garde-fous locaux', () => 
 
     for (const sectionPath of [
       '/client/commandes',
-      '/client/nouvelle-commande',
       '/client/ramassage',
       '/client/pressings',
       '/client/notifications',

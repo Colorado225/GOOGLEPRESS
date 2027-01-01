@@ -32,7 +32,6 @@ describe('customerAuth routes', () => {
     expect(parseCustomerRoute('/espace-client/connexion')).toEqual({ kind: 'login' });
     // Sections d'activité connectées (barre latérale) : URL profonde par onglet.
     expect(parseCustomerRoute('/client/commandes')).toEqual({ kind: 'account', section: 'commandes' });
-    expect(parseCustomerRoute('/client/nouvelle-commande/')).toEqual({ kind: 'account', section: 'nouvelle-commande' });
     expect(parseCustomerRoute('/client/ramassage')).toEqual({ kind: 'account', section: 'ramassage' });
     expect(parseCustomerRoute('/client/pressings')).toEqual({ kind: 'account', section: 'pressings' });
     expect(parseCustomerRoute('/client/notifications')).toEqual({ kind: 'account', section: 'notifications' });

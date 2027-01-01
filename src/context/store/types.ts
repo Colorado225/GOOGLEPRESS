@@ -58,6 +58,7 @@ export type ScreenId =
   | 'courier'
   | 'orders'
   | 'clients'
+  | 'messages'
   | 'employees'
   | 'inventory'
   | 'expenses'

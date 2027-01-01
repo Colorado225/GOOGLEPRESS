@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js';
 import {
   AlertCircle,
+  MessageCircle,
   ArrowRight,
   Ban,
   Bell,
@@ -21,7 +22,6 @@ import {
   Save,
   Search,
   ShieldCheck,
-  Shirt,
   Truck,
   UserRound,
   Wallet,
@@ -124,7 +124,11 @@ import {
   type AuthNavigate,
 } from '../auth/AuthShell';
 import type { LogisticsTaskStatus, LogisticsTimeSlot, OrderStatus } from '../../types';
-import { CustomerServicesPanel } from './CustomerServicesPanel';
+import { CustomerPickupPanel } from './CustomerPickupPanel';
+import {
+  CustomerMessagesPanel,
+  type CustomerOrderFocus,
+} from './CustomerMessagesPanel';
 
 const ORDER_BADGE_VARIANTS: Record<OrderStatus, BadgeVariant> = {
   received: 'secondary',
@@ -221,6 +225,8 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
   const [memberships, setMemberships] = useState<RemoteMembership[]>([]);
   const [shops, setShops] = useState<RemoteShop[]>([]);
   const [orders, setOrders] = useState<RemoteOrder[]>([]);
+  const [messagesUnread, setMessagesUnread] = useState(0);
+  const [messageFocus, setMessageFocus] = useState<CustomerOrderFocus | null>(null);
   const [tasks, setTasks] = useState<RemoteLogisticsTask[]>([]);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [events, setEvents] = useState<RemoteOrderEvent[]>([]);
@@ -502,6 +508,21 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
     [organizations]
   );
   const shopsById = useMemo(() => new Map(shops.map((shop) => [shop.id, shop])), [shops]);
+  // Fiche client liée par pressing (organisation), pour la messagerie.
+  const customerByOrganization = useMemo(() => {
+    const customerById = new Map(customers.map((customer) => [customer.id, customer]));
+    const map = new Map<string, LinkedCustomer>();
+    for (const link of links) {
+      const customer = customerById.get(link.customer_id);
+      if (customer) map.set(link.organization_id, customer);
+    }
+    return map;
+  }, [customers, links]);
+  const orderLabels = useMemo(
+    () => Object.fromEntries(orders.map((order) => [order.id, getTicketLabel(order)])),
+    [orders]
+  );
+  const handleMessageFocusHandled = useCallback(() => setMessageFocus(null), []);
   const tasksByOrderId = useMemo(() => {
     const map = new Map<string, RemoteLogisticsTask[]>();
     for (const task of tasks) {
@@ -761,6 +782,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
           email={session.user.email ?? null}
           section={section}
           badges={{
+            messagesUnread,
             notificationsUnread: unreadNotificationsCount,
             pendingLinkRequests: pendingRequests.length,
             readyOrders: ordersSummary.pretes,
@@ -789,6 +811,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
             <CustomerMobileTabs
               section={section}
               badges={{
+                messagesUnread,
                 notificationsUnread: unreadNotificationsCount,
                 pendingLinkRequests: pendingRequests.length,
                 readyOrders: ordersSummary.pretes,
@@ -1007,11 +1030,6 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
 
                 {/* Actions rapides vers les autres sections d'activité. */}
                 <section aria-label="Actions rapides" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                  <button type="button" onClick={() => goToSection('nouvelle-commande')} className="rounded-3xl bg-[#0b111a] p-4 text-left text-white shadow-md transition hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-zinc-200">
-                    <Shirt className="h-5 w-5" aria-hidden="true" />
-                    <p className="mt-2 text-[13.5px] font-black leading-tight">Déclarer un linge</p>
-                    <p className="mt-0.5 text-[11.5px] opacity-70">Nouvelle commande</p>
-                  </button>
                   <button type="button" onClick={() => goToSection('ramassage')} className="rounded-3xl bg-[#0b111a] p-4 text-left text-white shadow-md transition hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-zinc-200">
                     <Truck className="h-5 w-5" aria-hidden="true" />
                     <p className="mt-2 text-[13.5px] font-black leading-tight">Demander un ramassage</p>
@@ -1693,33 +1711,23 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
               </section>
             )}
 
-            {/* Une seule instance, toujours montée : panier et point GPS
-                survivent au changement d'onglet ; seule la vue affichée
-                suit la section (masquée hors nouvelle-commande/ramassage). */}
-            {links.length > 0 && (
-              <div className={section === 'nouvelle-commande' || section === 'ramassage' ? '' : 'hidden'}>
-                <CustomerServicesPanel
-                  links={links}
-                  customers={customers}
-                  shops={shops}
-                  view={section === 'ramassage' ? 'pickup' : 'order'}
-                  onOrderCreated={(order) => {
-                    setSelectedOrderId(order.id);
-                    goToSection('commandes');
-                  }}
-                  onRefresh={() => void loadAccount(false, false)}
-                />
-              </div>
+            {links.length > 0 && section === 'ramassage' && (
+              <CustomerPickupPanel
+                links={links}
+                customers={customers}
+                shops={shops}
+                onRefresh={() => void loadAccount(false, false)}
+              />
             )}
 
-            {links.length === 0 && (section === 'nouvelle-commande' || section === 'ramassage') && (
+            {links.length === 0 && section === 'ramassage' && (
               <section className="rounded-3xl border border-dashed border-amber-300 bg-amber-50 p-6 text-center shadow-2xs dark:border-amber-800 dark:bg-amber-950/40">
                 <Truck className="mx-auto h-8 w-8 text-amber-400 dark:text-amber-300" aria-hidden="true" />
                 <h2 className="mt-3 text-[15px] font-black text-amber-950 dark:text-amber-100">
                   Rattachez d’abord votre pressing
                 </h2>
                 <p className="mx-auto mt-1.5 max-w-md text-[13px] leading-relaxed text-amber-900 dark:text-amber-100">
-                  Pour déclarer un linge ou demander un ramassage, votre compte doit
+                  Pour demander un ramassage à domicile, votre compte doit
                   être relié à la fiche client de votre pressing.
                 </p>
                 <button
@@ -1732,6 +1740,17 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                 </button>
               </section>
             )}
+
+            <div className={section === 'messages' ? '' : 'hidden'}>
+              <CustomerMessagesPanel
+                shops={shops}
+                customerByOrganization={customerByOrganization}
+                orderLabels={orderLabels}
+                focusOrder={messageFocus}
+                onFocusHandled={handleMessageFocusHandled}
+                onUnreadChange={setMessagesUnread}
+              />
+            </div>
 
             {section === 'commandes' && links.length === 0 && (
               <section className="rounded-3xl border border-dashed border-amber-300 bg-amber-50 p-6 text-center shadow-2xs dark:border-amber-800 dark:bg-amber-950/40">
@@ -1958,6 +1977,17 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                         {getTicketLabel(selectedOrder)} · Dernière mise à jour :{' '}
                         {formatRemoteDateTime(selectedOrder.updated_at)}
                       </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMessageFocus({ orderId: selectedOrder.id, shopId: selectedOrder.shop_id });
+                          goToSection('messages');
+                        }}
+                        className="mt-3 inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-[12.5px] font-bold text-blue-800 transition hover:bg-blue-100 dark:border-blue-900 dark:bg-blue-950/50 dark:text-blue-200 dark:hover:bg-blue-950"
+                      >
+                        <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                        Poser une question sur cette commande
+                      </button>
 
                       {selectedTasks.length > 0 && (
                         <div className="mt-4 rounded-2xl bg-zinc-50 p-3.5 dark:bg-zinc-800">

@@ -4,14 +4,18 @@ import { useApp } from '../../context/AppContext';
 import {
   listShopPickupRequests,
   pickupRequestGeoPoint,
+  readPickupDeclaredItems,
   reviewShopPickupRequest,
   type PickupRequestReviewStatus,
   type RemotePickupRequest,
 } from '../../lib/supabaseCustomerServices';
+import { openConversation, sendMessage } from '../../lib/supabaseMessaging';
+import {
+  buildPickupReceiptText,
+  parseReceiptAmount,
+} from '../../lib/pickupReceipt';
 import { buildDeliveryItinerary } from '../../lib/deliveryRoute';
 import { formatCoordinates } from '../../lib/geo';
-import { formatFCFA } from '../../data/demoData';
-import { listRemoteOrders, type RemoteOrder } from '../../lib/supabaseOrders';
 import { supabase } from '../../lib/supabase';
 
 const STATUS_LABELS: Record<RemotePickupRequest['status'], string> = {
@@ -22,37 +26,14 @@ const STATUS_LABELS: Record<RemotePickupRequest['status'], string> = {
   rejected: 'Refusée',
 };
 
-interface DeclaredOrderLine {
-  name: string;
-  quantity: number;
-  subtotal: number;
-}
-
-/** Lignes canoniques de la commande déclarée (JSON serveur), lecture défensive. */
-const parseDeclaredOrderLines = (value: unknown): DeclaredOrderLine[] => {
-  if (!Array.isArray(value)) return [];
-  const lines: DeclaredOrderLine[] = [];
-  for (const entry of value) {
-    if (!entry || typeof entry !== 'object') continue;
-    const candidate = entry as Record<string, unknown>;
-    const name = typeof candidate.name === 'string' ? candidate.name : '';
-    const quantity = Number(candidate.quantity);
-    const subtotal = Number(candidate.subtotal);
-    if (!name || !Number.isFinite(quantity) || !Number.isFinite(subtotal)) continue;
-    lines.push({ name, quantity, subtotal });
-  }
-  return lines;
-};
-
 const digitsOnly = (value: string | null | undefined): string =>
   (value ?? '').replace(/\D/g, '');
 
 /**
  * Demandes de ramassage déposées depuis l'espace client (`customer_portal`).
- * Chaque demande déclarée avec des vêtements affiche la commande liée
- * (ticket, articles, total serveur). La confirmation du pressing programme
- * immédiatement la tournée du coursier à la date demandée, sans inventer
- * un coursier : l'assignation reste manuelle dans Tournées.
+ * Le client déclare ses vêtements par photo, sans prix. Le pressing vérifie,
+ * confirme (la tournée du coursier est programmée à la date demandée, sans
+ * coursier inventé) puis envoie le reçu texte dans la messagerie interne.
  */
 export const OnlinePickupRequestsPanel: React.FC = () => {
   const { workspace, showToast, customers, createPickupTask } = useApp();
@@ -62,7 +43,9 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [staffNotes, setStaffNotes] = useState<Record<string, string>>({});
-  const [ordersById, setOrdersById] = useState<Map<string, RemoteOrder>>(new Map());
+  const [receiptAmounts, setReceiptAmounts] = useState<Record<string, string>>({});
+  const [receiptBusyId, setReceiptBusyId] = useState<string | null>(null);
+  const [receiptSent, setReceiptSent] = useState<Record<string, true>>({});
 
   const load = useCallback(async () => {
     if (!supabase || !shopId) return;
@@ -78,16 +61,6 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
       );
     } finally {
       setLoading(false);
-    }
-    // Commandes de l'agence : celles déclarées avec un ramassage détaillent
-    // les articles et le total serveur de la demande. Un échec ici ne
-    // masque pas les demandes (l'instantané porté par la demande sert alors
-    // de repli d'affichage).
-    try {
-      const orders = await listRemoteOrders({ shopId, limit: 100 });
-      setOrdersById(new Map(orders.map((order) => [order.id, order])));
-    } catch {
-      setOrdersById(new Map());
     }
   }, [shopId]);
 
@@ -195,6 +168,61 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
     }
   };
 
+  /**
+   * Reçu texte du pressing dans la messagerie interne (conversation générale
+   * de la boutique avec le client). Le montant est facultatif et saisi après
+   * contrôle des vêtements ; sans lui, le reçu liste seulement les pièces.
+   */
+  const handleSendReceipt = async (
+    request: RemotePickupRequest,
+    lines: ReturnType<typeof readPickupDeclaredItems>
+  ) => {
+    if (receiptBusyId || !request.customer_id) return;
+    setReceiptBusyId(request.id);
+    setError(null);
+    try {
+      const rawAmount = (receiptAmounts[request.id] ?? '').trim();
+      const totalXof = rawAmount ? parseReceiptAmount(rawAmount) : null;
+      if (rawAmount && totalXof === null) {
+        throw new Error('Montant du reçu invalide : saisissez un nombre de FCFA.');
+      }
+      const body = buildPickupReceiptText({
+        requestedDate: request.requested_date,
+        lines: lines.map((line) => ({
+          name: line.name,
+          serviceLabel: line.service_label,
+          quantity: line.quantity,
+        })),
+        totalXof,
+        note: staffNotes[request.id] ?? null,
+      });
+      const conversation = await openConversation(
+        {
+          organizationId: request.organization_id,
+          shopId: request.shop_id,
+          customerId: request.customer_id,
+        },
+        { type: 'general' }
+      );
+      await sendMessage({
+        conversation,
+        side: 'staff',
+        body,
+        idempotencyKey: `receipt-${request.id}`,
+      });
+      setReceiptSent((current) => ({ ...current, [request.id]: true }));
+      showToast('Reçu envoyé dans la messagerie du client.');
+    } catch (receiptError: unknown) {
+      setError(
+        receiptError instanceof Error
+          ? receiptError.message
+          : 'Le reçu n’a pas pu être envoyé.'
+      );
+    } finally {
+      setReceiptBusyId(null);
+    }
+  };
+
   if (!shopId || requests.length === 0) return null;
 
   const pending = requests.filter((request) => request.status === 'pending');
@@ -241,11 +269,7 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
                 destination,
               })
             : null;
-          const declaredOrder = request.declared_order_id
-            ? ordersById.get(request.declared_order_id)
-            : undefined;
-          const declaredLines = declaredOrder ? parseDeclaredOrderLines(declaredOrder.lines) : [];
-          const declaredTotal = declaredOrder?.total_xof ?? request.declared_total_xof;
+          const declaredItems = readPickupDeclaredItems(request);
           return (
           <li
             key={request.id}
@@ -320,59 +344,58 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
               </p>
             )}
 
-            {request.declared_order_id && (
+            {declaredItems.length > 0 && (
               <div className="mt-2 rounded-lg border border-blue-200 bg-blue-50/60 px-3 py-2.5 dark:border-blue-800 dark:bg-blue-950/30">
                 <p className="text-[12px] font-bold text-zinc-900 dark:text-zinc-100">
-                  Commande déclarée
-                  {(request.declared_ticket_label ?? declaredOrder?.ticket_label) ? (
-                    <> · {request.declared_ticket_label ?? declaredOrder?.ticket_label}</>
-                  ) : null}
-                  {declaredTotal !== null && declaredTotal !== undefined ? (
-                    <>
-                      {' '}· <span className="tabular-nums">{formatFCFA(declaredTotal)}</span>
-                    </>
-                  ) : null}
+                  Vêtements déclarés par photo · {declaredItems.reduce((sum, line) => sum + line.quantity, 0)} pièce(s)
                 </p>
-                {declaredLines.length > 0 ? (
-                  <>
-                    <ul className="mt-1 space-y-0.5 text-[12px] text-zinc-700 dark:text-zinc-200">
-                      {declaredLines.map((line, lineIndex) => (
-                        <li key={`${line.name}-${lineIndex}`} className="flex justify-between gap-2">
-                          <span>
-                            {line.name} × {line.quantity}
-                          </span>
-                          <span className="font-semibold tabular-nums">
-                            {formatFCFA(line.subtotal)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                    {declaredOrder &&
-                      (Number(declaredOrder.collection_fee_xof) > 0 ||
-                        Number(declaredOrder.delivery_fee_xof) > 0 ||
-                        Number(declaredOrder.discount_xof) > 0) && (
-                        <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                          dont ramassage {formatFCFA(Number(declaredOrder.collection_fee_xof))} ·
-                          livraison {formatFCFA(Number(declaredOrder.delivery_fee_xof))}
-                          {Number(declaredOrder.discount_xof) > 0
-                            ? ` − remise fidélité ${formatFCFA(Number(declaredOrder.discount_xof))}`
-                            : ''}
-                        </p>
-                      )}
-                  </>
-                ) : (
-                  <p className="mt-1 text-[12px] text-zinc-600 dark:text-zinc-300">
-                    {request.declared_lines_count !== null
-                      ? `${request.declared_lines_count} prestation(s) déclarée(s)`
-                      : 'Articles déclarés par le client'}
-                    {declaredTotal !== null && declaredTotal !== undefined
-                      ? ` · total déclaré ${formatFCFA(declaredTotal)}`
-                      : ''}
-                  </p>
+                <ul className="mt-1 space-y-0.5 text-[12px] text-zinc-700 dark:text-zinc-200">
+                  {declaredItems.map((line, lineIndex) => (
+                    <li key={`${line.catalog_item_id}-${lineIndex}`}>
+                      {line.name} <span className="text-zinc-500 dark:text-zinc-400">({line.service_label})</span> × {line.quantity}
+                    </li>
+                  ))}
+                </ul>
+                {request.status !== 'cancelled' && request.status !== 'rejected' && (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-blue-200 pt-2.5 dark:border-blue-800">
+                    {receiptSent[request.id] ? (
+                      <span className="text-[12px] font-semibold text-emerald-700 dark:text-emerald-300">
+                        Reçu envoyé dans la messagerie.
+                      </span>
+                    ) : (
+                      <>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={receiptAmounts[request.id] ?? ''}
+                          onChange={(event) =>
+                            setReceiptAmounts((current) => ({
+                              ...current,
+                              [request.id]: event.target.value.slice(0, 12),
+                            }))
+                          }
+                          placeholder="Montant après contrôle (FCFA, option)"
+                          aria-label={`Montant du reçu pour ${request.contact_name}`}
+                          className="min-w-[200px] flex-1 rounded-lg border border-zinc-300 bg-white px-2.5 py-2 text-[12.5px] text-zinc-900 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleSendReceipt(request, declaredItems)}
+                          disabled={receiptBusyId === request.id || !request.customer_id}
+                          title={request.customer_id ? undefined : 'Fiche client non rattachée : reçu impossible'}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-[12px] font-bold text-white transition hover:bg-blue-700 disabled:opacity-50"
+                        >
+                          {receiptBusyId === request.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                          ) : null}
+                          Envoyer le reçu au client
+                        </button>
+                      </>
+                    )}
+                  </div>
                 )}
               </div>
             )}
-
             {request.status === 'pending' && (
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <input

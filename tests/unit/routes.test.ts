@@ -48,7 +48,7 @@ describe('parseErpRoute', () => {
 
 describe('erpPathForScreen', () => {
   it('fournit un chemin canonique unique et réversible par écran', () => {
-    expect(ERP_ROUTES).toHaveLength(11);
+    expect(ERP_ROUTES).toHaveLength(12);
     const paths = new Set<string>();
     for (const route of ERP_ROUTES) {
       const canonical = erpPathForScreen(route.screen);

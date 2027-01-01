@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatFCFA } from '../../data/demoData';
-import { Search, Eye, Filter, ArrowLeft, List, WashingMachine, PackageCheck, Clock, CheckCircle2, Inbox, Shirt, Truck, MapPin, MessageCircle, Plus } from 'lucide-react';
+import { Search, Eye, Filter, ArrowLeft, List, WashingMachine, PackageCheck, Clock, CheckCircle2, Inbox, Shirt, Truck, MapPin, MessageCircle, MessagesSquare, Plus } from 'lucide-react';
+import { requestMessagingFocus } from '../../lib/messagingFocus';
+import { isLiveWorkspace } from '../../lib/workspaceScope';
 import { Tabs } from '../common/Tabs';
 import { Frame, FramePanel, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Badge, Avatar, AvatarFallback, TablePaginationFooter, type BadgeVariant } from '../common/DataTable';
 import { usePagination } from '../../lib/pagination';
@@ -46,6 +48,7 @@ export const OrdersPage: React.FC = () => {
     logisticsTasks,
     shopSettings,
     setPreviewTicket,
+    workspace,
     setActiveScreen,
     focusStorageOrder,
     focusLogisticsTask,
@@ -53,6 +56,14 @@ export const OrdersPage: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [speedFilter, setSpeedFilter] = useState<OrderSpeedFilter>('all');
   const [tab, setTab] = useState<'all' | 'received' | 'washing' | 'ironing' | 'ready' | 'late' | 'delivered'>('all');
+  // Discussion pressing ↔ client : seulement pour une commande synchronisée.
+  const canOpenMessages = (order: LaundryOrder): boolean =>
+    isLiveWorkspace(workspace) && Boolean(order.remoteOrderId);
+  const openOrderMessages = (order: LaundryOrder) => {
+    if (!order.remoteOrderId) return;
+    requestMessagingFocus(order.remoteOrderId);
+    setActiveScreen('messages');
+  };
 
   const searchedOrders = orders.filter((order) => {
     const needle = normalizeText(searchTerm);
@@ -244,6 +255,16 @@ export const OrdersPage: React.FC = () => {
                           WhatsApp
                         </a>
                       )}
+                      {canOpenMessages(order) && (
+                        <button
+                          type="button"
+                          onClick={() => openOrderMessages(order)}
+                          className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-blue-200 bg-blue-50 px-3 text-[12px] font-semibold text-blue-800 dark:border-blue-900 dark:bg-blue-950/50 dark:text-blue-200"
+                        >
+                          <MessagesSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                          Messages
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => setPreviewTicket(order)}
@@ -389,6 +410,20 @@ export const OrdersPage: React.FC = () => {
                   </TableCell>
                   <TableCell className="px-4 py-3 text-right whitespace-nowrap">
                     <div className="inline-flex items-center justify-end gap-1.5">
+                      {canOpenMessages(order) && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openOrderMessages(order);
+                          }}
+                          title="Ouvrir la discussion de cette commande"
+                          className="px-2.5 py-1 text-[11.5px] font-semibold text-blue-800 dark:text-blue-200 bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-950 rounded-md transition-colors inline-flex items-center gap-1"
+                        >
+                          <MessagesSquare className="w-3 h-3" aria-hidden="true" />
+                          <span>Messages</span>
+                        </button>
+                      )}
                       {order.status === 'ready' && (() => {
                         const waHref = buildOrderReadyWhatsAppHref(order, shopSettings.name);
                         return waHref ? (

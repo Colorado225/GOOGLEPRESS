@@ -31,7 +31,7 @@ export type RemoteLogisticsTask = Omit<Tables<'logistics_tasks'>, 'kind' | 'stat
 
 export type RemoteShop = Pick<
   Tables<'shops'>,
-  'id' | 'organization_id' | 'name' | 'slug' | 'status'
+  'id' | 'organization_id' | 'name' | 'slug' | 'status' | 'phone_display'
 >;
 
 export type RemoteMembership = Pick<
@@ -144,7 +144,7 @@ export async function listAccessibleShops(client?: Client | null): Promise<Remot
   const resolved = requireSupabaseClient(client);
   const { data, error } = await resolved
     .from('shops')
-    .select('id, organization_id, name, slug, status')
+    .select('id, organization_id, name, slug, status, phone_display')
     .order('name', { ascending: true });
 
   if (error) throw new Error(error.message);

@@ -15,6 +15,7 @@ export const DEFAULT_SIDEBAR_ORDER = [
   'workshop',
   'courier',
   'clients',
+  'messages',
   'employees',
   'inventory',
   'expenses',
