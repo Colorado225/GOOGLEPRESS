@@ -1,23 +1,29 @@
-import type { ShopSettings } from '../types';
-import type { WorkspaceScope } from './workspaceScope';
+import type { ShopSettings } from "../types";
+import type { WorkspaceScope } from "./workspaceScope";
 import {
   DEMO_BLANCHISSERIE_SETTINGS,
   EMPTY_BLANCHISSERIE_SETTINGS,
   normalizeBlanchisserieSettings,
-} from './blanchisserie';
-import { EMPTY_PRESSING_SETTINGS, normalizePressingSettings } from './pressing';
+} from "./blanchisserie";
+import { EMPTY_PRESSING_SETTINGS, normalizePressingSettings } from "./pressing";
 import {
   DEFAULT_DELIVERY_PROOF_SETTINGS,
   normalizeDeliveryProofSettings,
-} from './deliveryProof';
-import { DEFAULT_DELIVERY_GPS_SETTINGS, normalizeDeliveryGpsSettings } from './geo';
-import { normalizeCatalogOverrides, normalizeCustomGarments } from './garmentCatalog';
-import { normalizeLogisticsFee } from './logistics';
-import { sanitizePackageCount } from './storage';
-import { isValidLogoDataUrl } from './shopIdentity';
+} from "./deliveryProof";
+import {
+  DEFAULT_DELIVERY_GPS_SETTINGS,
+  normalizeDeliveryGpsSettings,
+} from "./geo";
+import {
+  normalizeCatalogOverrides,
+  normalizeCustomGarments,
+} from "./garmentCatalog";
+import { normalizeLogisticsFee } from "./logistics";
+import { sanitizePackageCount } from "./storage";
+import { isValidLogoDataUrl } from "./shopIdentity";
 
 /** Clé localStorage des paramètres de la boutique (écran Paramètres). */
-export const SHOP_SETTINGS_STORAGE_KEY = 'pressingpro_shop_settings';
+export const SHOP_SETTINGS_STORAGE_KEY = "pressingpro_shop_settings";
 
 /**
  * Valeurs par défaut = identité historique de la boutique fictive de
@@ -25,12 +31,12 @@ export const SHOP_SETTINGS_STORAGE_KEY = 'pressingpro_shop_settings';
  * l'application se comporte exactement comme avant.
  */
 export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
-  name: 'Pressing Pro CI',
+  name: "Pressing Pro CI",
   logoDataUrl: null,
-  tagline: 'Pressing & Blanchisserie — Haute qualité',
-  address: 'Rue des Jardins, Cocody, Abidjan',
-  phone: '+225 07 08 09 10 11',
-  currency: 'FCFA',
+  tagline: "Pressing & Blanchisserie — Haute qualité",
+  address: "Rue des Jardins, Cocody, Abidjan",
+  phone: "+225 07 08 09 10 11",
+  currency: "XOF",
   enableSms: true,
   enableThermalPrinter: true,
   // Proposition commerciale de démarrage, modifiable dans Paramètres.
@@ -70,18 +76,18 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
  * des valeurs par défaut de paramétrage, pas des données d'un autre pressing.
  */
 export const resolveDefaultShopSettings = (
-  workspace: WorkspaceScope
+  workspace: WorkspaceScope,
 ): ShopSettings => {
-  if (workspace.mode !== 'live') return DEFAULT_SHOP_SETTINGS;
+  if (workspace.mode !== "live") return DEFAULT_SHOP_SETTINGS;
   const name =
-    workspace.shopName?.trim() || workspace.organizationName?.trim() || '';
+    workspace.shopName?.trim() || workspace.organizationName?.trim() || "";
   return {
     ...DEFAULT_SHOP_SETTINGS,
     name,
     logoDataUrl: null,
-    tagline: '',
-    address: '',
-    phone: '',
+    tagline: "",
+    address: "",
+    phone: "",
     // Aucun tarif inventé : le pressing définit sa grille dans Paramètres →
     // Prestations avant la première commande de blanchisserie.
     blanchisserie: EMPTY_BLANCHISSERIE_SETTINGS,
@@ -92,7 +98,13 @@ export const resolveDefaultShopSettings = (
 };
 
 const readString = (value: unknown, fallback: string): string =>
-  typeof value === 'string' ? value : fallback;
+  typeof value === "string" ? value : fallback;
+
+export const normalizeCurrency = (currency: string): string => {
+  const upper = currency.toUpperCase().trim();
+  if (upper === "FCFA") return "XOF";
+  return "XOF";
+};
 
 /**
  * Fusionne un enregistrement de paramètres (localStorage ou base de données)
@@ -104,7 +116,7 @@ const readString = (value: unknown, fallback: string): string =>
  */
 export const mergeShopSettings = (
   base: ShopSettings,
-  raw: Partial<ShopSettings> | null | undefined
+  raw: Partial<ShopSettings> | null | undefined,
 ): ShopSettings => {
   const persisted = raw ?? {};
   const merged: ShopSettings = {
@@ -114,14 +126,18 @@ export const mergeShopSettings = (
     tagline: readString(persisted.tagline, base.tagline),
     address: readString(persisted.address, base.address),
     phone: readString(persisted.phone, base.phone),
-    currency: readString(persisted.currency, base.currency),
+    currency: normalizeCurrency(readString(persisted.currency, base.currency)),
     enableSms:
-      typeof persisted.enableSms === 'boolean' ? persisted.enableSms : base.enableSms,
+      typeof persisted.enableSms === "boolean"
+        ? persisted.enableSms
+        : base.enableSms,
     enableThermalPrinter:
-      typeof persisted.enableThermalPrinter === 'boolean'
+      typeof persisted.enableThermalPrinter === "boolean"
         ? persisted.enableThermalPrinter
         : base.enableThermalPrinter,
-    logoDataUrl: isValidLogoDataUrl(persisted.logoDataUrl) ? persisted.logoDataUrl : null,
+    logoDataUrl: isValidLogoDataUrl(persisted.logoDataUrl)
+      ? persisted.logoDataUrl
+      : null,
     pickupFee:
       persisted.pickupFee === undefined
         ? base.pickupFee

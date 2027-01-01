@@ -1,29 +1,30 @@
-import { useEffect, useRef, useState } from 'react';
-import type { ShopSettings } from '../../types';
-import type { WorkspaceScope } from '../../lib/workspaceScope';
+import { useEffect, useRef, useState } from "react";
+import type { ShopSettings } from "../../types";
+import type { WorkspaceScope } from "../../lib/workspaceScope";
 import {
   DEFAULT_SHOP_SETTINGS,
   SHOP_SETTINGS_STORAGE_KEY,
   mergeShopSettings,
+  normalizeCurrency,
   resolveDefaultShopSettings,
-} from '../../lib/shopSettings';
+} from "../../lib/shopSettings";
 import {
   loadRemoteShopSettings,
   saveRemoteShopSettings,
   type ShopSettingsSyncState,
-} from '../../lib/shopSettingsSync';
-import { normalizeLogisticsFee } from '../../lib/logistics';
-import { normalizeDeliveryProofSettings } from '../../lib/deliveryProof';
-import { normalizeDeliveryGpsSettings } from '../../lib/geo';
-import { isValidLogoDataUrl } from '../../lib/shopIdentity';
-import { normalizeBlanchisserieSettings } from '../../lib/blanchisserie';
-import { normalizePressingSettings } from '../../lib/pressing';
+} from "../../lib/shopSettingsSync";
+import { normalizeLogisticsFee } from "../../lib/logistics";
+import { normalizeDeliveryProofSettings } from "../../lib/deliveryProof";
+import { normalizeDeliveryGpsSettings } from "../../lib/geo";
+import { isValidLogoDataUrl } from "../../lib/shopIdentity";
+import { normalizeBlanchisserieSettings } from "../../lib/blanchisserie";
+import { normalizePressingSettings } from "../../lib/pressing";
 import {
   normalizeCatalogOverrides,
   normalizeCustomGarments,
-} from '../../lib/garmentCatalog';
-import { sanitizePackageCount } from '../../lib/storage';
-import { loadPersistedState, persistState } from '../../lib/localPersistence';
+} from "../../lib/garmentCatalog";
+import { sanitizePackageCount } from "../../lib/storage";
+import { loadPersistedState, persistState } from "../../lib/localPersistence";
 
 export interface ShopSettingsDeps {
   workspace: WorkspaceScope;
@@ -57,16 +58,21 @@ export const useShopSettingsStore = ({
   const [shopSettings, setShopSettings] = useState<ShopSettings>(() =>
     mergeShopSettings(
       resolveDefaultShopSettings(workspace),
-      loadPersistedState<Partial<ShopSettings>>(storageKey(SHOP_SETTINGS_STORAGE_KEY), {})
-    )
+      loadPersistedState<Partial<ShopSettings>>(
+        storageKey(SHOP_SETTINGS_STORAGE_KEY),
+        {},
+      ),
+    ),
   );
 
-  const [settingsSync, setSettingsSync] = useState<ShopSettingsSyncState>(() => ({
-    status: liveWorkspace ? 'loading' : 'idle',
-    error: null,
-    warning: null,
-    savedAt: null,
-  }));
+  const [settingsSync, setSettingsSync] = useState<ShopSettingsSyncState>(
+    () => ({
+      status: liveWorkspace ? "loading" : "idle",
+      error: null,
+      warning: null,
+      savedAt: null,
+    }),
+  );
   const shopSettingsRef = useRef(shopSettings);
   shopSettingsRef.current = shopSettings;
   const settingsPushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -79,15 +85,19 @@ export const useShopSettingsStore = ({
     const organizationId = workspace.organizationId;
     if (!liveWorkspace || !shopId || !organizationId) return;
     setSettingsSync((previous) => ({
-      status: 'saving',
+      status: "saving",
       error: null,
       warning: previous.warning,
       savedAt: previous.savedAt,
     }));
-    const result = await saveRemoteShopSettings({ shopId, organizationId, settings: next });
+    const result = await saveRemoteShopSettings({
+      shopId,
+      organizationId,
+      settings: next,
+    });
     if (!result.ok) {
       setSettingsSync((previous) => ({
-        status: 'error',
+        status: "error",
         error: result.error,
         warning: null,
         savedAt: previous.savedAt,
@@ -95,7 +105,7 @@ export const useShopSettingsStore = ({
       return;
     }
     setSettingsSync({
-      status: 'saved',
+      status: "saved",
       error: null,
       warning: result.warning ?? null,
       savedAt: result.updatedAt ?? new Date().toISOString(),
@@ -107,7 +117,7 @@ export const useShopSettingsStore = ({
     settingsTouchedRef.current = true;
     if (settingsPushTimer.current) clearTimeout(settingsPushTimer.current);
     setSettingsSync((previous) => ({
-      status: 'saving',
+      status: "saving",
       error: null,
       warning: previous.warning,
       savedAt: previous.savedAt,
@@ -122,7 +132,7 @@ export const useShopSettingsStore = ({
     () => () => {
       if (settingsPushTimer.current) clearTimeout(settingsPushTimer.current);
     },
-    []
+    [],
   );
 
   const retryShopSettingsSync = () => {
@@ -139,14 +149,18 @@ export const useShopSettingsStore = ({
     const shopId = workspace.shopId;
     if (!liveWorkspace || !shopId) return;
     let cancelled = false;
-    setSettingsSync((previous) => ({ ...previous, status: 'loading', error: null }));
+    setSettingsSync((previous) => ({
+      ...previous,
+      status: "loading",
+      error: null,
+    }));
     void (async () => {
       const base = resolveDefaultShopSettings(workspace);
       const result = await loadRemoteShopSettings(shopId, base);
       if (cancelled) return;
       if (!result.ok) {
         setSettingsSync({
-          status: 'error',
+          status: "error",
           error: result.error,
           warning: null,
           savedAt: null,
@@ -156,14 +170,19 @@ export const useShopSettingsStore = ({
       if (result.hasSnapshot) {
         if (!settingsTouchedRef.current) setShopSettings(result.settings);
         setSettingsSync({
-          status: 'saved',
+          status: "saved",
           error: null,
           warning: null,
           savedAt: result.updatedAt,
         });
         return;
       }
-      setSettingsSync({ status: 'saving', error: null, warning: null, savedAt: null });
+      setSettingsSync({
+        status: "saving",
+        error: null,
+        warning: null,
+        savedAt: null,
+      });
       await flushShopSettings(result.settings);
     })();
     return () => {
@@ -177,7 +196,10 @@ export const useShopSettingsStore = ({
   const updateShopSettings = (next: ShopSettings) => {
     const normalized: ShopSettings = {
       ...next,
-      logoDataUrl: isValidLogoDataUrl(next.logoDataUrl) ? next.logoDataUrl : null,
+      currency: normalizeCurrency(next.currency),
+      logoDataUrl: isValidLogoDataUrl(next.logoDataUrl)
+        ? next.logoDataUrl
+        : null,
       blanchisserie: normalizeBlanchisserieSettings(next.blanchisserie),
       pressing: normalizePressingSettings(next.pressing),
       customGarments: normalizeCustomGarments(next.customGarments),
@@ -201,5 +223,10 @@ export const useShopSettingsStore = ({
     persistState(storageKey(SHOP_SETTINGS_STORAGE_KEY), shopSettings);
   }, [shopSettings]);
 
-  return { shopSettings, updateShopSettings, settingsSync, retryShopSettingsSync };
+  return {
+    shopSettings,
+    updateShopSettings,
+    settingsSync,
+    retryShopSettingsSync,
+  };
 };
