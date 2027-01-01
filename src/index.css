@@ -414,6 +414,18 @@ html.dark::-webkit-scrollbar-thumb:hover,
     margin: 0 auto;
     width: 80mm;
     page: receipt;
+    /* Fitting une feuille : réduction globale posée par print.ts quand le
+       ticket dépasse la hauteur d'une feuille A4 (voir ticketPdfLayout). */
+    zoom: var(--receipt-print-scale, 1);
+    /* Les fonds et bordures du ticket (reste à payer, tampon soldé…)
+       doivent sortir tels quels sur papier. */
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Aucune ligne d'article coupée entre deux pages. */
+  #receipt-print-area .receipt-line {
+    break-inside: avoid;
   }
 
   .ui-frame {
