@@ -62,6 +62,7 @@ export const ERP_ROUTES: readonly ErpRouteDefinition[] = [
   { screen: 'courier', path: '/tournee', aliases: ['/ma-tournee'], label: 'Livraisons' },
   { screen: 'orders', path: '/commandes', aliases: [], label: 'Commandes' },
   { screen: 'clients', path: '/clients', aliases: [], label: 'Clients' },
+  { screen: 'messages', path: '/messagerie', aliases: [], label: 'Messagerie' },
   { screen: 'employees', path: '/personnel', aliases: [], label: 'Équipe' },
   { screen: 'inventory', path: '/stocks', aliases: [], label: 'Stock' },
   { screen: 'expenses', path: '/depenses', aliases: [], label: 'Dépenses' },

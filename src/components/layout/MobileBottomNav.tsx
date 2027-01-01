@@ -45,7 +45,7 @@ export const MobileBottomNav: React.FC = () => {
 
   const isMoreActive =
     isMobileMenuOpen ||
-    ['orders', 'clients', 'employees', 'inventory', 'expenses', 'settings'].includes(
+    ['orders', 'clients', 'messages', 'employees', 'inventory', 'expenses', 'settings'].includes(
       activeScreen
     );
 

@@ -2,8 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useApp, ScreenId, WorkshopTab } from '../../context/AppContext';
 import { isLogisticsTaskActionable } from '../../lib/logistics';
 import { getOrdersOutForDeliveryIds, hasStructuredStorage } from '../../lib/storage';
+import { useStaffUnreadCount } from '../messages/useStaffUnreadCount';
 import {
   Crown,
+  MessageCircle,
   PanelLeftClose,
   Keyboard,
   LayoutDashboard,
@@ -208,6 +210,9 @@ export const AppSidebar: React.FC = () => {
   // Nombre total d'actions en attente dans l'atelier, pour le badge du groupe.
   const workshopActionCount = storageActionCount + logisticsActionCount;
 
+  const messagesUnreadCount = useStaffUnreadCount(
+    isLiveWorkspace(workspace) ? workspace.shopId ?? null : null
+  );
   const navItems: SidebarEntry[] = [
     {
       key: 'dashboard',
@@ -264,6 +269,15 @@ export const AppSidebar: React.FC = () => {
       icon: <Users className="w-[18px] h-[18px] shrink-0" />,
       screen: 'clients',
       shortcut: 'Alt+5',
+    },
+    {
+      key: 'messages',
+      label: 'Messagerie',
+      icon: <MessageCircle className="w-[18px] h-[18px] shrink-0" />,
+      screen: 'messages',
+      ...(messagesUnreadCount > 0
+        ? { badge: messagesUnreadCount, badgeTitle: `${messagesUnreadCount} discussion(s) non lue(s)` }
+        : {}),
     },
     {
       key: 'employees',

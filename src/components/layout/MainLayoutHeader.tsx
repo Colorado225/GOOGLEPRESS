@@ -93,6 +93,8 @@ export const MainLayoutHeader: React.FC = () => {
         return 'Commandes';
       case 'clients':
         return 'Clients';
+      case 'messages':
+        return 'Messagerie';
       case 'employees':
         return 'Équipe';
       case 'inventory':

@@ -26,13 +26,14 @@ const sampleOrders: CustomerOrderFilterable[] = [
 ];
 
 describe('customerPortal sections (barre latérale)', () => {
-  it('expose les sept sections d’activité dans l’ordre du menu', () => {
+  it('expose les huit sections d’activité dans l’ordre du menu', () => {
     expect(CUSTOMER_SECTIONS.map((section) => section.id)).toEqual([
       'accueil',
       'commandes',
       'nouvelle-commande',
       'ramassage',
       'pressings',
+      'messages',
       'notifications',
       'compte',
     ]);

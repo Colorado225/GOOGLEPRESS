@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import {
   Bell,
+  MessageCircle,
   Building2,
   House,
   Loader2,
@@ -34,11 +35,13 @@ const SECTION_ICONS: Record<CustomerSectionId, React.ReactNode> = {
   'nouvelle-commande': <Shirt className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />,
   ramassage: <Truck className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />,
   pressings: <Building2 className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />,
+  messages: <MessageCircle className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />,
   notifications: <Bell className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />,
   compte: <UserRound className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />,
 };
 
 export interface CustomerSidebarBadges {
+  messagesUnread: number;
   notificationsUnread: number;
   pendingLinkRequests: number;
   readyOrders: number;
@@ -64,6 +67,12 @@ const badgeForSection = (
   sectionId: CustomerSectionId,
   badges: CustomerSidebarBadges
 ): { count: number; label: string } | null => {
+  if (sectionId === 'messages' && badges.messagesUnread > 0) {
+    return {
+      count: badges.messagesUnread,
+      label: `${badges.messagesUnread} conversation(s) non lue(s)`,
+    };
+  }
   if (sectionId === 'notifications' && badges.notificationsUnread > 0) {
     return {
       count: badges.notificationsUnread,

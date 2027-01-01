@@ -80,6 +80,8 @@ describe('sidebarLayout — groupes et migration', () => {
       'settings',
       // Clé inconnue de la sauvegarde : ajoutée en fin de liste, jamais perdue.
       'courier',
+      // Nouvelle entrée absente de la sauvegarde : ajoutée en fin, comme `courier`.
+      'messages',
     ]);
   });
 

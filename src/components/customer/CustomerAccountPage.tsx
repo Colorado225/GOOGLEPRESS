@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js';
 import {
   AlertCircle,
+  MessageCircle,
   ArrowRight,
   Ban,
   Bell,
@@ -125,6 +126,10 @@ import {
 } from '../auth/AuthShell';
 import type { LogisticsTaskStatus, LogisticsTimeSlot, OrderStatus } from '../../types';
 import { CustomerServicesPanel } from './CustomerServicesPanel';
+import {
+  CustomerMessagesPanel,
+  type CustomerOrderFocus,
+} from './CustomerMessagesPanel';
 
 const ORDER_BADGE_VARIANTS: Record<OrderStatus, BadgeVariant> = {
   received: 'secondary',
@@ -221,6 +226,8 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
   const [memberships, setMemberships] = useState<RemoteMembership[]>([]);
   const [shops, setShops] = useState<RemoteShop[]>([]);
   const [orders, setOrders] = useState<RemoteOrder[]>([]);
+  const [messagesUnread, setMessagesUnread] = useState(0);
+  const [messageFocus, setMessageFocus] = useState<CustomerOrderFocus | null>(null);
   const [tasks, setTasks] = useState<RemoteLogisticsTask[]>([]);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [events, setEvents] = useState<RemoteOrderEvent[]>([]);
@@ -502,6 +509,21 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
     [organizations]
   );
   const shopsById = useMemo(() => new Map(shops.map((shop) => [shop.id, shop])), [shops]);
+  // Fiche client liée par pressing (organisation), pour la messagerie.
+  const customerByOrganization = useMemo(() => {
+    const customerById = new Map(customers.map((customer) => [customer.id, customer]));
+    const map = new Map<string, LinkedCustomer>();
+    for (const link of links) {
+      const customer = customerById.get(link.customer_id);
+      if (customer) map.set(link.organization_id, customer);
+    }
+    return map;
+  }, [customers, links]);
+  const orderLabels = useMemo(
+    () => Object.fromEntries(orders.map((order) => [order.id, getTicketLabel(order)])),
+    [orders]
+  );
+  const handleMessageFocusHandled = useCallback(() => setMessageFocus(null), []);
   const tasksByOrderId = useMemo(() => {
     const map = new Map<string, RemoteLogisticsTask[]>();
     for (const task of tasks) {
@@ -761,6 +783,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
           email={session.user.email ?? null}
           section={section}
           badges={{
+            messagesUnread,
             notificationsUnread: unreadNotificationsCount,
             pendingLinkRequests: pendingRequests.length,
             readyOrders: ordersSummary.pretes,
@@ -789,6 +812,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
             <CustomerMobileTabs
               section={section}
               badges={{
+                messagesUnread,
                 notificationsUnread: unreadNotificationsCount,
                 pendingLinkRequests: pendingRequests.length,
                 readyOrders: ordersSummary.pretes,
@@ -1733,6 +1757,17 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
               </section>
             )}
 
+            <div className={section === 'messages' ? '' : 'hidden'}>
+              <CustomerMessagesPanel
+                shops={shops}
+                customerByOrganization={customerByOrganization}
+                orderLabels={orderLabels}
+                focusOrder={messageFocus}
+                onFocusHandled={handleMessageFocusHandled}
+                onUnreadChange={setMessagesUnread}
+              />
+            </div>
+
             {section === 'commandes' && links.length === 0 && (
               <section className="rounded-3xl border border-dashed border-amber-300 bg-amber-50 p-6 text-center shadow-2xs dark:border-amber-800 dark:bg-amber-950/40">
                 <PackageCheck className="mx-auto h-8 w-8 text-amber-400 dark:text-amber-300" aria-hidden="true" />
@@ -1958,6 +1993,17 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                         {getTicketLabel(selectedOrder)} · Dernière mise à jour :{' '}
                         {formatRemoteDateTime(selectedOrder.updated_at)}
                       </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMessageFocus({ orderId: selectedOrder.id, shopId: selectedOrder.shop_id });
+                          goToSection('messages');
+                        }}
+                        className="mt-3 inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-[12.5px] font-bold text-blue-800 transition hover:bg-blue-100 dark:border-blue-900 dark:bg-blue-950/50 dark:text-blue-200 dark:hover:bg-blue-950"
+                      >
+                        <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                        Poser une question sur cette commande
+                      </button>
 
                       {selectedTasks.length > 0 && (
                         <div className="mt-4 rounded-2xl bg-zinc-50 p-3.5 dark:bg-zinc-800">

@@ -18,6 +18,7 @@ export type CustomerSectionId =
   | 'nouvelle-commande'
   | 'ramassage'
   | 'pressings'
+  | 'messages'
   | 'notifications'
   | 'compte';
 
@@ -67,6 +68,13 @@ export const CUSTOMER_SECTIONS: readonly CustomerSectionDefinition[] = [
     description: 'Vos fiches liées et vos demandes de rattachement, pressing par pressing.',
     title: 'Mes pressings',
     path: '/client/pressings',
+  },
+  {
+    id: 'messages',
+    label: 'Messages',
+    description: 'Échangez avec votre pressing : questions sur une commande, retrait ou livraison.',
+    title: 'Messages',
+    path: '/client/messages',
   },
   {
     id: 'notifications',
