@@ -36,13 +36,14 @@ export const TicketPreviewModal: React.FC = () => {
   const handleDownloadPDF = async () => {
     setIsGeneratingPDF(true);
     try {
-      await new Promise((r) => setTimeout(r, 100));
-      const pdfBlob = await generateTicketPDF(order.ticketNumber);
-      const filename = `ticket_${order.ticketNumber}.pdf`;
+      const pdfBlob = await generateTicketPDF(order, variant, customer, shopSettings);
+      const filename = `ticket_${order.ticketNumber}${variant === 'atelier' ? '-atelier' : ''}.pdf`;
       downloadPDF(pdfBlob, filename);
       showToast('PDF téléchargé avec succès');
-    } catch {
-      showToast('Erreur lors de la génération du PDF');
+    } catch (error) {
+      console.error('Génération du PDF du ticket impossible', error);
+      const detail = error instanceof Error && error.message ? ` : ${error.message}` : '';
+      showToast(`Erreur lors de la génération du PDF${detail.slice(0, 90)}`);
     } finally {
       setIsGeneratingPDF(false);
     }

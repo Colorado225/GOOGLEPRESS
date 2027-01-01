@@ -1,4 +1,4 @@
-import { TICKET_SHEET_MAX_HEIGHT_MM } from './ticketPdfLayout';
+import { fitToSheetScale } from './ticketPdfLayout';
 
 /**
  * Impression ciblée : ajoute une classe sur <body> le temps de l'impression
@@ -20,24 +20,11 @@ const PRINT_CLASSES: Record<PrintKind, string> = {
 
 const PX_TO_MM = 25.4 / 96;
 
-/**
- * Échelle qui fait tenir une hauteur de contenu sur une feuille.
- * 1 = aucune réduction (le contenu tient déjà sur une feuille).
- */
+/** Échelle d'impression du reçu (voir `fitToSheetScale`). */
 export const computeReceiptPrintScale = (
   contentHeightMm: number,
-  maxHeightMm: number = TICKET_SHEET_MAX_HEIGHT_MM,
-): number => {
-  if (
-    !Number.isFinite(contentHeightMm) ||
-    !Number.isFinite(maxHeightMm) ||
-    contentHeightMm <= 0 ||
-    maxHeightMm <= 0
-  ) {
-    return 1;
-  }
-  return Math.min(1, maxHeightMm / contentHeightMm);
-};
+  maxHeightMm?: number,
+): number => fitToSheetScale(contentHeightMm, maxHeightMm);
 
 export function printDocument(kind: PrintKind): void {
   const cls = PRINT_CLASSES[kind];
