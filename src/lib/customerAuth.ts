@@ -61,6 +61,61 @@ export const clearPendingPressingSlug = (): void => {
   }
 };
 
+// ---------------------------------------------------------------------------
+// Lien de rattachement unique émis par le pressing pour un client précis
+// (jeton opaque transmis au client ; conservé le temps de l'inscription /
+// connexion, comme le slug du pressing, puis effacé dès la première tentative)
+// ---------------------------------------------------------------------------
+
+export const CUSTOMER_INVITATION_QUERY_PARAM = 'invitation';
+
+const PENDING_INVITATION_STORAGE_KEY = 'pressingpro_pending_invitation_token';
+const INVITATION_TOKEN_PATTERN = /^[A-Za-z0-9_-]{40,80}$/;
+
+export const normalizeInvitationToken = (
+  raw: string | null | undefined
+): string | null => {
+  if (!raw) return null;
+  const cleaned = raw.trim();
+  return INVITATION_TOKEN_PATTERN.test(cleaned) ? cleaned : null;
+};
+
+export const readInvitationTokenFromSearch = (search: string): string | null => {
+  if (!search) return null;
+  const params = new URLSearchParams(search);
+  return normalizeInvitationToken(params.get(CUSTOMER_INVITATION_QUERY_PARAM));
+};
+
+export const savePendingInvitationToken = (
+  token: string | null | undefined
+): void => {
+  const normalized = normalizeInvitationToken(token);
+  if (!normalized) return;
+  try {
+    window.localStorage.setItem(PENDING_INVITATION_STORAGE_KEY, normalized);
+  } catch {
+    // Stockage local indisponible (mode privé strict) : rouvrir le lien régénère le contexte.
+  }
+};
+
+export const readPendingInvitationToken = (): string | null => {
+  try {
+    return normalizeInvitationToken(
+      window.localStorage.getItem(PENDING_INVITATION_STORAGE_KEY)
+    );
+  } catch {
+    return null;
+  }
+};
+
+export const clearPendingInvitationToken = (): void => {
+  try {
+    window.localStorage.removeItem(PENDING_INVITATION_STORAGE_KEY);
+  } catch {
+    // Ignorer si le stockage local n'est pas accessible.
+  }
+};
+
 export type CustomerRoute =
   | { kind: 'account' }
   | { kind: 'login' }

@@ -4,7 +4,7 @@ Ce guide couvre la mise en service sur un environnement **staging** (puis produc
 
 ## 1. Migrations SQL à appliquer (dans cet ordre strict)
 
-Ne modifier aucune migration déjà appliquée (`20261028*`, `20261029*`). Appliquer uniquement les cinq migrations additives suivantes :
+Ne modifier aucune migration déjà appliquée (`20261028*`, `20261029*`). Appliquer uniquement les six migrations additives suivantes :
 
 1. `supabase/migrations/20261030120000_customer_link_requests.sql`
    - Table `public.customer_link_requests`, contraintes E.164, unicité d'une demande `pending` par `(organization_id, user_id)`, index et clés étrangères composites.
@@ -24,8 +24,12 @@ Ne modifier aucune migration déjà appliquée (`20261028*`, `20261029*`). Appli
    - `create_my_pickup_request` / `cancel_my_pickup_request` / `review_pickup_request` : demandes de ramassage en ligne, confirmées par l'agence avant programmation d'une tournée.
    - Notifications `in_app` généralisées aux commandes et aux demandes de ramassage ; `mark_order_delivered` n'accepte qu'une commande prête **et soldée**.
    - En espace réel, le POS crée désormais la commande sur le serveur avant l'enregistrement local (échec distant = panier conservé, aucun succès simulé) et exige la référence vérifiée pour tout acompte ou solde mobile money.
+6. `supabase/migrations/20261030180000_customer_link_invitations.sql`
+   - **Lien de rattachement unique par client.** Le pressing génère, depuis la fiche client (**Clients → Lien unique**), un lien nominatif (`/client/inscription?invitation=<jeton>`) à transmettre au client par un canal de confiance (WhatsApp au numéro de la fiche, e-mail, remise en main propre). Jeton de 256 bits généré dans le navigateur du pressing ; seul son SHA-256 est stocké (`public.customer_link_invitations`, RLS forcée, aucune écriture directe). Validité 72 h, usage unique, révocable, supplanté par toute nouvelle émission pour la même fiche.
+   - `create_customer_link_invitation` (propriétaire/gérant uniquement, fiche avec numéro E.164 requis), `accept_customer_link_invitation` (session client requise, activation refusée à l'émetteur lui-même, notification in-app), `revoke_customer_link_invitation`, `list_customer_link_invitations`.
+   - **Limite de 2 pressings reliés par compte client** : compteur centralisé dans `private.customer_link_pressing_limit(uuid)` — un futur mécanisme d'abonnement client pourra l'élever par utilisateur sans toucher ni aux RPC ni au déclencheur, qui l'appellent tous. Le déclencheur sur `customer_account_links` protège aussi le parcours classique d'approbation manuelle contre tout contournement.
 
-> **État vérifié en lecture seule le 2027-01-01** sur le projet Supabase `GOOGLEPRESS` : les migrations `20261030*` n'y sont **pas encore appliquées** (historique arrêté à `20261029210000`), aucune agence n'a de `public_slug` configuré et la table `public.customers` est vide (les clients réels vivent dans l'instantané d'agence, donc couverts par le rattrapage de la migration 3). Aucune migration n'a été déployée en production dans le cadre de cette implémentation : l'application reste conditionnée à une autorisation explicite.
+> **État vérifié le 2027-01-01** sur le projet Supabase `GOOGLEPRESS` (production) : les six migrations `20261030*` sont appliquées (historique complet jusqu'à `20261030180000`), PRESSINGCOCO a son identifiant public `pressingcoco`, et le miroir CRM a projeté les fiches de l'instantané d'agence dans la table normalisée. Le déploiement a été réalisé avec validation explicite de l'exploitant.
 
 ```bash
 # Exemple avec Supabase CLI sur un projet staging lié :
@@ -38,14 +42,15 @@ supabase db push
 1. Vérifier que les variables `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` (ou `VITE_SUPABASE_PUBLISHABLE_KEY`) pointent vers l'environnement staging. Ne jamais exposer `service_role` côté navigateur.
 2. Pour chaque agence active, définir son identifiant public (`shops.public_slug`, ex. `harmonie-cocody`) depuis l'ERP : **Clients → Demandes de liaison → Lien d'invitation & QR code comptoir → Configurer**.
 3. Télécharger l'affiche PNG (`qr-<slug>.png`) générée localement dans le navigateur et vérifier que son lien mène vers `/client/inscription?pressing=<slug>`.
-4. Vérifier que `public.customer_link_requests` est bien présent dans la publication `supabase_realtime` si la mise à jour temps réel est souhaitée.
+4. Pour un client précis, générer son lien unique depuis sa carte (**Clients → Lien unique**) : le copier ou l'envoyer sur WhatsApp au numéro de la fiche. Le client ouvre le lien dans son navigateur, crée son compte si nécessaire, et son espace est automatiquement rattaché à sa fiche (72 h, usage unique, révocable depuis la même fenêtre). Ne jamais afficher ce lien publiquement : il est nominatif.
+5. Vérifier que `public.customer_link_requests` est bien présent dans la publication `supabase_realtime` si la mise à jour temps réel est souhaitée.
 
 ## 3. Contrôles techniques automatisés
 
 | Commande | Prérequis | Rôle |
 | --- | --- | --- |
 | `npm run gen:supabase-types` | Local | Régénère `src/lib/database.types.ts` depuis les migrations |
-| `npm run test:phase0` | Local (PGlite) | Valide schéma, RLS, isolation multi-tenant, E.164 exact, notifications `in_app`, miroir CRM depuis l'instantané, périmètre agence des gérants, pont POS/catalogue et demandes de ramassage en ligne (169 contrôles) |
+| `npm run test:phase0` | Local (PGlite) | Valide schéma, RLS, isolation multi-tenant, E.164 exact, notifications `in_app`, miroir CRM depuis l'instantané, périmètre agence des gérants, pont POS/catalogue et demandes de ramassage en ligne (192 contrôles, dont liens uniques et limite de 2 pressings) |
 | `npm run test:unit` | Local (Vitest) | Valide helpers, normalisation E.164, slug, URL d'invitation et libellés |
 | `npm run lint` | Local (`tsc --noEmit`) | Contrôle TypeScript strict |
 | `npm run build` | Local (Vite) | Build de production |

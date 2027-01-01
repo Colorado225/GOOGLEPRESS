@@ -1,8 +1,10 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from './database.types';
 import {
+  CUSTOMER_INVITATION_QUERY_PARAM,
   CUSTOMER_REGISTER_PATH,
   buildCustomerPathWithPressing,
+  normalizeInvitationToken,
   normalizePhoneToE164,
   normalizePressingSlug,
 } from './customerAuth';
@@ -954,5 +956,190 @@ export async function updateShopPublicSlug(
     city: data.city,
     publicSlug: data.public_slug,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Liens de rattachement uniques, générés par le pressing pour un client précis
+//
+// Le jeton en clair (256 bits aléatoires) n'existe que dans le navigateur du
+// pressing puis dans le lien transmis au client. Seul son SHA-256 transite
+// vers le serveur, qui ne stocke jamais le jeton lui-même. À l'activation,
+// le client (session authentifiée requise) présente le jeton : le serveur
+// vérifie l'empreinte, active la liaison vers la fiche préparée et taxe le
+// lien comme utilisé (72 h, usage unique). Voir migration
+// 20261030180000_customer_link_invitations.
+// ---------------------------------------------------------------------------
+
+export type CustomerLinkInvitationStatus =
+  | 'pending'
+  | 'accepted'
+  | 'revoked'
+  | 'expired';
+
+export interface CreatedCustomerLinkInvitation {
+  id: string;
+  customerId: string;
+  shopId: string;
+  expiresAt: string;
+  /** Jeton en clair, à transmettre uniquement au client concerné. */
+  token: string;
+}
+
+export interface CustomerLinkInvitationInfo {
+  id: string;
+  customerId: string;
+  shopId: string;
+  status: CustomerLinkInvitationStatus;
+  expiresAt: string;
+  acceptedAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+}
+
+export interface AcceptCustomerLinkInvitationResult {
+  alreadyLinked: boolean;
+  organizationName: string | null;
+  shopName: string | null;
+  customerName: string | null;
+}
+
+/** Jeton opaque de 256 bits encodé base64url (43 caractères). */
+export const generateCustomerLinkInvitationToken = (): string => {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  let binary = '';
+  bytes.forEach((byte) => {
+    binary += String.fromCharCode(byte);
+  });
+  return btoa(binary)
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+};
+
+/** SHA-256 hexadécimal du jeton : seule cette empreinte est persistée. */
+export const hashCustomerLinkInvitationToken = async (
+  token: string
+): Promise<string> => {
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(token)
+  );
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('');
+};
+
+export const buildCustomerLinkInvitationUrl = (
+  origin: string,
+  token: string
+): string | null => {
+  const cleanOrigin = origin.trim().replace(/\/+$/, '');
+  if (!cleanOrigin || !normalizeInvitationToken(token)) return null;
+  return `${cleanOrigin}${CUSTOMER_REGISTER_PATH}?${CUSTOMER_INVITATION_QUERY_PARAM}=${encodeURIComponent(token)}`;
+};
+
+// Les RPC de cette section sont des fonctions génériques tant que les types
+// générés n'ont pas été régénérés après déploiement de la migration.
+const callLinkInvitationRpc = async (
+  functionName: string,
+  args: Record<string, unknown>,
+  client?: Client | null
+): Promise<unknown> => {
+  const resolved = requireSupabaseClient(client);
+  const rpc = resolved.rpc as unknown as (
+    name: string,
+    params: Record<string, unknown>
+  ) => Promise<{ data: unknown; error: { message: string } | null }>;
+  const { data, error } = await rpc(functionName, args);
+  if (error) throw mapRpcError(error, 'Impossible de traiter le lien de rattachement.');
+  return data;
+};
+
+export async function createCustomerLinkInvitation(
+  input: { shopId: string; customerId: string },
+  client?: Client | null
+): Promise<CreatedCustomerLinkInvitation> {
+  const token = generateCustomerLinkInvitationToken();
+  const tokenHash = await hashCustomerLinkInvitationToken(token);
+  const data = await callLinkInvitationRpc(
+    'create_customer_link_invitation',
+    {
+      p_shop_id: input.shopId,
+      p_customer_id: input.customerId,
+      p_token_hash: tokenHash,
+    },
+    client
+  );
+  if (!isRecord(data)) {
+    throw new Error('Réponse inattendue du serveur.');
+  }
+  return {
+    id: String(data.id),
+    customerId: String(data.customer_id),
+    shopId: String(data.shop_id),
+    expiresAt: String(data.expires_at),
+    token,
+  };
+}
+
+export async function acceptCustomerLinkInvitation(
+  token: string,
+  client?: Client | null
+): Promise<AcceptCustomerLinkInvitationResult> {
+  const normalizedToken = normalizeInvitationToken(token);
+  if (!normalizedToken) {
+    throw new Error('Lien de rattachement invalide.');
+  }
+  const tokenHash = await hashCustomerLinkInvitationToken(normalizedToken);
+  const data = await callLinkInvitationRpc(
+    'accept_customer_link_invitation',
+    { p_token_hash: tokenHash },
+    client
+  );
+  if (!isRecord(data)) {
+    throw new Error('Réponse inattendue du serveur.');
+  }
+  return {
+    alreadyLinked: data.already_linked === true,
+    organizationName:
+      typeof data.organization_name === 'string' ? data.organization_name : null,
+    shopName: typeof data.shop_name === 'string' ? data.shop_name : null,
+    customerName:
+      typeof data.customer_name === 'string' ? data.customer_name : null,
+  };
+}
+
+export async function listCustomerLinkInvitations(
+  customerId: string,
+  client?: Client | null
+): Promise<CustomerLinkInvitationInfo[]> {
+  const data = await callLinkInvitationRpc(
+    'list_customer_link_invitations',
+    { p_customer_id: customerId },
+    client
+  );
+  if (!Array.isArray(data)) return [];
+  return data.filter(isRecord).map((row) => ({
+    id: String(row.id),
+    customerId: String(row.customer_id),
+    shopId: String(row.shop_id),
+    status: row.status as CustomerLinkInvitationStatus,
+    expiresAt: String(row.expires_at),
+    acceptedAt: typeof row.accepted_at === 'string' ? row.accepted_at : null,
+    revokedAt: typeof row.revoked_at === 'string' ? row.revoked_at : null,
+    createdAt: String(row.created_at),
+  }));
+}
+
+export async function revokeCustomerLinkInvitation(
+  invitationId: string,
+  client?: Client | null
+): Promise<void> {
+  await callLinkInvitationRpc(
+    'revoke_customer_link_invitation',
+    { p_invitation_id: invitationId },
+    client
+  );
 }
 

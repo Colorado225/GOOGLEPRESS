@@ -29,17 +29,20 @@ import { Badge, type BadgeVariant } from '../common/DataTable';
 import { formatFCFA } from '../../data/demoData';
 import { formatLongDateTime, formatPromisedLong, parseStoredDateTime } from '../../lib/dates';
 import {
+  clearPendingInvitationToken,
   clearPendingPressingSlug,
   CUSTOMER_LOGIN_PATH,
   getMetadataString,
   mapSupabaseAuthError,
   normalizePhoneToE164,
   normalizePressingSlug,
+  readPendingInvitationToken,
   readPendingPressingSlug,
   readPressingSlugFromSearch,
   savePendingPressingSlug,
 } from '../../lib/customerAuth';
 import {
+  acceptCustomerLinkInvitation,
   cancelCustomerLinkRequest,
   countUnreadNotifications,
   formatPhoneDisplay,
@@ -229,6 +232,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
   const loadSequenceRef = useRef(0);
   const profileFormInitializedRef = useRef(false);
   const initialLookupDoneRef = useRef(false);
+  const invitationAttemptRef = useRef(false);
 
   const metadataName = getMetadataString(session.user.user_metadata, ['full_name', 'name']);
   const metadataPhone = getMetadataString(session.user.user_metadata, ['phone_e164', 'phone']);
@@ -310,6 +314,34 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
 
   useEffect(() => {
     void loadAccount(true, true);
+  }, [loadAccount]);
+
+  // Lien de rattachement unique reçu du pressing : activé une seule fois dès
+  // l'ouverture de l'espace (session requise), puis le jeton est effacé du
+  // stockage local quoi qu'il arrive — un échec s'explique à l'écran.
+  useEffect(() => {
+    if (invitationAttemptRef.current) return;
+    invitationAttemptRef.current = true;
+    const pendingToken = readPendingInvitationToken();
+    if (!pendingToken) return;
+    clearPendingInvitationToken();
+    void (async () => {
+      try {
+        const result = await acceptCustomerLinkInvitation(pendingToken);
+        setMessage(
+          result.alreadyLinked
+            ? `✓ Votre compte est déjà rattaché à ${result.organizationName ?? 'ce pressing'}.`
+            : `✓ Bienvenue ! Votre compte est maintenant rattaché à ${result.organizationName ?? 'votre pressing'} : retrouvez vos commandes ci-dessous.`
+        );
+        await loadAccount(false, false);
+      } catch (acceptError: unknown) {
+        setError(
+          acceptError instanceof Error
+            ? acceptError.message
+            : 'Ce lien de rattachement est invalide ou expiré.'
+        );
+      }
+    })();
   }, [loadAccount]);
 
   useEffect(() => {

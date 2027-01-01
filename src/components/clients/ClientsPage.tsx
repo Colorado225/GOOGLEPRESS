@@ -23,6 +23,7 @@ import {
   Loader2,
   Building2,
   Clock3,
+  Link2,
 } from 'lucide-react';
 import { Tabs } from '../common/Tabs';
 import { SegmentedControl } from '../common/SegmentedControl';
@@ -43,6 +44,7 @@ import {
 } from '../../lib/customerLinkVerification';
 import { CustomerLinkVerificationModal } from './CustomerLinkVerificationModal';
 import { PressingInvitationCard } from './PressingInvitationCard';
+import { CustomerLinkInvitationModal } from './CustomerLinkInvitationModal';
 
 const REQUEST_STATUS_BADGE_VARIANTS: Record<CustomerLinkRequestStatus, BadgeVariant> = {
   pending: 'warning',
@@ -84,6 +86,7 @@ export const ClientsPage: React.FC = () => {
   const [requestsError, setRequestsError] = useState<string | null>(null);
   const [selectedRequest, setSelectedRequest] = useState<CustomerLinkRequestItem | null>(null);
   const [verificationModalOpen, setVerificationModalOpen] = useState(false);
+  const [invitationCustomer, setInvitationCustomer] = useState<Customer | null>(null);
 
   const isLiveScope = workspaceScope.mode === 'live';
   const canManageRequests = isLiveScope && canManageCustomerLinkRequests(workspaceScope.userRole);
@@ -572,6 +575,18 @@ export const ClientsPage: React.FC = () => {
                       <ShoppingBag className="w-3.5 h-3.5" />
                       <span>Nouveau dépôt</span>
                     </button>
+                    {canManageRequests && (
+                      <button
+                        type="button"
+                        onClick={() => setInvitationCustomer(cust)}
+                        title="Générer un lien de rattachement unique pour ce client"
+                        aria-label={`Lien de rattachement unique pour ${cust.name}`}
+                        className="min-h-[38px] px-3 border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-blue-700 dark:text-blue-300 font-semibold text-[12px] rounded-lg transition-colors inline-flex items-center justify-center gap-1 shrink-0"
+                      >
+                        <Link2 className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Lien unique</span>
+                      </button>
+                    )}
                     {waUrl && (
                       <a
                         href={waUrl}
@@ -611,6 +626,16 @@ export const ClientsPage: React.FC = () => {
             />
           )}
         </div>
+      )}
+
+      {invitationCustomer && (
+        <CustomerLinkInvitationModal
+          customer={invitationCustomer}
+          organizationId={workspaceScope.organizationId}
+          shopId={scopedShopId ?? workspaceScope.shopId}
+          onClose={() => setInvitationCustomer(null)}
+          onNotify={showToast}
+        />
       )}
 
       {verificationModalOpen && (
