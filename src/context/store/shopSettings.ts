@@ -25,6 +25,7 @@ import {
 } from "../../lib/garmentCatalog";
 import { sanitizePackageCount } from "../../lib/storage";
 import { loadPersistedState, persistState } from "../../lib/localPersistence";
+import { syncRemoteCatalog } from "../../lib/supabaseCatalog";
 
 export interface ShopSettingsDeps {
   workspace: WorkspaceScope;
@@ -110,6 +111,16 @@ export const useShopSettingsStore = ({
       warning: result.warning ?? null,
       savedAt: result.updatedAt ?? new Date().toISOString(),
     });
+
+    // Même lot que `create_order` consomme côté serveur : l'espace client et
+    // les commandes en ligne voient exactement les tarifs du comptoir. Un
+    // échec ici (rôle sans droit, catalogue encore vide) ne bloque pas
+    // l'enregistrement des Paramètres lui-même.
+    try {
+      await syncRemoteCatalog(shopId, next);
+    } catch (catalogError) {
+      console.warn("[catalogue] synchronisation distante ignorée", catalogError);
+    }
   };
 
   const scheduleShopSettingsPush = (next: ShopSettings) => {

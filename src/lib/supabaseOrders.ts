@@ -286,6 +286,86 @@ export async function createRemoteOrder(
   return normalized;
 }
 
+export interface CreateCustomerOrderInput extends Omit<
+  CreateRemoteOrderInput,
+  'discountPercent' | 'collectionFeeXof' | 'deliveryFeeXof' | 'origin'
+> {
+  /** Origine serveur imposée : `customer_portal`. */
+  origin?: 'customer_portal';
+}
+
+/**
+ * Déclare une commande depuis l'espace client (compte lié et vérifié). Ni
+ * remise ni frais ne sont acceptés : la RPC lit la remise fidélité et les
+ * frais d'agence déjà enregistrés. La clé d'idempotence suit la même règle
+ * que pour le comptoir.
+ */
+export async function createCustomerOrder(
+  input: CreateCustomerOrderInput,
+  client?: Client | null
+): Promise<RemoteOrder> {
+  const resolved = requireSupabaseClient(client);
+  const idempotencyKey = input.idempotencyKey.trim();
+  if (idempotencyKey.length < 8 || idempotencyKey.length > 120) {
+    throw new Error('La clé d’idempotence doit contenir entre 8 et 120 caractères.');
+  }
+  if (input.lines.length === 0) {
+    throw new Error('La déclaration doit contenir au moins une prestation.');
+  }
+
+  const lines = input.lines.map((line) => ({
+    catalogItemId: line.catalogItemId ?? null,
+    legacyKey: line.legacyKey ?? null,
+    quantity: line.quantity,
+    color: line.color?.trim() || null,
+    serviceType: line.serviceType?.trim() || null,
+    isExpress: line.isExpress ?? null,
+  })) as unknown as Json;
+
+  const { data, error } = await resolved.rpc('create_customer_order', {
+    p_shop_id: input.shopId,
+    p_customer_id: input.customerId,
+    p_lines: lines,
+    p_promised_at: input.promisedAt,
+    p_idempotency_key: idempotencyKey,
+    p_service_category: input.serviceCategory ?? 'pressing',
+    p_pickup_option: input.pickupOption ?? 'standard',
+    p_notes: input.notes?.trim() || null,
+    p_origin: 'customer_portal',
+    p_fulfillment_method: input.fulfillmentMethod ?? 'counter_pickup',
+    p_collection_address: input.collectionAddress?.trim() || null,
+    p_collection_address_details: input.collectionAddressDetails?.trim() || null,
+    p_collection_date: input.collectionDate ?? null,
+    p_collection_time_slot: input.collectionTimeSlot ?? null,
+    p_delivery_address: input.deliveryAddress?.trim() || null,
+    p_delivery_address_details: input.deliveryAddressDetails?.trim() || null,
+    p_delivery_date: input.deliveryDate ?? null,
+    p_delivery_time_slot: input.deliveryTimeSlot ?? null,
+  });
+
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error('La déclaration en ligne n’a renvoyé aucune commande.');
+  const normalized = normalizeRemoteOrder(data);
+  if (!normalized) throw new Error('La commande renvoyée par Supabase a un statut inconnu.');
+  return normalized;
+}
+
+/** Remise finale d'une commande prête et soldée (RPC serveur). */
+export async function markRemoteOrderDelivered(
+  orderId: string,
+  client?: Client | null
+): Promise<RemoteOrder> {
+  const resolved = requireSupabaseClient(client);
+  const { data, error } = await resolved.rpc('mark_order_delivered', {
+    p_order_id: orderId,
+  });
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error('La RPC de remise n’a renvoyé aucune commande.');
+  const normalized = normalizeRemoteOrder(data);
+  if (!normalized) throw new Error('La commande renvoyée par Supabase a un statut inconnu.');
+  return normalized;
+}
+
 export async function transitionRemoteOrderStatus(
   input: TransitionRemoteOrderInput,
   client?: Client | null

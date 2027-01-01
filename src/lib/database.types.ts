@@ -3565,6 +3565,35 @@ export type Database = {
         };
         Returns: Json;
       };
+      "cancel_my_pickup_request": {
+        Args: {
+          "p_request_id": string;
+        };
+        Returns: Database["public"]["Tables"]["pickup_requests"]["Row"];
+      };
+      "create_customer_order": {
+        Args: {
+          "p_shop_id": string;
+          "p_customer_id": string;
+          "p_lines": Json;
+          "p_promised_at": string;
+          "p_idempotency_key": string;
+          "p_service_category"?: string | null;
+          "p_pickup_option"?: string | null;
+          "p_notes"?: string | null;
+          "p_origin"?: string | null;
+          "p_fulfillment_method"?: string | null;
+          "p_collection_address"?: string | null;
+          "p_collection_address_details"?: string | null;
+          "p_collection_date"?: string | null;
+          "p_collection_time_slot"?: string | null;
+          "p_delivery_address"?: string | null;
+          "p_delivery_address_details"?: string | null;
+          "p_delivery_date"?: string | null;
+          "p_delivery_time_slot"?: string | null;
+        };
+        Returns: Database["public"]["Tables"]["orders"]["Row"];
+      };
       "create_my_organization": {
         Args: {
           "p_organization_name": string;
@@ -3579,6 +3608,20 @@ export type Database = {
           "p_seed_catalog"?: boolean | null;
         };
         Returns: Json;
+      };
+      "create_my_pickup_request": {
+        Args: {
+          "p_shop_id": string;
+          "p_customer_id": string;
+          "p_address": string;
+          "p_address_details"?: string | null;
+          "p_requested_date"?: string | null;
+          "p_requested_time_slot"?: string | null;
+          "p_estimated_bags"?: number | null;
+          "p_instructions"?: string | null;
+          "p_idempotency_key"?: string | null;
+        };
+        Returns: Database["public"]["Tables"]["pickup_requests"]["Row"];
       };
       "create_order": {
         Args: {
@@ -3674,6 +3717,12 @@ export type Database = {
         };
         Returns: Json;
       };
+      "list_my_service_catalog": {
+        Args: {
+          "p_shop_id": string;
+        };
+        Returns: Json;
+      };
       "lookup_pressing_by_public_slug": {
         Args: {
           "p_public_slug": string;
@@ -3691,6 +3740,12 @@ export type Database = {
           "p_delivery_id": string;
         };
         Returns: Json;
+      };
+      "mark_order_delivered": {
+        Args: {
+          "p_order_id": string;
+        };
+        Returns: Database["public"]["Tables"]["orders"]["Row"];
       };
       "record_order_payment": {
         Args: {
@@ -3729,6 +3784,14 @@ export type Database = {
         };
         Returns: Json;
       };
+      "review_pickup_request": {
+        Args: {
+          "p_request_id": string;
+          "p_target_status": string;
+          "p_staff_notes"?: string | null;
+        };
+        Returns: Database["public"]["Tables"]["pickup_requests"]["Row"];
+      };
       "revoke_customer_link": {
         Args: {
           "p_link_id": string;
@@ -3752,6 +3815,13 @@ export type Database = {
       "submit_customer_link_request": {
         Args: {
           "p_public_slug": string;
+        };
+        Returns: Json;
+      };
+      "sync_service_catalog": {
+        Args: {
+          "p_shop_id": string;
+          "p_items": Json;
         };
         Returns: Json;
       };

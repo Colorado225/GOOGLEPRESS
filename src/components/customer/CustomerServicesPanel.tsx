@@ -1,0 +1,776 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  CalendarDays,
+  CheckCircle2,
+  Loader2,
+  PackagePlus,
+  Plus,
+  RefreshCw,
+  Shirt,
+  ShoppingBag,
+  Trash2,
+  Truck,
+  XCircle,
+} from 'lucide-react';
+import { Badge } from '../common/DataTable';
+import { formatFCFA } from '../../data/demoData';
+import { loadPersistedState, persistState, removePersistedValue } from '../../lib/localPersistence';
+import { listMyServiceCatalog, type RemoteCatalogItem } from '../../lib/supabaseCatalog';
+import {
+  createCustomerOrder,
+  type RemoteOrder,
+  type RemoteShop,
+} from '../../lib/supabaseOrders';
+import {
+  cancelMyPickupRequest,
+  createMyPickupRequest,
+  listMyPickupRequests,
+  type RemotePickupRequest,
+} from '../../lib/supabaseCustomerServices';
+import type { LinkedCustomer } from '../../lib/supabaseCustomer';
+import type { LogisticsTimeSlot } from '../../types';
+
+const TIME_SLOTS: Array<{ id: LogisticsTimeSlot; label: string }> = [
+  { id: '08:00-10:00', label: '8 h – 10 h' },
+  { id: '10:00-12:00', label: '10 h – 12 h' },
+  { id: '14:00-16:00', label: '14 h – 16 h' },
+  { id: '16:00-18:00', label: '16 h – 18 h' },
+  { id: '18:00-20:00', label: '18 h – 20 h' },
+];
+
+const PICKUP_STATUS_LABELS: Record<RemotePickupRequest['status'], string> = {
+  pending: 'En attente de confirmation',
+  confirmed: 'Confirmée',
+  converted: 'Convertie en commande',
+  cancelled: 'Annulée',
+  rejected: 'Non retenue',
+};
+
+interface CartLine {
+  legacyKey: string;
+  name: string;
+  unitPriceXof: number;
+  pricingType: 'unit' | 'kilo';
+  quantity: number;
+  color: string;
+}
+
+interface CustomerServicesPanelProps {
+  links: Array<{ customer_id: string; organization_id: string }>;
+  customers: LinkedCustomer[];
+  shops: RemoteShop[];
+  onOrderCreated: (order: RemoteOrder) => void;
+  onRefresh: () => void;
+}
+
+const INTENT_KEY = 'pressingpro_customer_order_intent';
+
+export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
+  links,
+  customers,
+  shops,
+  onOrderCreated,
+  onRefresh,
+}) => {
+  const [shopId, setShopId] = useState<string>('');
+  const [catalog, setCatalog] = useState<RemoteCatalogItem[]>([]);
+  const [catalogBusy, setCatalogBusy] = useState(false);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [promisedDate, setPromisedDate] = useState<string>('');
+  const [orderNote, setOrderNote] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [createdLabel, setCreatedLabel] = useState<string | null>(null);
+
+  const [pickupAddress, setPickupAddress] = useState('');
+  const [pickupDetails, setPickupDetails] = useState('');
+  const [pickupDate, setPickupDate] = useState('');
+  const [pickupSlot, setPickupSlot] = useState<LogisticsTimeSlot>('08:00-10:00');
+  const [pickupBags, setPickupBags] = useState(1);
+  const [pickupNotes, setPickupNotes] = useState('');
+  const [pickupBusy, setPickupBusy] = useState(false);
+  const [pickupError, setPickupError] = useState<string | null>(null);
+  const [requests, setRequests] = useState<RemotePickupRequest[]>([]);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const pickupKeyRef = useRef<string>('');
+
+  const linkedCustomerIds = useMemo(
+    () => new Set(links.map((link) => link.customer_id)),
+    [links]
+  );
+  const customerById = useMemo(
+    () => new Map(customers.map((customer) => [customer.id, customer])),
+    [customers]
+  );
+  const linkedCustomers = useMemo(
+    () => customers.filter((customer) => linkedCustomerIds.has(customer.id)),
+    [customers, linkedCustomerIds]
+  );
+  const shopOptions = useMemo(() => {
+    const orgIds = new Set(links.map((link) => link.organization_id));
+    return shops.filter((shop) => orgIds.has(shop.organization_id));
+  }, [links, shops]);
+
+  useEffect(() => {
+    if (!shopId && shopOptions.length > 0) setShopId(shopOptions[0].id);
+    if (shopId && !shopOptions.some((shop) => shop.id === shopId)) setShopId('');
+  }, [shopId, shopOptions]);
+
+  useEffect(() => {
+    const today = new Date();
+    const iso = (date: Date) =>
+      `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
+        date.getDate()
+      ).padStart(2, '0')}`;
+    if (!promisedDate) {
+      const plusTwo = new Date(today);
+      plusTwo.setDate(plusTwo.getDate() + 2);
+      setPromisedDate(iso(plusTwo));
+    }
+    if (!pickupDate) setPickupDate(iso(today));
+  }, [promisedDate, pickupDate]);
+
+  const loadCatalog = useCallback(async () => {
+    if (!shopId) return;
+    setCatalogBusy(true);
+    setCatalogError(null);
+    try {
+      setCatalog(await listMyServiceCatalog(shopId));
+    } catch (catalogErr: unknown) {
+      setCatalog([]);
+      setCatalogError(
+        catalogErr instanceof Error
+          ? catalogErr.message
+          : 'Impossible de charger le catalogue de cette agence.'
+      );
+    } finally {
+      setCatalogBusy(false);
+    }
+  }, [shopId]);
+
+  useEffect(() => {
+    void loadCatalog();
+  }, [loadCatalog]);
+
+  const loadRequests = useCallback(async () => {
+    try {
+      setRequests(await listMyPickupRequests());
+    } catch {
+      setRequests([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadRequests();
+  }, [loadRequests]);
+
+  const addToCart = (item: RemoteCatalogItem) => {
+    const legacyKey = item.legacyKey;
+    if (!legacyKey) return;
+    setCreateError(null);
+    setCreatedLabel(null);
+    setCart((current) => {
+      const existing = current.find((line) => line.legacyKey === item.legacyKey);
+      if (existing) {
+        return current.map((line) =>
+          line.legacyKey === item.legacyKey
+            ? { ...line, quantity: line.quantity + 1 }
+            : line
+        );
+      }
+      return [
+        ...current,
+        {
+          legacyKey,
+          name: item.name,
+          unitPriceXof: item.unitPriceXof,
+          pricingType: item.pricingType,
+          quantity: 1,
+          color: '',
+        },
+      ];
+    });
+  };
+
+  const updateQuantity = (legacyKey: string, quantity: number) => {
+    setCart((current) =>
+      quantity <= 0
+        ? current.filter((line) => line.legacyKey !== legacyKey)
+        : current.map((line) =>
+            line.legacyKey === legacyKey ? { ...line, quantity } : line
+          )
+    );
+  };
+
+  const cartTotal = useMemo(
+    () =>
+      cart.reduce(
+        (sum, line) => sum + Math.round(line.unitPriceXof * line.quantity),
+        0
+      ),
+    [cart]
+  );
+
+  const linkedCustomerForShop = useMemo(() => {
+    if (!shopId) return null;
+    const shop = shops.find((candidate) => candidate.id === shopId);
+    if (!shop) return null;
+    const link = links.find((candidate) => candidate.organization_id === shop.organization_id);
+    if (!link) return null;
+    return customerById.get(link.customer_id) ?? null;
+  }, [customerById, links, shopId, shops]);
+
+  const handleCreateOrder = async () => {
+    if (creating) return;
+    setCreateError(null);
+    setCreatedLabel(null);
+    if (!shopId || !linkedCustomerForShop) {
+      setCreateError('Votre fiche n’est pas encore rattachée à cette agence.');
+      return;
+    }
+    if (cart.length === 0) {
+      setCreateError('Ajoutez au moins une prestation avant de déclarer votre commande.');
+      return;
+    }
+    if (!promisedDate) {
+      setCreateError('Choisissez une date souhaitée.');
+      return;
+    }
+    const todayIso = new Date().toISOString().slice(0, 10);
+    if (promisedDate < todayIso) {
+      setCreateError('La date souhaitée doit être aujourd’hui ou plus tard.');
+      return;
+    }
+
+    const fingerprint = JSON.stringify({
+      shopId,
+      customerId: linkedCustomerForShop.id,
+      promisedDate,
+      lines: cart.map((line) => ({
+        legacyKey: line.legacyKey,
+        quantity: line.quantity,
+        color: line.color.trim() || null,
+      })),
+    });
+    const saved = loadPersistedState<{ key: string; fingerprint: string } | null>(INTENT_KEY, null);
+    const idempotencyKey =
+      saved && saved.fingerprint === fingerprint
+        ? saved.key
+        : `customer-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    if (!saved || saved.fingerprint !== fingerprint) {
+      persistState(INTENT_KEY, { key: idempotencyKey, fingerprint });
+    }
+
+    setCreating(true);
+    try {
+      const order = await createCustomerOrder({
+        lines: cart.map((line) => ({
+          legacyKey: line.legacyKey,
+          quantity: line.quantity,
+          color: line.color.trim() || null,
+          serviceType: null,
+          isExpress: null,
+        })),
+        shopId,
+        customerId: linkedCustomerForShop.id,
+        promisedAt: `${promisedDate}T12:00:00`,
+        idempotencyKey,
+        serviceCategory: 'pressing',
+        pickupOption: 'standard',
+        notes: orderNote.trim() || null,
+        origin: 'customer_portal',
+        fulfillmentMethod: 'home_delivery',
+        collectionAddress: pickupAddress.trim() || null,
+        collectionAddressDetails: pickupDetails.trim() || null,
+        collectionDate: pickupDate || null,
+        collectionTimeSlot: pickupSlot,
+        deliveryAddress: pickupAddress.trim() || null,
+        deliveryAddressDetails: pickupDetails.trim() || null,
+        deliveryDate: pickupDate || null,
+        deliveryTimeSlot: pickupSlot,
+      });
+      removePersistedValue(INTENT_KEY);
+      setCreatedLabel(order.ticket_label ?? `#TK-${order.ticket_number}`);
+      setCart([]);
+      setOrderNote('');
+      onOrderCreated(order);
+      onRefresh();
+    } catch (createErr: unknown) {
+      setCreateError(
+        createErr instanceof Error
+          ? createErr.message
+          : 'La déclaration a échoué. Réessayez sans modifier vos lignes.'
+      );
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleCreatePickup = async () => {
+    if (pickupBusy) return;
+    setPickupError(null);
+    if (!shopId || !linkedCustomerForShop) {
+      setPickupError('Votre fiche n’est pas encore rattachée à cette agence.');
+      return;
+    }
+    if (pickupAddress.trim().length < 5) {
+      setPickupError('Indiquez l’adresse de ramassage.');
+      return;
+    }
+    const todayIso = new Date().toISOString().slice(0, 10);
+    if (!pickupDate || pickupDate < todayIso) {
+      setPickupError('Choisissez une date de ramassage valide, aujourd’hui ou plus tard.');
+      return;
+    }
+    if (!pickupKeyRef.current) {
+      pickupKeyRef.current = `pickup-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    }
+    setPickupBusy(true);
+    try {
+      await createMyPickupRequest({
+        shopId,
+        customerId: linkedCustomerForShop.id,
+        address: pickupAddress.trim(),
+        addressDetails: pickupDetails.trim() || null,
+        requestedDate: pickupDate,
+        requestedTimeSlot: pickupSlot,
+        estimatedBags: pickupBags,
+        instructions: pickupNotes.trim() || null,
+        idempotencyKey: pickupKeyRef.current,
+      });
+      pickupKeyRef.current = '';
+      setPickupAddress('');
+      setPickupDetails('');
+      setPickupNotes('');
+      await loadRequests();
+      onRefresh();
+    } catch (pickupErr: unknown) {
+      setPickupError(
+        pickupErr instanceof Error
+          ? pickupErr.message
+          : 'La demande de ramassage a échoué.'
+      );
+    } finally {
+      setPickupBusy(false);
+    }
+  };
+
+  const handleCancelPickup = async (requestId: string) => {
+    if (cancellingId) return;
+    setCancellingId(requestId);
+    setPickupError(null);
+    try {
+      await cancelMyPickupRequest(requestId);
+      await loadRequests();
+      onRefresh();
+    } catch (cancelErr: unknown) {
+      setPickupError(
+        cancelErr instanceof Error ? cancelErr.message : 'Annulation impossible.'
+      );
+    } finally {
+      setCancellingId(null);
+    }
+  };
+
+  if (linkedCustomers.length === 0) return null;
+
+  const fieldClassName =
+    'w-full rounded-xl border border-zinc-300 bg-white px-3 py-2.5 text-[13.5px] text-zinc-900 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100';
+  const labelClassName =
+    'mb-1 block text-[11.5px] font-bold text-zinc-600 dark:text-zinc-300';
+
+  return (
+    <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
+      <h2 className="flex items-center gap-2 text-[15px] font-black text-zinc-950 dark:text-zinc-50">
+        <ShoppingBag className="h-5 w-5 text-blue-700 dark:text-blue-300" aria-hidden="true" />
+        Déclarer un linge &amp; demander un ramassage
+      </h2>
+
+      <div className="mt-4">
+        <label htmlFor="customer-services-shop" className={labelClassName}>
+          Agence
+        </label>
+        <select
+          id="customer-services-shop"
+          value={shopId}
+          onChange={(event) => {
+            setShopId(event.target.value);
+            setCart([]);
+            setCatalogError(null);
+          }}
+          className={fieldClassName}
+          disabled={shopOptions.length <= 1}
+        >
+          {shopOptions.map((shop) => (
+            <option key={shop.id} value={shop.id}>
+              {shop.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <h3 className="mt-5 flex items-center gap-2 text-[13.5px] font-black text-zinc-900 dark:text-zinc-100">
+        <Shirt className="h-4 w-4 text-blue-700 dark:text-blue-300" aria-hidden="true" />
+        Prestations de l’agence
+        <button
+          type="button"
+          onClick={() => void loadCatalog()}
+          disabled={catalogBusy || !shopId}
+          className="ml-auto inline-flex items-center gap-1 rounded-lg border border-zinc-300 px-2.5 py-1.5 text-[11px] font-bold text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+        >
+          {catalogBusy ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+          ) : (
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
+          Actualiser
+        </button>
+      </h3>
+
+      {catalogBusy ? (
+        <p className="mt-3 flex items-center gap-2 text-[13px] text-zinc-500 dark:text-zinc-400">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          Chargement des prestations…
+        </p>
+      ) : catalogError ? (
+        <div className="mt-3 flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-[12.5px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>
+            Les services en ligne ne sont pas disponibles pour cette agence pour le moment
+            ({catalogError}). Contactez le pressing ou déposez votre linge au comptoir.
+          </span>
+        </div>
+      ) : catalog.length === 0 ? (
+        <p className="mt-3 rounded-2xl bg-zinc-50 px-4 py-4 text-[13px] text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+          Aucune prestation n’est encore publiée par cette agence.
+        </p>
+      ) : (
+        <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {catalog.map((item) => (
+            <li
+              key={item.id}
+              className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 dark:border-zinc-700 dark:bg-zinc-800"
+            >
+              <div className="min-w-0">
+                <p className="truncate text-[13px] font-bold text-zinc-900 dark:text-zinc-100">
+                  {item.name}
+                </p>
+                <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400">
+                  {formatFCFA(item.unitPriceXof)}
+                  {item.pricingType === 'kilo' ? ' / kg' : item.unitLabel ? ` / ${item.unitLabel}` : ''}
+                  {item.description ? ` · ${item.description}` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => addToCart(item)}
+                disabled={!item.legacyKey}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-2 text-[11.5px] font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
+                aria-label={`Ajouter ${item.name}`}
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                Ajouter
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {cart.length > 0 && (
+        <div className="mt-4 rounded-2xl border border-blue-200 bg-blue-50/60 p-4 dark:border-blue-800 dark:bg-blue-950/30">
+          <h4 className="flex items-center gap-2 text-[13px] font-black text-zinc-900 dark:text-zinc-100">
+            <PackagePlus className="h-4 w-4 text-blue-700 dark:text-blue-300" aria-hidden="true" />
+            Votre déclaration
+          </h4>
+          <ul className="mt-3 space-y-2.5">
+            {cart.map((line) => (
+              <li key={line.legacyKey} className="flex flex-wrap items-center gap-2 text-[13px]">
+                <span className="min-w-[120px] flex-1 font-semibold text-zinc-800 dark:text-zinc-200">
+                  {line.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => updateQuantity(line.legacyKey, line.quantity - 1)}
+                  className="rounded-lg border border-zinc-300 bg-white px-2 py-1 text-[12px] font-bold dark:border-zinc-600 dark:bg-zinc-900"
+                  aria-label={`Retirer un ${line.name}`}
+                >
+                  −
+                </button>
+                <span className="w-8 text-center font-bold tabular-nums">{line.quantity}</span>
+                <button
+                  type="button"
+                  onClick={() => updateQuantity(line.legacyKey, line.quantity + 1)}
+                  className="rounded-lg border border-zinc-300 bg-white px-2 py-1 text-[12px] font-bold dark:border-zinc-600 dark:bg-zinc-900"
+                  aria-label={`Ajouter un ${line.name}`}
+                >
+                  +
+                </button>
+                <input
+                  type="text"
+                  value={line.color}
+                  onChange={(event) =>
+                    setCart((current) =>
+                      current.map((candidate) =>
+                        candidate.legacyKey === line.legacyKey
+                          ? { ...candidate, color: event.target.value.slice(0, 80) }
+                          : candidate
+                      )
+                    )
+                  }
+                  placeholder="Couleur (option)"
+                  className="w-32 rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-[12px] dark:border-zinc-600 dark:bg-zinc-900"
+                  aria-label={`Couleur de ${line.name}`}
+                />
+                <span className="font-bold tabular-nums text-zinc-700 dark:text-zinc-200">
+                  {formatFCFA(Math.round(line.unitPriceXof * line.quantity))}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => updateQuantity(line.legacyKey, 0)}
+                  className="rounded-lg p-1.5 text-red-600 transition hover:bg-red-50 dark:hover:bg-red-950/40"
+                  aria-label={`Retirer ${line.name}`}
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="customer-promised-date" className={labelClassName}>
+                Date souhaitée pour le retrait
+              </label>
+              <input
+                id="customer-promised-date"
+                type="date"
+                value={promisedDate}
+                min={new Date().toISOString().slice(0, 10)}
+                onChange={(event) => setPromisedDate(event.target.value)}
+                className={fieldClassName}
+              />
+            </div>
+            <div>
+              <label htmlFor="customer-order-note" className={labelClassName}>
+                Note pour le pressing (option)
+              </label>
+              <input
+                id="customer-order-note"
+                type="text"
+                value={orderNote}
+                onChange={(event) => setOrderNote(event.target.value.slice(0, 500))}
+                placeholder="Ex. attention à la chemise bleue…"
+                className={fieldClassName}
+              />
+            </div>
+          </div>
+
+          <p className="mt-3 text-[12.5px] text-zinc-600 dark:text-zinc-300">
+            Total estimé <span className="font-black tabular-nums">{formatFCFA(cartTotal)}</span>
+            {' '}— le solde éventuel et les frais sont recalculés par l’agence lors de la
+            réception. Aucun paiement en ligne n’est demandé ici.
+          </p>
+
+          {createError && (
+            <p className="mt-3 flex items-start gap-2 rounded-xl bg-red-50 px-3 py-2.5 text-[12.5px] font-semibold text-red-800 dark:bg-red-950/40 dark:text-red-200">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              {createError}
+            </p>
+          )}
+          {createdLabel && (
+            <p className="mt-3 flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2.5 text-[12.5px] font-semibold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Commande {createdLabel} déclarée. Suivez-la ci-dessous dès son enregistrement.
+            </p>
+          )}
+
+          <button
+            type="button"
+            onClick={() => void handleCreateOrder()}
+            disabled={creating || cart.length === 0}
+            className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-[13.5px] font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {creating ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <PackagePlus className="h-4 w-4" aria-hidden="true" />
+            )}
+            Déclarer ma commande
+          </button>
+        </div>
+      )}
+
+      <div className="mt-6 border-t border-zinc-200 pt-5 dark:border-zinc-800">
+        <h3 className="flex items-center gap-2 text-[13.5px] font-black text-zinc-900 dark:text-zinc-100">
+          <Truck className="h-4 w-4 text-blue-700 dark:text-blue-300" aria-hidden="true" />
+          Demander un ramassage à domicile
+        </h3>
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <label htmlFor="customer-pickup-address" className={labelClassName}>
+              Adresse de ramassage
+            </label>
+            <input
+              id="customer-pickup-address"
+              type="text"
+              value={pickupAddress}
+              onChange={(event) => setPickupAddress(event.target.value)}
+              placeholder="Rue, quartier, repère…"
+              className={fieldClassName}
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="customer-pickup-details" className={labelClassName}>
+              Complément (bâtiment, étage…)
+            </label>
+            <input
+              id="customer-pickup-details"
+              type="text"
+              value={pickupDetails}
+              onChange={(event) => setPickupDetails(event.target.value)}
+              className={fieldClassName}
+            />
+          </div>
+          <div>
+            <label htmlFor="customer-pickup-date" className={labelClassName}>
+              Date souhaitée
+            </label>
+            <input
+              id="customer-pickup-date"
+              type="date"
+              value={pickupDate}
+              min={new Date().toISOString().slice(0, 10)}
+              onChange={(event) => setPickupDate(event.target.value)}
+              className={fieldClassName}
+            />
+          </div>
+          <div>
+            <label htmlFor="customer-pickup-slot" className={labelClassName}>
+              Créneau
+            </label>
+            <select
+              id="customer-pickup-slot"
+              value={pickupSlot}
+              onChange={(event) => setPickupSlot(event.target.value as LogisticsTimeSlot)}
+              className={fieldClassName}
+            >
+              {TIME_SLOTS.map((slot) => (
+                <option key={slot.id} value={slot.id}>
+                  {slot.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="customer-pickup-bags" className={labelClassName}>
+              Nombre de sacs estimés
+            </label>
+            <input
+              id="customer-pickup-bags"
+              type="number"
+              min={1}
+              max={999}
+              value={pickupBags}
+              onChange={(event) =>
+                setPickupBags(Math.max(1, Math.min(999, Number(event.target.value) || 1)))
+              }
+              className={fieldClassName}
+            />
+          </div>
+          <div>
+            <label htmlFor="customer-pickup-notes" className={labelClassName}>
+              Instructions pour le coursier (option)
+            </label>
+            <input
+              id="customer-pickup-notes"
+              type="text"
+              value={pickupNotes}
+              onChange={(event) => setPickupNotes(event.target.value.slice(0, 500))}
+              placeholder="Appeler à l’arrivée, code porte…"
+              className={fieldClassName}
+            />
+          </div>
+        </div>
+
+        <p className="mt-2 flex items-center gap-1.5 text-[11.5px] text-zinc-500 dark:text-zinc-400">
+          <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+          Le pressing confirme chaque demande avant d’envoyer un coursier : aucune course n’est
+          créée tant que la demande n’est pas confirmée par l’agence.
+        </p>
+
+        {pickupError && (
+          <p className="mt-3 flex items-start gap-2 rounded-xl bg-red-50 px-3 py-2.5 text-[12.5px] font-semibold text-red-800 dark:bg-red-950/40 dark:text-red-200">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            {pickupError}
+          </p>
+        )}
+
+        <button
+          type="button"
+          onClick={() => void handleCreatePickup()}
+          disabled={pickupBusy || !shopId}
+          className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-950 px-4 py-3 text-[13.5px] font-bold text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-zinc-200 sm:w-auto"
+        >
+          {pickupBusy ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <Truck className="h-4 w-4" aria-hidden="true" />
+          )}
+          Envoyer la demande de ramassage
+        </button>
+
+        {requests.length > 0 && (
+          <ul className="mt-4 space-y-2">
+            {requests.map((request) => (
+              <li
+                key={request.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-[12.5px] dark:border-zinc-700 dark:bg-zinc-800"
+              >
+                <span className="font-semibold text-zinc-800 dark:text-zinc-100">
+                  Ramassage · {request.requested_date} · {request.requested_time_slot}
+                  <span className="block text-[11.5px] font-normal text-zinc-500 dark:text-zinc-400">
+                    {request.address}
+                    {request.staff_notes ? ` — ${request.staff_notes}` : ''}
+                  </span>
+                </span>
+                <span className="flex items-center gap-2">
+                  <Badge
+                    variant={
+                      request.status === 'confirmed'
+                        ? 'success'
+                        : request.status === 'pending'
+                          ? 'warning'
+                          : request.status === 'rejected'
+                            ? 'destructive'
+                            : 'secondary'
+                    }
+                    size="sm"
+                  >
+                    {PICKUP_STATUS_LABELS[request.status]}
+                  </Badge>
+                  {request.status === 'pending' && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCancelPickup(request.id)}
+                      disabled={cancellingId === request.id}
+                      className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-red-700 transition hover:bg-red-50 disabled:opacity-50 dark:border-red-800 dark:bg-zinc-900 dark:text-red-300 dark:hover:bg-red-950/40"
+                    >
+                      {cancellingId === request.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      Annuler
+                    </button>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+};

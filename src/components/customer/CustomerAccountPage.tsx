@@ -103,6 +103,7 @@ import {
   type AuthNavigate,
 } from '../auth/AuthShell';
 import type { LogisticsTaskStatus, LogisticsTimeSlot, OrderStatus } from '../../types';
+import { CustomerServicesPanel } from './CustomerServicesPanel';
 
 const ORDER_BADGE_VARIANTS: Record<OrderStatus, BadgeVariant> = {
   received: 'secondary',
@@ -1200,6 +1201,16 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                   })}
                 </ul>
               </section>
+            )}
+
+            {links.length > 0 && (
+              <CustomerServicesPanel
+                links={links}
+                customers={customers}
+                shops={shops}
+                onOrderCreated={(order) => setSelectedOrderId(order.id)}
+                onRefresh={() => void loadAccount(false, false)}
+              />
             )}
 
             {links.length > 0 && (

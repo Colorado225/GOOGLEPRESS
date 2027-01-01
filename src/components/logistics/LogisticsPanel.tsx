@@ -19,6 +19,7 @@ import { LogisticsTaskCard } from './LogisticsTaskCard';
 import { LogisticsTaskFormModal } from './LogisticsTaskFormModal';
 import { LogisticsActionModal, type LogisticsActionRequest } from './LogisticsActionModal';
 import { TourMapPanel } from './TourMapPanel';
+import { OnlinePickupRequestsPanel } from './OnlinePickupRequestsPanel';
 import { PlanLockPanel, usePlanFeature } from '../subscription/PlanLockPanel';
 
 type LogisticsView = 'day' | 'action' | 'history';
@@ -272,12 +273,14 @@ export const LogisticsPanel: React.FC = () => {
         </div>
       </div>
 
+      <OnlinePickupRequestsPanel />
+
       <p className="flex items-start gap-2 rounded-lg border border-blue-100 dark:border-blue-900 bg-blue-50/70 dark:bg-blue-950/70 px-3 py-2 text-[11.5px] leading-relaxed text-zinc-600 dark:text-zinc-400">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
         <span>
-          Tournées et positions conservées <strong>uniquement dans ce navigateur</strong> pour le
-          moment. La carte et le partage de position fonctionnent tant que la page reste ouverte ;
-          il n’y a ni réservation en ligne ni synchronisation entre appareils.
+          Les tournées internes et positions restent conservées <strong>dans ce navigateur</strong> ;
+          les demandes de ramassage déposées en ligne (ci-dessus) sont en revanche relues depuis
+          le serveur et doivent être confirmées par l’agence avant programmation.
         </span>
       </p>
 
