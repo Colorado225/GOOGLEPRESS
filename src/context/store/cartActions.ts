@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react';
-import type { CartLineDetails, ClothingItem, OrderLine, PickupOption } from '../../types';
+import type { CartLineDetails, ClothingItem, OrderLine, OrderLineFinish, PickupOption } from '../../types';
 import { calculateLineSubtotal, isOrderLineExpress } from '../../lib/pricing';
 import { createLocalId as genId } from '../../lib/localPersistence';
 import type { NotifyFn } from './types';
@@ -45,6 +45,26 @@ const hasSamePackageWeight = (
   line.pricingType === 'kilo' ||
   weightPerUnit(line) === (weightKg !== undefined && quantity > 0 ? weightKg / quantity : undefined);
 
+const validFinishes = (finishes?: readonly OrderLineFinish[]): OrderLineFinish[] =>
+  (finishes ?? []).filter(
+    (finish) =>
+      typeof finish?.finishId === 'string' &&
+      finish.finishId.trim().length > 0 &&
+      Number.isFinite(finish.unitPrice) &&
+      finish.unitPrice >= 0,
+  );
+
+/** Signature traitement + finitions : deux lots ne fusionnent que si elle égale. */
+const treatmentSignature = (line: Pick<OrderLine, 'treatmentId' | 'finishes'>): string =>
+  `${line.treatmentId ?? ''}#${validFinishes(line.finishes)
+    .map((finish) => `${finish.finishId}:${Math.round(finish.unitPrice)}`)
+    .sort()
+    .join('|')}`;
+
+/** Même signature pour une ligne en cours de description (ajout ou jumeau). */
+const detailsSignature = (details?: CartLineDetails): string =>
+  treatmentSignature({ treatmentId: details?.treatmentId, finishes: validFinishes(details?.finishes) });
+
 const sumOptionalWeights = (
   current: number | undefined,
   added: number | undefined
@@ -74,22 +94,29 @@ export const createCartActions = ({
     details?: CartLineDetails
   ) => {
     const isExpress = details?.isExpress ?? pickupOption === 'express';
+    const finishes = item.pricingType === 'kilo' ? [] : validFinishes(details?.finishes);
+    const finishesTotal = finishes.reduce((sum, finish) => sum + Math.round(finish.unitPrice), 0);
+    // `unitPrice` conservé = traitement + finitions (compatibilité des totaux
+    // existants) ; le détail reste disponible via `treatmentUnitPrice`/`finishes`.
+    const lineUnitPrice = item.unitPrice + finishesTotal;
+    const wantedSignature = detailsSignature({ ...details, finishes });
     setCartLines((prev) => {
       const existing = prev.find(
         (line) =>
           line.clothingItemId === item.id &&
           line.serviceType === serviceType &&
+          treatmentSignature(line) === wantedSignature &&
           isOrderLineExpress(line, pickupOption) === isExpress &&
           (line.color ?? undefined) === selectedGarmentColor &&
           hasSamePackageWeight(line, details?.weightKg, quantity)
       );
       const isKilo = item.pricingType === 'kilo';
       const actualQty = isKilo ? (weightKg || 1) : quantity;
-      const calcSubtotal = calculateLineSubtotal(item.unitPrice, actualQty);
+      const calcSubtotal = calculateLineSubtotal(lineUnitPrice, actualQty);
 
       if (existing) {
         const newQty = existing.quantity + actualQty;
-        const newSubtotal = calculateLineSubtotal(item.unitPrice, newQty);
+        const newSubtotal = calculateLineSubtotal(existing.unitPrice, newQty);
 
         return prev.map((line) =>
           line.id === existing.id
@@ -122,7 +149,11 @@ export const createCartActions = ({
           pricingBasis: details?.pricingBasis,
           blanchisserieService: details?.blanchisserieService,
           unitLabel: item.unitLabel,
-          unitPrice: item.unitPrice,
+          unitPrice: lineUnitPrice,
+          treatmentUnitPrice: item.unitPrice,
+          ...(details?.treatmentId ? { treatmentId: details.treatmentId } : {}),
+          ...(finishes.length > 0 ? { finishes } : {}),
+          ...(details?.careLabel ? { careLabel: details.careLabel } : {}),
           subtotal: calcSubtotal,
           serviceType: serviceType,
           isExpress,
@@ -182,6 +213,7 @@ export const createCartActions = ({
           line.id !== lineId &&
           line.clothingItemId === target.clothingItemId &&
           line.serviceType === target.serviceType &&
+          treatmentSignature(line) === treatmentSignature(target) &&
           (line.color ?? undefined) === (target.color ?? undefined) &&
           isOrderLineExpress(line, pickupOption) === isExpress &&
           hasSamePackageWeight(line, target.weightKg, target.quantity)
@@ -223,6 +255,7 @@ export const createCartActions = ({
           l.id !== lineId &&
           l.clothingItemId === target.clothingItemId &&
           l.serviceType === target.serviceType &&
+          treatmentSignature(l) === treatmentSignature(target) &&
           isOrderLineExpress(l, pickupOption) === isOrderLineExpress(target, pickupOption) &&
           (l.color ?? undefined) === color &&
           hasSamePackageWeight(l, target.weightKg, target.quantity)

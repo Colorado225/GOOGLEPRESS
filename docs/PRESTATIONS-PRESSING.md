@@ -145,3 +145,44 @@ Le panier permet une recherche par article, prestation, couleur ou délai, avec
 les filtres **Tous / Normal / Express**. L'historique des commandes propose
 également ces délais ; une commande mixte est incluse dans le filtre Express,
 puisqu'elle est prioritaire, et porte le libellé « Express · mixte ».
+
+## Fondations traitements, finitions et compatibilité (branche catalogue)
+
+Le moteur métier sépare désormais quatre dimensions qui ne doivent jamais se
+confondre :
+
+- **le vêtement** (`c1`… historiques inchangés, profils d’entretien dans
+  `src/lib/garmentTreatmentRules.ts`) ;
+- **le traitement principal** : référentiel à identifiants stables
+  (`src/lib/treatmentCatalog.ts`) — `wash_iron`, `wash_only`,
+  `gentle_wash`, `hand_wash`, `professional_wet_cleaning`,
+  `wash_delicate_iron`, `dry_clean`, `dry_clean_delicate`,
+  `dry_clean_special`, `iron_only`, `delicate_iron`, `steam_iron`, `dye`,
+  `leather_cleaning`, `suede_cleaning`, `shoe_cleaning`, `retouch`. Seuls
+  les traitements présents et actifs dans les Paramètres sont vendables ;
+- **les finitions** (amidonnage léger/moyen/fort, assouplissant, détachage
+  complémentaire, imperméabilisation, présentation sous housse…) : options
+  complémentaires tarifées par vêtement (`finishPrices`), jamais appliquées
+  automatiquement, jamais sélectionnables sans tarif configuré ;
+- **le délai** : Normal ou Express 24h par ligne, inchangé — Express n’est
+  jamais un traitement.
+
+Règles de tarification (`src/lib/garmentTreatmentPricing.ts`) : prix
+spécifique de la matrice s’il existe (même à 0 = gratuité volontaire), sinon
+prix de base du vêtement hérité (comportement historique), sinon tarif
+**manquant** et ligne non validable. Le majoration Express reste calculée
+par `pricing.ts` sur le sous-total de la ligne Express, finitions comprises.
+
+Compatibilité stricte : un traitement incompatible avec les matières ou les
+sensibilités du vêtement (cuir et lavage machine, par exemple) est bloqué ;
+les cas sensibles exigent un diagnostic. Le catalogue élargi (chemiserie,
+robes de cérémonie, boubous brodés, linge de maison, chaussures, B2B…) est
+préparé en profils (`GARMENT_CATALOG_BLUEPRINT`) mais n’entre au catalogue
+actif qu’avec des tarifs configurés par le propriétaire — aucun prix
+n’est inventé.
+
+Portée de cette étape : modèle additif (`OrderLine.treatmentId`,
+`treatmentUnitPrice`, `finishes`, `careLabel`), moteur pur testé, panier
+distinguant les lots par traitement/finitions, préparation du pont distant
+(clés `pressing-finish:…` réservées). Le nouveau formulaire de réception et
+la persistance serveur des finitions suivent dans les étapes suivantes.

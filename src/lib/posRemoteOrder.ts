@@ -35,12 +35,15 @@ export const mapPosLineToRemoteLine = (
 
   if (serviceCategory === 'pressing' && !line.clothingItemId.startsWith('pressing:')) {
     // Ligne pressing à la pièce : `clothingItemId` est l'identifiant du
-    // vêtement, la prestation est portée par le libellé de la ligne.
-    const service = shopSettings.pressing.services.find(
-      (candidate) => candidate.label === line.serviceType
-    );
-    if (service) {
-      legacyKey = `pressing:${service.id}:${line.clothingItemId}`;
+    // vêtement. L'identifiant stable du traitement fait foi quand il est
+    // connu ; à défaut, on retrouve la prestation par son libellé (lignes
+    // historiques antérieures à la dimension traitement explicite).
+    const service = line.treatmentId
+      ? shopSettings.pressing.services.find((candidate) => candidate.id === line.treatmentId)
+      : shopSettings.pressing.services.find((candidate) => candidate.label === line.serviceType);
+    const resolvedId = service?.id ?? line.treatmentId;
+    if (resolvedId) {
+      legacyKey = `pressing:${resolvedId}:${line.clothingItemId}`;
     }
   }
 
@@ -50,6 +53,15 @@ export const mapPosLineToRemoteLine = (
     color: line.color ?? null,
     serviceType: line.serviceType || null,
     isExpress: line.isExpress ?? null,
+    treatmentId: line.treatmentId ?? null,
+    finishes:
+      line.finishes && line.finishes.length > 0
+        ? line.finishes.map((finish) => ({
+            finishId: finish.finishId,
+            label: finish.label,
+            unitPrice: finish.unitPrice,
+          }))
+        : null,
   };
 };
 
@@ -118,7 +130,10 @@ export const fingerprintPosOrderIntent = (input: {
     input.paymentMethod,
     ...input.lines.map(
       (line) =>
-        `${line.clothingItemId}|${line.serviceType}|${line.quantity}|${line.color ?? ''}|${line.isExpress ? 'x' : ''}|${line.weightKg ?? ''}`
+        `${line.clothingItemId}|${line.treatmentId ?? ''}|${line.serviceType}|${(line.finishes ?? [])
+          .map((finish) => `${finish.finishId}:${finish.unitPrice}`)
+          .sort()
+          .join(',')}|${line.quantity}|${line.color ?? ''}|${line.isExpress ? 'x' : ''}|${line.weightKg ?? ''}`
     ),
   ];
   const joined = parts.join(';');
@@ -188,8 +203,24 @@ export const remoteOrderLinesToOrderLines = (order: RemoteOrder): OrderLine[] | 
     const subtotal = typeof line.subtotal === 'number' ? line.subtotal : null;
     if (!name || quantity === null || unitPrice === null || subtotal === null) return null;
     const legacyKey = typeof line.legacyKey === 'string' ? line.legacyKey : '';
+    const finishes = Array.isArray(line.finishes)
+      ? line.finishes.flatMap((rawFinish) => {
+          if (!rawFinish || typeof rawFinish !== 'object' || Array.isArray(rawFinish)) return [];
+          const finish = rawFinish as Record<string, unknown>;
+          const finishId = typeof finish.finishId === 'string' ? finish.finishId : '';
+          const finishLabel = typeof finish.label === 'string' ? finish.label : '';
+          const finishPrice = typeof finish.unitPrice === 'number' ? finish.unitPrice : null;
+          return finishId && finishLabel && finishPrice !== null
+            ? [{ finishId, label: finishLabel, unitPrice: finishPrice }]
+            : [];
+        })
+      : [];
     lines.push({
       id: createLocalId('cl'),
+      ...(typeof line.treatmentId === 'string' && line.treatmentId
+        ? { treatmentId: line.treatmentId }
+        : {}),
+      ...(finishes.length > 0 ? { finishes } : {}),
       clothingItemId:
         legacyKey ||
         (typeof line.catalogItemId === 'string' ? line.catalogItemId : name),

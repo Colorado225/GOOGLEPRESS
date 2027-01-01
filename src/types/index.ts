@@ -279,7 +279,30 @@ export interface StorageAssignmentInput {
   notes?: string;
 }
 
-export interface ClothingItem {
+export type GarmentFamily =
+  | 'shirting'
+  | 'tops'
+  | 'trousers'
+  | 'skirts'
+  | 'dresses'
+  | 'suits'
+  | 'traditional'
+  | 'delicate'
+  | 'home'
+  | 'shoes'
+  | 'accessories'
+  | 'workwear'
+  | 'other';
+
+/** Métadonnées textiles facultatives d'un vêtement (moteur de compatibilité). */
+export interface GarmentCareHints {
+  family?: GarmentFamily;
+  materials?: string[];
+  isDelicate?: boolean;
+  requiresInspection?: boolean;
+}
+
+export interface ClothingItem extends GarmentCareHints {
   id: string;
   name: string;
   category: 'all' | 'men' | 'women' | 'home' | 'pro';
@@ -309,7 +332,19 @@ export interface OrderLine {
   pricingBasis?: 'forfait' | 'per_garment';
   unitLabel?: string;
   subtotal: number;
+  /** Libellé du traitement au moment de la commande (instantané historique). */
   serviceType: string;
+  /**
+   * Identifiant stable du traitement principal (ex. `wash_iron`). Additif :
+   * absent sur les anciennes lignes, où seul le libellé `serviceType` fait foi.
+   */
+  treatmentId?: string;
+  /** Prix unitaire du traitement seul, hors finitions (détail du `unitPrice`). */
+  treatmentUnitPrice?: number;
+  /** Finitions choisies sur la ligne, figées à la réception (libellé + prix par pièce). */
+  finishes?: OrderLineFinish[];
+  /** Informations d'étiquette d'entretien relevées à la réception, si renseignées. */
+  careLabel?: CareLabelInfo;
   /**
    * Délai propre à cette ligne. `true` = Express 24h (majoration ×2),
    * `false` = Normal. Absent sur les anciennes lignes : l'option globale de
@@ -333,6 +368,33 @@ export interface CartLineDetails {
   pricingBasis?: 'forfait' | 'per_garment';
   /** Prestation de blanchisserie concernée. */
   blanchisserieService?: BlanchisserieServiceId;
+  /** Traitement principal stable choisi pour ce lot (dimension B). */
+  treatmentId?: string;
+  /** Finitions choisies pour ce lot (dimension C), prix unitaires inclus. */
+  finishes?: OrderLineFinish[];
+  /** Étiquette d'entretien relevée à la réception pour ce lot. */
+  careLabel?: CareLabelInfo;
+}
+
+/** Finition (option complémentaire) figée sur une ligne de commande. */
+export interface OrderLineFinish {
+  finishId: string;
+  label: string;
+  /** Prix de la finition par pièce (ou par kg pour une ligne au kilo, non autorisé). */
+  unitPrice: number;
+}
+
+/** Relevé facultatif de l'étiquette d'entretien du vêtement à la réception. */
+export interface CareLabelInfo {
+  presence?: 'present' | 'absent' | 'unknown';
+  washInstruction?: string;
+  maxWashTemperatureC?: number;
+  bleachingAllowed?: boolean | null;
+  tumbleDryAllowed?: boolean | null;
+  maxIronTemperatureC?: number;
+  professionalDryCleanAllowed?: boolean | null;
+  professionalWetCleanAllowed?: boolean | null;
+  notes?: string;
 }
 
 export interface GarmentColor {
@@ -513,10 +575,38 @@ export interface BlanchisserieSettings {
 /** Modèle de facturation d'une prestation Pressing. Absent = à la pièce (legacy). */
 export type PressingPricingMode = 'unit' | 'kilo' | 'forfait';
 
+export type ProcessingServiceKind =
+  | 'wash'
+  | 'dry_clean'
+  | 'iron'
+  | 'specialty'
+  | 'shoe_leather'
+  | 'sewing';
+
+/** Contraintes de procédé d'un traitement (moteur de compatibilité textile). */
+export interface TreatmentProcess {
+  water: 'none' | 'hand' | 'gentle' | 'standard' | 'professional';
+  heat: 'none' | 'low' | 'standard';
+  solvent: 'none' | 'delicate' | 'standard';
+  mechanical: 'standard' | 'delicate' | 'none';
+}
+
 /** Type de prestation pressing (« Nettoyage à sec », « Lavage au kilo »…). */
 export interface PressingServiceType {
   id: string;
   label: string;
+  description?: string;
+  serviceKind?: ProcessingServiceKind;
+  /** `false` = prestation retirée des nouvelles réceptions (historique conservé). */
+  isActive?: boolean;
+  compatibleGarmentIds?: string[];
+  excludedGarmentIds?: string[];
+  compatibleFamilies?: GarmentFamily[];
+  compatibleMaterials?: string[];
+  excludedMaterials?: string[];
+  /** Diagnostic requis avant validation (blocage strict, sans dérogation). */
+  requiresInspection?: boolean;
+  requiresApproval?: boolean;
   pricingMode?: PressingPricingMode;
   /** Prix d'un kilo pour le modèle `kilo`. */
   kiloPrice?: number;
@@ -534,9 +624,33 @@ export interface PressingServiceType {
  * « Express 24h » n'est pas une prestation : c'est un type de service
  * (normal / express) qui double le montant des prestations.
  */
+export type FinishCategory = 'starch' | 'care' | 'protection' | 'presentation' | 'other';
+
+/** Finition / option complémentaire (dimension C), ex. amidonnage léger. */
+export interface FinishOptionDefinition {
+  id: string;
+  label: string;
+  description?: string;
+  category: FinishCategory;
+  billingMode?: 'per_garment';
+  compatibleTreatmentIds?: string[];
+  compatibleGarmentIds?: string[];
+  excludedGarmentIds?: string[];
+  compatibleFamilies?: GarmentFamily[];
+  isActive?: boolean;
+  sortOrder?: number;
+}
+
 export interface PressingSettings {
   services: PressingServiceType[];
   prices: Record<string, number>;
+  /**
+   * Finitions proposées (amidonnage, assouplissant…). Absent = référentiel
+   * par défaut au moment de la normalisation.
+   */
+  finishes?: FinishOptionDefinition[];
+  /** Prix des finitions par vêtement : `prixFinitions[articleId:finitionId]`. */
+  finishPrices?: Record<string, number>;
 }
 
 /**
