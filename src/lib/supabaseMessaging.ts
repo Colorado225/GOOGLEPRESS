@@ -49,6 +49,19 @@ export const describeMessagingError = (message: string): string => {
   return message || 'Envoi impossible pour le moment.';
 };
 
+/**
+ * Erreur de LECTURE (chargement des conversations ou des messages). Un refus
+ * de lecture vient presque toujours d'une session expirée : la requête part
+ * alors avec la clé anonyme, qui n'a pas accès à la messagerie. Le message ne
+ * parle donc pas d'écriture.
+ */
+export const describeMessagingReadError = (message: string): string => {
+  if (/row-level security|permission denied|42501|403|JWT|session/i.test(message)) {
+    return 'Votre session a expiré : reconnectez-vous pour voir vos messages.';
+  }
+  return message || 'Messagerie indisponible pour le moment.';
+};
+
 export interface ConversationScope {
   organizationId: string;
   shopId: string;
@@ -82,7 +95,7 @@ export async function openConversation(
       .limit(1);
     query = orderId ? query.eq('order_id', orderId) : query.is('order_id', null);
     const { data, error } = await query;
-    if (error) throw new Error(describeMessagingError(error.message));
+    if (error) throw new Error(describeMessagingReadError(error.message));
     return data?.[0] ?? null;
   };
 
@@ -124,7 +137,7 @@ export async function listConversations(
     .limit(200);
   if (filter.shopId) query = query.eq('shop_id', filter.shopId);
   const { data, error } = await query;
-  if (error) throw new Error(describeMessagingError(error.message));
+  if (error) throw new Error(describeMessagingReadError(error.message));
   return data ?? [];
 }
 
@@ -141,7 +154,7 @@ export async function listMessages(
     .eq('conversation_id', conversationId)
     .order('created_at', { ascending: false })
     .limit(limit);
-  if (error) throw new Error(describeMessagingError(error.message));
+  if (error) throw new Error(describeMessagingReadError(error.message));
   return (data ?? []).reverse();
 }
 
