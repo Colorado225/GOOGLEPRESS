@@ -11,7 +11,6 @@ import {
   subscribeStaffDevice,
 } from '../../lib/webPush';
 
-const BASE_TITLE_KEY = 'pickup-alerts-base-title';
 
 /** Bip court généré sans fichier audio. Silencieux si le navigateur refuse. */
 const playAlertTone = () => {
@@ -51,6 +50,7 @@ export const PickupRequestNotifier: React.FC = () => {
   const [pushBusy, setPushBusy] = useState(false);
   const pushAvailable = isWebPushSupported() && isWebPushConfigured();
   const seenIds = useRef<Set<string>>(new Set());
+  const baseTitle = useRef<string | null>(null);
   const initialised = useRef(false);
 
   const notifyNew = useCallback(
@@ -150,9 +150,9 @@ export const PickupRequestNotifier: React.FC = () => {
   // Titre d'onglet : « (n) PressingPro » tant qu'une demande attend.
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    const dataset = document.documentElement.dataset;
-    if (!dataset[BASE_TITLE_KEY]) dataset[BASE_TITLE_KEY] = document.title;
-    const base = dataset[BASE_TITLE_KEY] ?? document.title;
+    // Titre d'origine mémorisé hors du DOM (le dataset refuse certaines clés).
+    if (baseTitle.current === null) baseTitle.current = document.title;
+    const base = baseTitle.current;
     document.title = pendingCount > 0 ? `(${pendingCount}) ${base}` : base;
   }, [pendingCount]);
 
