@@ -124,12 +124,25 @@ export async function openConversation(
   return data;
 }
 
+/**
+ * Garde de lecture : sans session utilisateur, la requête partirait avec la clé
+ * anonyme, que la base refuse (403). On n'envoie donc rien et on demande de se
+ * reconnecter, au lieu d'afficher une erreur réseau trompeuse.
+ */
+const requireSession = async (client: Client): Promise<void> => {
+  const { data, error } = await client.auth.getSession();
+  if (error || !data.session) {
+    throw new Error('Votre session a expiré : reconnectez-vous pour voir vos messages.');
+  }
+};
+
 /** Conversations visibles pour la session (RLS : client lié ou équipe du pressing). */
 export async function listConversations(
   filter: { shopId?: string } = {},
   client?: Client | null
 ): Promise<RemoteConversation[]> {
   const resolved = requireClient(client);
+  await requireSession(resolved);
   let query = resolved
     .from('conversations')
     .select('*')
@@ -148,6 +161,7 @@ export async function listMessages(
   client?: Client | null
 ): Promise<RemoteMessage[]> {
   const resolved = requireClient(client);
+  await requireSession(resolved);
   const { data, error } = await resolved
     .from('messages')
     .select('*')
