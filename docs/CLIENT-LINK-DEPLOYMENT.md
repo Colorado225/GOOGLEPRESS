@@ -86,8 +86,14 @@ Le dépôt ne contient pas de worker externe configuré pour envoyer des notific
 
 ## Alertes push du pressing (demandes de ramassage)
 
-Statut : **code livré, non appliqué en production.** Rien ci-dessous n'est
-actif tant que l'opérateur ne valide pas les étapes 1 à 4.
+Statut (2027-01-01) :
+- migration `20261102100000_pickup_push_notifications` **appliquée** en production ;
+- fonction `pickup-push` **déployée** (ACTIVE, `verify_jwt` désactivé : appel par secret partagé) ;
+- secrets Supabase (`PICKUP_PUSH_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`,
+  `VAPID_SUBJECT`) et Vault (`pickup_push_url`, `pickup_push_secret`) **créés** ;
+- **reste à faire** : `VITE_VAPID_PUBLIC_KEY` dans Vercel (puis redéploiement),
+  ce qui affiche le bouton d'activation côté personnel ; remplacer `VAPID_SUBJECT`
+  par une adresse de contact réelle.
 
 1. **Clés VAPID** : générer une paire (`npx web-push generate-vapid-keys`).
    La clé publique va dans `VITE_VAPID_PUBLIC_KEY` (build Vercel). La clé privée
