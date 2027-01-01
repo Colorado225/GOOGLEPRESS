@@ -201,3 +201,27 @@ export const formatPositionAge = (position: Pick<GeoPoint, 'recordedAt'>, now: D
   if (seconds < 90) return `il y a ${seconds} s`;
   return `il y a ${Math.round(seconds / 60)} min`;
 };
+
+/** Coordonnées GPS lisibles et recopiables (« 5.359900, -4.008300 », 6 décimales ≈ 0,1 m). */
+export const formatCoordinates = (lat: number, lng: number): string =>
+  `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+
+/**
+ * Enrichit une adresse libre avec la position exacte du téléphone : le texte
+ * déjà saisi (rue, quartier, repère — précieux pour le coursier) est conservé
+ * et les coordonnées sont ajoutées à la fin. Sans texte, les coordonnées
+ * seules remplissent le champ. Idempotent : un second appel n’ajoute rien.
+ * Coordonnées invalides : l’adresse ressort inchangée (trimée).
+ */
+export const appendExactPositionToAddress = (
+  address: string,
+  lat: number,
+  lng: number,
+): string => {
+  const base = address.trim();
+  if (!isValidLatLng(lat, lng)) return base;
+  const coords = formatCoordinates(lat, lng);
+  if (!base) return `Position GPS : ${coords}`;
+  if (base.includes(coords)) return base;
+  return `${base} — Position GPS : ${coords}`;
+};
