@@ -17,6 +17,8 @@ import {
 import { buildDeliveryItinerary } from '../../lib/deliveryRoute';
 import { formatCoordinates } from '../../lib/geo';
 import { supabase } from '../../lib/supabase';
+import { listMyServiceCatalog, type RemoteCatalogItem } from '../../lib/supabaseCatalog';
+import { computePickupRequestTotal } from '../../lib/pickupRequestTotals';
 
 const STATUS_LABELS: Record<RemotePickupRequest['status'], string> = {
   pending: 'À traiter',
@@ -46,13 +48,20 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
   const [receiptAmounts, setReceiptAmounts] = useState<Record<string, string>>({});
   const [receiptBusyId, setReceiptBusyId] = useState<string | null>(null);
   const [receiptSent, setReceiptSent] = useState<Record<string, true>>({});
+  const [catalog, setCatalog] = useState<RemoteCatalogItem[]>([]);
 
   const load = useCallback(async () => {
     if (!supabase || !shopId) return;
     setLoading(true);
     setError(null);
     try {
-      setRequests(await listShopPickupRequests(shopId));
+      const [list, items] = await Promise.all([
+        listShopPickupRequests(shopId),
+        // Tarifs du pressing : sert à calculer le montant sans prix côté client.
+        listMyServiceCatalog(shopId).catch(() => [] as RemoteCatalogItem[]),
+      ]);
+      setRequests(list);
+      setCatalog(items);
     } catch (loadError: unknown) {
       setError(
         loadError instanceof Error
@@ -91,8 +100,11 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
     };
   }, [load, shopId]);
 
-  const handleReview = async (request: RemotePickupRequest, status: PickupRequestReviewStatus) => {
-    if (busyId) return;
+  const handleReview = async (
+    request: RemotePickupRequest,
+    status: PickupRequestReviewStatus
+  ): Promise<boolean> => {
+    if (busyId) return false;
     setBusyId(request.id);
     setError(null);
     try {
@@ -157,12 +169,14 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
           : 'Décision enregistrée et transmise au client.'
       );
       await load();
+      return true;
     } catch (reviewError: unknown) {
       setError(
         reviewError instanceof Error
           ? reviewError.message
           : 'La décision n’a pas pu être enregistrée.'
       );
+      return false;
     } finally {
       setBusyId(null);
     }
@@ -175,16 +189,22 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
    */
   const handleSendReceipt = async (
     request: RemotePickupRequest,
-    lines: ReturnType<typeof readPickupDeclaredItems>
-  ) => {
-    if (receiptBusyId || !request.customer_id) return;
+    lines: ReturnType<typeof readPickupDeclaredItems>,
+    amountOverride?: number | null
+  ): Promise<boolean> => {
+    if (receiptBusyId || !request.customer_id) return false;
     setReceiptBusyId(request.id);
     setError(null);
     try {
-      const rawAmount = (receiptAmounts[request.id] ?? '').trim();
-      const totalXof = rawAmount ? parseReceiptAmount(rawAmount) : null;
-      if (rawAmount && totalXof === null) {
-        throw new Error('Montant du reçu invalide : saisissez un nombre de FCFA.');
+      let totalXof: number | null;
+      if (amountOverride !== undefined) {
+        totalXof = amountOverride;
+      } else {
+        const rawAmount = (receiptAmounts[request.id] ?? '').trim();
+        totalXof = rawAmount ? parseReceiptAmount(rawAmount) : null;
+        if (rawAmount && totalXof === null) {
+          throw new Error('Montant du reçu invalide : saisissez un nombre de FCFA.');
+        }
       }
       const body = buildPickupReceiptText({
         requestedDate: request.requested_date,
@@ -212,15 +232,37 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
       });
       setReceiptSent((current) => ({ ...current, [request.id]: true }));
       showToast('Reçu envoyé dans la messagerie du client.');
+      return true;
     } catch (receiptError: unknown) {
       setError(
         receiptError instanceof Error
           ? receiptError.message
           : 'Le reçu n’a pas pu être envoyé.'
       );
+      return false;
     } finally {
       setReceiptBusyId(null);
     }
+  };
+
+  /**
+   * Traitement complet d'une demande : confirmation (tournée programmée), puis
+   * reçu dans la messagerie avec le montant calculé automatiquement. Si la
+   * confirmation échoue, rien n'est envoyé au client.
+   */
+  const handleProcess = async (
+    request: RemotePickupRequest,
+    lines: ReturnType<typeof readPickupDeclaredItems>,
+    totalXof: number | null
+  ) => {
+    if (busyId || receiptBusyId) return;
+    const confirmed = await handleReview(request, 'confirmed');
+    if (!confirmed) return;
+    if (!request.customer_id) {
+      setError('Demande confirmée. Reçu non envoyé : fiche client non rattachée.');
+      return;
+    }
+    await handleSendReceipt(request, lines, totalXof);
   };
 
   if (!shopId || requests.length === 0) return null;
@@ -270,6 +312,17 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
               })
             : null;
           const declaredItems = readPickupDeclaredItems(request);
+          const computed = computePickupRequestTotal(declaredItems, catalog);
+          const autoTotal = computed.totalXof;
+          const amountInput = receiptAmounts[request.id];
+          const amountInvalid =
+            amountInput !== undefined && amountInput.trim() !== '' && parseReceiptAmount(amountInput) === null;
+          const amountForTreatment =
+            amountInput !== undefined
+              ? amountInput.trim()
+                ? parseReceiptAmount(amountInput)
+                : null
+              : autoTotal;
           return (
           <li
             key={request.id}
@@ -356,6 +409,18 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
                     </li>
                   ))}
                 </ul>
+                <p className="mt-1.5 text-[12.5px] font-bold text-zinc-900 dark:text-zinc-100">
+                  {autoTotal !== null ? (
+                    <>
+                      Montant calculé : {autoTotal.toLocaleString('fr-FR')} FCFA
+                      <span className="ml-1.5 font-normal text-zinc-500 dark:text-zinc-400">selon vos tarifs</span>
+                    </>
+                  ) : (
+                    <span className="font-semibold text-amber-800 dark:text-amber-200">
+                      Montant à saisir : prestation au kilo ou tarif introuvable
+                    </span>
+                  )}
+                </p>
                 {request.status !== 'cancelled' && request.status !== 'rejected' && (
                   <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-blue-200 pt-2.5 dark:border-blue-800">
                     {receiptSent[request.id] ? (
@@ -367,7 +432,7 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
                         <input
                           type="text"
                           inputMode="numeric"
-                          value={receiptAmounts[request.id] ?? ''}
+                          value={amountInput ?? (autoTotal !== null ? String(autoTotal) : '')}
                           onChange={(event) =>
                             setReceiptAmounts((current) => ({
                               ...current,
@@ -394,6 +459,39 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
                     )}
                   </div>
                 )}
+              </div>
+            )}
+            {request.status === 'pending' && declaredItems.length > 0 && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-emerald-50/70 px-2.5 py-2 dark:bg-emerald-950/30">
+                <button
+                  type="button"
+                  onClick={() => void handleProcess(request, declaredItems, amountForTreatment)}
+                  disabled={
+                    busyId === request.id ||
+                    receiptBusyId === request.id ||
+                    amountInvalid
+                  }
+                  title={
+                    amountInvalid
+                      ? 'Montant invalide : corrigez-le avant de traiter'
+                      : request.customer_id
+                        ? 'Confirme la demande puis envoie le reçu au client'
+                        : 'Fiche client non rattachée : seule la confirmation sera faite'
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-[12px] font-bold text-white transition hover:bg-emerald-800 disabled:opacity-50"
+                >
+                  {busyId === request.id || receiptBusyId === request.id ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  Traiter : confirmer et envoyer le reçu
+                </button>
+                <span className="text-[11.5px] text-zinc-600 dark:text-zinc-300">
+                  {amountForTreatment !== null
+                    ? `Reçu : ${amountForTreatment.toLocaleString('fr-FR')} FCFA`
+                    : 'Reçu sans montant (à compléter si besoin)'}
+                </span>
               </div>
             )}
             {request.status === 'pending' && (

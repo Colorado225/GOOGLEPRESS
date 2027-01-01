@@ -17,7 +17,7 @@
  *
  * Incrémenter VERSION à chaque évolution de ce fichier pour purger l'ancien cache.
  */
-const VERSION = 'pressingpro-v4';
+const VERSION = 'pressingpro-v5';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -159,5 +159,42 @@ self.addEventListener('fetch', (event) => {
       }),
       async () => (await caches.match(request).catch(() => undefined)) || Response.error(),
     ),
+  );
+});
+
+/* Notifications push (demandes de ramassage en ligne). Le texte reçu est
+ * générique : le détail se lit dans l'application. */
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { body: event.data ? event.data.text() : '' };
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title || 'PressingPro', {
+      body: data.body || '',
+      tag: data.tag || 'pressingpro',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      data: { url: data.url || '/' },
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL((event.notification.data && event.notification.data.url) || '/', self.location.origin).href;
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const client of windows) {
+        if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+          await client.focus();
+          return;
+        }
+      }
+      await self.clients.openWindow(target);
+    })()
   );
 });
