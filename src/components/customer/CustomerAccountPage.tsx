@@ -377,7 +377,11 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
     }
     const storedSlug = readPendingPressingSlug();
     if (storedSlug) {
+      // Même traitement que le slug d'URL : le formulaire de demande doit
+      // être rouvert après retour de session, même si un autre pressing est
+      // déjà rattaché (le slug stocké n'est effacé qu'après envoi explicite).
       setPressingInput(storedSlug);
+      setShowNewRequestForm(true);
       void handleLookupPressing(storedSlug);
     }
   }, [handleLookupPressing]);

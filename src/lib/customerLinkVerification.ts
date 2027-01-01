@@ -447,6 +447,7 @@ export async function listMyCustomerLinkRequests(
 export async function listCustomerLinkRequests(
   options: {
     status?: CustomerLinkRequestStatus | 'all';
+    organizationId?: string | null;
     shopId?: string | null;
     limit?: number;
   } = {},
@@ -485,6 +486,11 @@ export async function listCustomerLinkRequests(
   if (options.status && options.status !== 'all') {
     query = query.eq('status', options.status);
   }
+  // La portée organisation issue du contexte d'espace de travail borne la
+  // liste affichée (la RLS reste l'autorité serveur, jamais ce filtre seul).
+  if (options.organizationId) {
+    query = query.eq('organization_id', options.organizationId);
+  }
   if (options.shopId) {
     query = query.eq('shop_id', options.shopId);
   }
@@ -521,7 +527,7 @@ export async function listCustomerLinkRequests(
 }
 
 export async function countPendingCustomerLinkRequests(
-  options: { shopId?: string | null } = {},
+  options: { organizationId?: string | null; shopId?: string | null } = {},
   client?: Client | null
 ): Promise<number> {
   const resolved = client ?? supabase;
@@ -532,6 +538,9 @@ export async function countPendingCustomerLinkRequests(
     .select('id', { count: 'exact', head: true })
     .eq('status', 'pending');
 
+  if (options.organizationId) {
+    query = query.eq('organization_id', options.organizationId);
+  }
   if (options.shopId) {
     query = query.eq('shop_id', options.shopId);
   }

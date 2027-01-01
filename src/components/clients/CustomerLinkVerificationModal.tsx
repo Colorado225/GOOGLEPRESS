@@ -97,11 +97,12 @@ export const CustomerLinkVerificationModal: React.FC<CustomerLinkVerificationMod
       try {
         const rows = await listCustomerLinkCandidates(requestId, query);
         setCandidates(rows);
-        setSelectedCustomerId((current) => {
-          if (current && rows.some((row) => row.id === current)) return current;
-          const exactAvailable = rows.filter((row) => row.exactPhoneMatch && !row.hasActiveLink);
-          return exactAvailable.length === 1 ? exactAvailable[0].id : null;
-        });
+        // Aucune sélection automatique : même si un seul numéro correspond
+        // exactement, le personnel doit choisir manuellement la fiche CRM
+        // puis confirmer la vérification humaine (Partie 6.1/6.2).
+        setSelectedCustomerId((current) =>
+          current && rows.some((row) => row.id === current) ? current : null
+        );
       } catch (err: unknown) {
         setCandidatesError(
           err instanceof Error
