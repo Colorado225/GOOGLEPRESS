@@ -83,3 +83,29 @@ supabase db push
 ## 5. Limite connue : canaux externes (Push / E-mail / WhatsApp)
 
 Le dépôt ne contient pas de worker externe configuré pour envoyer des notifications **Web Push**, **e-mail** ou **WhatsApp**. Les notifications transactionnelles confirmées fonctionnent donc sur le canal **`in_app`**. Toute extension vers un fournisseur externe nécessite un worker serveur (ex. Supabase Edge Function) consommant les lignes `pending` de `public.notification_deliveries`, avec secrets configurés côté serveur uniquement.
+
+## Alertes push du pressing (demandes de ramassage)
+
+Statut : **code livré, non appliqué en production.** Rien ci-dessous n'est
+actif tant que l'opérateur ne valide pas les étapes 1 à 4.
+
+1. **Clés VAPID** : générer une paire (`npx web-push generate-vapid-keys`).
+   La clé publique va dans `VITE_VAPID_PUBLIC_KEY` (build Vercel). La clé privée
+   ne quitte jamais les secrets Supabase.
+2. **Secrets de la fonction** (Supabase > Edge Functions > Secrets) :
+   `PICKUP_PUSH_SECRET` (chaîne aléatoire), `VAPID_PUBLIC_KEY`,
+   `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (ex. `mailto:contact@…`).
+3. **Déployer** la fonction `supabase/functions/pickup-push`.
+4. **Appliquer** la migration `20261102100000_pickup_push_notifications.sql`,
+   puis créer dans Vault les secrets `pickup_push_url`
+   (`https://<projet>.supabase.co/functions/v1/pickup-push`) et
+   `pickup_push_secret` (même valeur que `PICKUP_PUSH_SECRET`).
+
+Tant que les secrets Vault n'existent pas, le trigger ne fait rien : une
+demande de ramassage s'enregistre normalement, sans alerte push.
+
+Côté personnel : chaque gérant ou propriétaire clique une fois sur
+« Recevoir les alertes, même appli fermée » dans la bannière. Sur iPhone, ce
+n'est possible que si l'application est installée sur l'écran d'accueil.
+Le texte du push est volontairement générique : aucun nom de client n'apparaît
+sur l'écran verrouillé.

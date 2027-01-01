@@ -4,6 +4,12 @@ import { useApp } from '../../context/AppContext';
 import { listShopPickupRequests, type RemotePickupRequest } from '../../lib/supabaseCustomerServices';
 import { countPendingPickups, diffNewPendingPickups } from '../../lib/pickupRequestAlerts';
 import { supabase } from '../../lib/supabase';
+import {
+  hasPushSubscription,
+  isWebPushConfigured,
+  isWebPushSupported,
+  subscribeStaffDevice,
+} from '../../lib/webPush';
 
 const BASE_TITLE_KEY = 'pickup-alerts-base-title';
 
@@ -40,6 +46,10 @@ export const PickupRequestNotifier: React.FC = () => {
   const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>(
     typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
   );
+  // null = pas encore vérifié ; true/false = abonnement push présent ou non.
+  const [pushOn, setPushOn] = useState<boolean | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
+  const pushAvailable = isWebPushSupported() && isWebPushConfigured();
   const seenIds = useRef<Set<string>>(new Set());
   const initialised = useRef(false);
 
@@ -104,6 +114,39 @@ export const PickupRequestNotifier: React.FC = () => {
     };
   }, [refresh, shopId]);
 
+  useEffect(() => {
+    if (!pushAvailable || !shopId) return;
+    let cancelled = false;
+    hasPushSubscription()
+      .then((value) => {
+        if (!cancelled) setPushOn(value);
+      })
+      .catch(() => {
+        if (!cancelled) setPushOn(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pushAvailable, shopId]);
+
+  const activatePush = async () => {
+    if (pushBusy) return;
+    setPushBusy(true);
+    try {
+      const result = await subscribeStaffDevice();
+      if (result === 'subscribed') {
+        setPushOn(true);
+        showToast('Alertes activées sur cet appareil, même application fermée.');
+      } else {
+        showToast('Autorisation refusée : les alertes ne sont pas activées sur cet appareil.');
+      }
+    } catch (error: unknown) {
+      showToast(error instanceof Error ? error.message : 'Alertes non activées.');
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
   // Titre d'onglet : « (n) PressingPro » tant qu'une demande attend.
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -113,7 +156,8 @@ export const PickupRequestNotifier: React.FC = () => {
     document.title = pendingCount > 0 ? `(${pendingCount}) ${base}` : base;
   }, [pendingCount]);
 
-  if (!shopId || pendingCount === 0) return null;
+  const showPushCta = pushAvailable && pushOn === false;
+  if (!shopId || (pendingCount === 0 && !showPushCta)) return null;
 
   const openLogistics = () => {
     setActiveScreen('workshop');
@@ -131,18 +175,34 @@ export const PickupRequestNotifier: React.FC = () => {
       aria-live="polite"
       className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 bg-blue-600 px-3 py-2 text-white shadow-sm"
     >
-      <button
-        type="button"
-        onClick={openLogistics}
-        className="inline-flex min-w-0 items-center gap-2 text-left text-[12.5px] font-bold hover:underline"
-      >
-        <BellRing className="h-4 w-4 shrink-0 animate-pulse" aria-hidden="true" />
-        <Truck className="h-4 w-4 shrink-0" aria-hidden="true" />
-        <span className="truncate">
-          {pendingCount} demande{pendingCount > 1 ? 's' : ''} de ramassage en ligne à traiter
+      {pendingCount > 0 ? (
+        <button
+          type="button"
+          onClick={openLogistics}
+          className="inline-flex min-w-0 items-center gap-2 text-left text-[12.5px] font-bold hover:underline"
+        >
+          <BellRing className="h-4 w-4 shrink-0 animate-pulse" aria-hidden="true" />
+          <Truck className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="truncate">
+            {pendingCount} demande{pendingCount > 1 ? 's' : ''} de ramassage en ligne à traiter
+          </span>
+        </button>
+      ) : (
+        <span className="inline-flex items-center gap-2 text-[12.5px] font-bold">
+          <BellRing className="h-4 w-4 shrink-0" aria-hidden="true" />
+          Alertes de ramassage désactivées sur cet appareil
         </span>
-      </button>
-      {permission === 'default' && (
+      )}
+      {showPushCta ? (
+        <button
+          type="button"
+          onClick={() => void activatePush()}
+          disabled={pushBusy}
+          className="rounded-lg bg-white px-2.5 py-1 text-[11.5px] font-bold text-blue-700 hover:bg-blue-50 disabled:opacity-60"
+        >
+          {pushBusy ? 'Activation…' : 'Recevoir les alertes, même appli fermée'}
+        </button>
+      ) : permission === 'default' && !pushAvailable ? (
         <button
           type="button"
           onClick={requestPermission}
@@ -150,7 +210,7 @@ export const PickupRequestNotifier: React.FC = () => {
         >
           Activer les alertes système
         </button>
-      )}
+      ) : null}
     </div>
   );
 };
