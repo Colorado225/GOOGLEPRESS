@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, MessageCircle, RotateCcw } from 'lucide-react';
+import { CheckCircle2, MessageCircle, MessagesSquare, RotateCcw } from 'lucide-react';
+import { takeMessagingFocus } from '../../lib/messagingFocus';
+import { listRemoteOrders, type RemoteOrder } from '../../lib/supabaseOrders';
 import { useApp } from '../../context/AppContext';
 import { AppHeader } from '../layout/AppHeader';
 import { isLiveWorkspace } from '../../lib/workspaceScope';
@@ -14,6 +16,7 @@ import { buildWhatsAppHref } from '../../lib/logisticsOptions';
 import {
   listConversationContacts,
   listConversations,
+  openConversation,
   listMessages,
   markConversationRead,
   sendMessage,
@@ -48,6 +51,33 @@ export const MessagesPage: React.FC = () => {
   const [loadingThread, setLoadingThread] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statusBusy, setStatusBusy] = useState(false);
+  // Commande ouverte depuis l'écran Commandes (lue une seule fois).
+  const [focusOrderId, setFocusOrderId] = useState<string | null>(() => takeMessagingFocus());
+  const [orders, setOrders] = useState<RemoteOrder[]>([]);
+  const [starting, setStarting] = useState(false);
+  const [listLoaded, setListLoaded] = useState(false);
+
+  const orderLabels = useMemo(
+    () => Object.fromEntries(orders.map((order) => [order.id, order.ticket_label ?? `#TK-${order.ticket_number}`])),
+    [orders]
+  );
+  const ordersById = useMemo(() => new Map(orders.map((order) => [order.id, order])), [orders]);
+
+  // Libellés de tickets : chargés une fois, pas à chaque rafraîchissement.
+  useEffect(() => {
+    if (!live || !shopId) return;
+    let active = true;
+    listRemoteOrders({ shopId, limit: 200 })
+      .then((rows) => {
+        if (active) setOrders(rows);
+      })
+      .catch(() => {
+        /* libellés de repli « Question sur une commande » */
+      });
+    return () => {
+      active = false;
+    };
+  }, [live, shopId]);
 
   const refreshList = useCallback(async () => {
     if (!live || !shopId) return;
@@ -55,6 +85,7 @@ export const MessagesPage: React.FC = () => {
       const conversations = await listConversations({ shopId });
       const next = await summarizeConversations(conversations);
       setSummaries(next);
+      setListLoaded(true);
       const customerContacts = await listConversationContacts(
         conversations.map((conversation) => conversation.customer_id)
       );
@@ -121,6 +152,16 @@ export const MessagesPage: React.FC = () => {
     void refreshList();
   }, [refreshList]);
 
+  // Commande demandée : on ouvre sa discussion si elle existe.
+  useEffect(() => {
+    if (!focusOrderId || summaries.length === 0) return;
+    const match = summaries.find((item) => item.conversation.order_id === focusOrderId);
+    if (!match) return;
+    setFilter(match.conversation.status === 'resolved' ? 'resolved' : 'open');
+    setSelectedId(match.conversation.id);
+    setFocusOrderId(null);
+  }, [focusOrderId, summaries]);
+
   useEffect(() => {
     void refreshThread();
   }, [refreshThread]);
@@ -140,6 +181,37 @@ export const MessagesPage: React.FC = () => {
       setSelectedId(visible[0]?.conversation.id ?? null);
     }
   }, [visible, selectedId]);
+
+  // Pas encore de discussion pour cette commande : le pressing peut la démarrer.
+  const focusedOrder = focusOrderId ? ordersById.get(focusOrderId) ?? null : null;
+  const focusHasConversation = focusOrderId
+    ? summaries.some((item) => item.conversation.order_id === focusOrderId)
+    : true;
+  const showOrderStarter = Boolean(focusOrderId) && listLoaded && !focusHasConversation;
+
+  const startOrderConversation = async () => {
+    if (!focusedOrder || starting) return;
+    setStarting(true);
+    setError(null);
+    try {
+      const conversation = await openConversation(
+        {
+          organizationId: focusedOrder.organization_id,
+          shopId: focusedOrder.shop_id,
+          customerId: focusedOrder.customer_id,
+        },
+        { type: 'order', orderId: focusedOrder.id }
+      );
+      await refreshList();
+      setFilter('open');
+      setSelectedId(conversation.id);
+      setFocusOrderId(null);
+    } catch (startError) {
+      setError(startError instanceof Error ? startError.message : 'Ouverture impossible.');
+    } finally {
+      setStarting(false);
+    }
+  };
 
   const handleSend = async (body: string) => {
     if (!selected) throw new Error('Sélectionnez une discussion.');
@@ -246,7 +318,7 @@ export const MessagesPage: React.FC = () => {
                         {unread && <span aria-label="Non lu" className="h-2 w-2 shrink-0 rounded-full bg-rose-500" />}
                       </div>
                       <p className="truncate text-[11.5px] text-zinc-500 dark:text-zinc-400">
-                        {conversationTitle(conversation)}
+                        {conversationTitle(conversation, orderLabels)}
                         {conversation.last_message_preview ? ` · ${conversation.last_message_preview}` : ''}
                       </p>
                     </button>
@@ -259,7 +331,25 @@ export const MessagesPage: React.FC = () => {
         </aside>
 
         <section className="flex min-w-0 flex-col rounded-2xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
-          {!selected ? (
+          {!selected && showOrderStarter ? (
+            <div className="m-auto flex max-w-sm flex-col items-center gap-3 py-12 text-center">
+              <MessagesSquare className="h-6 w-6 text-zinc-400" aria-hidden="true" />
+              <p className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100">
+                Pas encore de discussion sur {(focusOrderId && orderLabels[focusOrderId]) || 'cette commande'}
+              </p>
+              <p className="text-[12px] text-zinc-500 dark:text-zinc-400">
+                Ouvrez-la pour écrire au client au sujet de cette commande.
+              </p>
+              <button
+                type="button"
+                onClick={() => void startOrderConversation()}
+                disabled={!focusedOrder || starting}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-blue-600 px-4 text-[13px] font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                {starting ? 'Ouverture…' : 'Ouvrir la discussion'}
+              </button>
+            </div>
+          ) : !selected ? (
             <div className="m-auto flex flex-col items-center gap-2 py-16 text-center text-zinc-500">
               <MessageCircle className="h-6 w-6" aria-hidden="true" />
               <p className="text-[13px]">Sélectionnez une discussion.</p>
@@ -272,7 +362,7 @@ export const MessagesPage: React.FC = () => {
                     {selectedContact?.full_name ?? 'Client'}
                   </p>
                   <p className="truncate text-[11.5px] text-zinc-500 dark:text-zinc-400">
-                    {conversationTitle(selected)} · {selectedContact?.phone_display ?? ''}
+                    {conversationTitle(selected, orderLabels)} · {selectedContact?.phone_display ?? ''}
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5">

@@ -51,7 +51,8 @@ export const DashboardPage: React.FC = () => {
 
       <Reveal delay={60}>
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
-          <div className="lg:col-span-2 flex">
+          {/* Graphique masqué sur téléphone : l’accueil reste court, le détail est sur PC et tablette. */}
+          <div className="hidden sm:flex lg:col-span-2">
             <RevenueChart />
           </div>
           <div className="flex">
