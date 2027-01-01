@@ -1,7 +1,21 @@
 /**
  * Règles pures de l'espace client : routes, téléphone, validation des
  * formulaires et messages d'erreur Supabase Auth en français.
+ *
+ * Les sections d'activité de l'espace connecté (accueil, commandes,
+ * nouvelle commande, ramassage, pressings, notifications, compte) sont
+ * définies dans `customerPortal.ts` ; ce module ne garde que le classement
+ * des pages : une section connectée porte désormais son identifiant, pour
+ * que la barre latérale et l'URL désignent toujours la même section.
  */
+
+import {
+  customerSectionForPath,
+  getCustomerSection,
+  type CustomerSectionId,
+} from './customerPortal';
+
+export type { CustomerSectionId };
 
 export const CUSTOMER_HOME_PATH = '/client';
 export const CUSTOMER_LOGIN_PATH = '/client/connexion';
@@ -117,7 +131,7 @@ export const clearPendingInvitationToken = (): void => {
 };
 
 export type CustomerRoute =
-  | { kind: 'account' }
+  | { kind: 'account'; section: CustomerSectionId }
   | { kind: 'login' }
   | { kind: 'register' }
   | { kind: 'password' }
@@ -148,7 +162,11 @@ export const getCanonicalCustomerPath = (pathname: string): string => {
 export const parseCustomerRoute = (pathname: string): CustomerRoute => {
   const normalized = getCanonicalCustomerPath(pathname);
 
-  if (normalized === CUSTOMER_HOME_PATH) return { kind: 'account' };
+  // Sections connectées (/client, /client/commandes, /client/ramassage…) :
+  // vérifiées avant les pages publiques pour qu'un sous-chemin inconnu
+  // retombe toujours sur « Page introuvable » plutôt que sur l'accueil.
+  const section = customerSectionForPath(normalized);
+  if (section) return { kind: 'account', section };
   if (normalized === CUSTOMER_LOGIN_PATH) return { kind: 'login' };
   if (normalized === CUSTOMER_REGISTER_PATH) return { kind: 'register' };
   if (normalized === CUSTOMER_PASSWORD_PATH) return { kind: 'password' };
@@ -164,7 +182,7 @@ export const getCustomerRouteTitle = (route: CustomerRoute): string => {
     case 'password':
       return 'Nouveau mot de passe — PressingPro CI';
     case 'account':
-      return 'Mon espace — PressingPro CI';
+      return `${getCustomerSection(route.section).title} — Espace client PressingPro CI`;
     case 'not-found':
       return 'Page introuvable — PressingPro CI';
   }

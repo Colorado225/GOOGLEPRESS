@@ -176,5 +176,14 @@ export const CustomerPortalApp: React.FC<CustomerPortalAppProps> = ({
 
   // Pendant la redirection vers la connexion, ne pas afficher l'espace vide.
   if (!session) return null;
-  return <CustomerAccountPage session={session} onNavigate={onNavigate} />;
+  // `route.kind === 'account'` ici (tous les autres cas sont rendus plus
+  // haut) : la section active vient de l'URL — barre latérale, liens
+  // profonds et bouton Précédent désignent toujours la même section.
+  return (
+    <CustomerAccountPage
+      session={session}
+      onNavigate={onNavigate}
+      section={route.kind === 'account' ? route.section : 'accueil'}
+    />
+  );
 };

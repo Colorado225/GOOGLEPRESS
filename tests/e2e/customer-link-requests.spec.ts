@@ -26,6 +26,34 @@ test.describe('Rattachement client — parcours QR et garde-fous locaux', () => 
     await expect(page).toHaveURL(/\/client\/connexion\?pressing=alpha-cocody$/);
   });
 
+  test('les liens profonds des sections client redirigent vers la connexion en conservant le pressing', async ({
+    page,
+  }) => {
+    await page.goto('/client/inscription?pressing=Alpha-Cocody');
+    await expect
+      .poll(() =>
+        page.evaluate(() => localStorage.getItem('pressingpro_pending_pressing_slug'))
+      )
+      .toBe('alpha-cocody');
+
+    for (const sectionPath of [
+      '/client/commandes',
+      '/client/nouvelle-commande',
+      '/client/ramassage',
+      '/client/pressings',
+      '/client/notifications',
+      '/client/compte',
+    ]) {
+      await page.goto(sectionPath);
+      await expect(page).toHaveURL(/\/client\/connexion\?pressing=alpha-cocody$/, {
+        timeout: 10_000,
+      });
+    }
+
+    await page.goto('/client/section-inconnue');
+    await expect(page.getByText('Page client introuvable')).toBeVisible();
+  });
+
   test('ignore silencieusement un identifiant ?pressing= invalide', async ({ page }) => {
     await page.goto('/');
     await page.evaluate(() => localStorage.removeItem('pressingpro_pending_pressing_slug'));

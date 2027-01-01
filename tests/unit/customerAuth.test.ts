@@ -24,12 +24,21 @@ import {
 
 describe('customerAuth routes', () => {
   it('reconnaît les pages publiques de l’espace client', () => {
-    expect(parseCustomerRoute('/client')).toEqual({ kind: 'account' });
+    expect(parseCustomerRoute('/client')).toEqual({ kind: 'account', section: 'accueil' });
     expect(parseCustomerRoute('/client/connexion/')).toEqual({ kind: 'login' });
     expect(parseCustomerRoute('/client/inscription')).toEqual({ kind: 'register' });
     expect(parseCustomerRoute('/client/nouveau-mot-de-passe')).toEqual({ kind: 'password' });
     expect(parseCustomerRoute('/client/inconnue')).toEqual({ kind: 'not-found' });
     expect(parseCustomerRoute('/espace-client/connexion')).toEqual({ kind: 'login' });
+    // Sections d'activité connectées (barre latérale) : URL profonde par onglet.
+    expect(parseCustomerRoute('/client/commandes')).toEqual({ kind: 'account', section: 'commandes' });
+    expect(parseCustomerRoute('/client/nouvelle-commande/')).toEqual({ kind: 'account', section: 'nouvelle-commande' });
+    expect(parseCustomerRoute('/client/ramassage')).toEqual({ kind: 'account', section: 'ramassage' });
+    expect(parseCustomerRoute('/client/pressings')).toEqual({ kind: 'account', section: 'pressings' });
+    expect(parseCustomerRoute('/client/notifications')).toEqual({ kind: 'account', section: 'notifications' });
+    expect(parseCustomerRoute('/client/compte')).toEqual({ kind: 'account', section: 'compte' });
+    expect(parseCustomerRoute('/espace-client/commandes')).toEqual({ kind: 'account', section: 'commandes' });
+    expect(parseCustomerRoute('/client/commandes/extra')).toEqual({ kind: 'not-found' });
     expect(getCanonicalCustomerPath('/espace-client/inscription/')).toBe(
       '/client/inscription'
     );
@@ -40,7 +49,9 @@ describe('customerAuth routes', () => {
   it('fournit un titre de document pour chaque page', () => {
     expect(getCustomerRouteTitle({ kind: 'login' })).toContain('Connexion');
     expect(getCustomerRouteTitle({ kind: 'register' })).toContain('Inscription');
-    expect(getCustomerRouteTitle({ kind: 'account' })).toContain('Mon espace');
+    expect(getCustomerRouteTitle({ kind: 'account', section: 'accueil' })).toContain('Mon espace');
+    expect(getCustomerRouteTitle({ kind: 'account', section: 'commandes' })).toContain('Mes commandes');
+    expect(getCustomerRouteTitle({ kind: 'account', section: 'ramassage' })).toContain('Ramassage');
   });
 });
 

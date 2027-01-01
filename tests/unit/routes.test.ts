@@ -75,7 +75,11 @@ describe('resolveAppRoute', () => {
   it('résout chaque contexte dans l’ordre de précédence', () => {
     expect(resolveAppRoute('/client')).toEqual({
       context: 'customer',
-      route: { kind: 'account' },
+      route: { kind: 'account', section: 'accueil' },
+    });
+    expect(resolveAppRoute('/client/ramassage')).toEqual({
+      context: 'customer',
+      route: { kind: 'account', section: 'ramassage' },
     });
     expect(resolveAppRoute('/client/connexion')).toEqual({
       context: 'customer',
