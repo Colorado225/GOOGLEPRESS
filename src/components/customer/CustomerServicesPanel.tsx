@@ -4,6 +4,7 @@ import {
   CalendarDays,
   CheckCircle2,
   Loader2,
+  LocateFixed,
   PackagePlus,
   Plus,
   RefreshCw,
@@ -28,6 +29,16 @@ import {
   listMyPickupRequests,
   type RemotePickupRequest,
 } from '../../lib/supabaseCustomerServices';
+import {
+  ExactPositionError,
+  getExactPosition,
+  type ExactPosition,
+} from '../../lib/exactPosition';
+import {
+  ACCURACY_WARNING_M,
+  appendExactPositionToAddress,
+  formatCoordinates,
+} from '../../lib/geo';
 import type { LinkedCustomer } from '../../lib/supabaseCustomer';
 import type { LogisticsTimeSlot } from '../../types';
 
@@ -92,6 +103,9 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
   const [pickupNotes, setPickupNotes] = useState('');
   const [pickupBusy, setPickupBusy] = useState(false);
   const [pickupError, setPickupError] = useState<string | null>(null);
+  const [locatingExact, setLocatingExact] = useState(false);
+  const [exactPositionInfo, setExactPositionInfo] = useState<ExactPosition | null>(null);
+  const [exactPositionError, setExactPositionError] = useState<string | null>(null);
   const [requests, setRequests] = useState<RemotePickupRequest[]>([]);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const pickupKeyRef = useRef<string>('');
@@ -308,6 +322,28 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
     }
   };
 
+  const handleUseExactPosition = async () => {
+    if (locatingExact) return;
+    setLocatingExact(true);
+    setExactPositionError(null);
+    setExactPositionInfo(null);
+    try {
+      const position = await getExactPosition();
+      setPickupAddress((current) =>
+        appendExactPositionToAddress(current, position.lat, position.lng),
+      );
+      setExactPositionInfo(position);
+    } catch (locateError: unknown) {
+      setExactPositionError(
+        locateError instanceof ExactPositionError
+          ? locateError.message
+          : 'Impossible d’obtenir votre position exacte. Réessayez ou saisissez votre adresse à la main.',
+      );
+    } finally {
+      setLocatingExact(false);
+    }
+  };
+
   const handleCreatePickup = async () => {
     if (pickupBusy) return;
     setPickupError(null);
@@ -342,6 +378,8 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
       });
       pickupKeyRef.current = '';
       setPickupAddress('');
+      setExactPositionInfo(null);
+      setExactPositionError(null);
       setPickupDetails('');
       setPickupNotes('');
       await loadRequests();
@@ -612,14 +650,71 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
             <label htmlFor="customer-pickup-address" className={labelClassName}>
               Adresse de ramassage
             </label>
-            <input
-              id="customer-pickup-address"
-              type="text"
-              value={pickupAddress}
-              onChange={(event) => setPickupAddress(event.target.value)}
-              placeholder="Rue, quartier, repère…"
-              className={fieldClassName}
-            />
+            {/* Pas de `flex-1` sur l'input lui-même (écrasé à 0 px en
+                flex-col/flex-row, cf. correctif formulaire de rattachement
+                — PR #15) : le flex-1 est sur le wrapper, en `sm:` seulement. */}
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="min-w-0 sm:flex-1">
+                <input
+                  id="customer-pickup-address"
+                  type="text"
+                  value={pickupAddress}
+                  onChange={(event) => {
+                    setPickupAddress(event.target.value);
+                    setExactPositionInfo(null);
+                    setExactPositionError(null);
+                  }}
+                  placeholder="Rue, quartier, repère… ou position GPS"
+                  className={fieldClassName}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleUseExactPosition()}
+                disabled={locatingExact || pickupBusy}
+                aria-busy={locatingExact}
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-[12.5px] font-bold whitespace-nowrap text-blue-800 transition hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-blue-900 dark:bg-blue-950/50 dark:text-blue-200 dark:hover:bg-blue-950"
+              >
+                {locatingExact ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <LocateFixed className="h-4 w-4" aria-hidden="true" />
+                )}
+                {locatingExact ? 'Localisation exacte en cours…' : 'Utiliser ma position exacte'}
+              </button>
+            </div>
+            {exactPositionError && (
+              <p
+                role="alert"
+                className="mt-1.5 flex items-start gap-1.5 text-[12px] font-semibold text-rose-700 dark:text-rose-300"
+              >
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                {exactPositionError}
+              </p>
+            )}
+            {exactPositionInfo && !exactPositionError && (
+              <p
+                role="status"
+                className={`mt-1.5 flex items-start gap-1.5 text-[12px] font-semibold ${
+                  exactPositionInfo.accuracyM !== undefined &&
+                  exactPositionInfo.accuracyM > ACCURACY_WARNING_M
+                    ? 'text-amber-700 dark:text-amber-300'
+                    : 'text-teal-700 dark:text-teal-300'
+                }`}
+              >
+                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                {exactPositionInfo.accuracyM !== undefined &&
+                exactPositionInfo.accuracyM > ACCURACY_WARNING_M
+                  ? `Position approximative (± ${exactPositionInfo.accuracyM} m) : ${formatCoordinates(exactPositionInfo.lat, exactPositionInfo.lng)}. Précisez votre rue et votre quartier pour aider le coursier.`
+                  : `Position exacte détectée${exactPositionInfo.accuracyM !== undefined ? ` (± ${exactPositionInfo.accuracyM} m)` : ''} : ${formatCoordinates(exactPositionInfo.lat, exactPositionInfo.lng)}. Complétez avec votre rue et votre quartier si besoin — le coursier pourra aussi utiliser ces coordonnées GPS.`}
+              </p>
+            )}
+            {!exactPositionInfo && !exactPositionError && (
+              <p className="mt-1.5 text-[11.5px] text-zinc-500 dark:text-zinc-400">
+                Touchez « Utiliser ma position exacte » pour remplir le champ avec la localisation
+                GPS de votre téléphone, ou saisissez votre adresse à la main.
+              </p>
+            )}
           </div>
           <div className="sm:col-span-2">
             <label htmlFor="customer-pickup-details" className={labelClassName}>

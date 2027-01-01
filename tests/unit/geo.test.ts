@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  appendExactPositionToAddress,
   DEFAULT_DELIVERY_GPS_SETTINGS,
   estimateArrival,
   formatDistanceKm,
   formatEtaWindow,
+  formatCoordinates,
   formatPositionAge,
   getPositionAgeMinutes,
   haversineKm,
@@ -167,5 +169,38 @@ describe('geo — heure d’arrivée estimée', () => {
     expect(estimate?.approximate).toBe(true);
     expect(estimate?.earliest).toBe('2026-10-28T10:01:00.000Z');
     expect(estimate?.latest).toBe('2026-10-28T10:30:00.000Z');
+  });
+});
+
+describe('geo — coordonnées GPS pour champ adresse', () => {
+  it('formate les coordonnées à 6 décimales, recopiables dans une application de cartes', () => {
+    expect(formatCoordinates(5.3599, -4.0083)).toBe('5.359900, -4.008300');
+    expect(formatCoordinates(-0.1234567, 2)).toBe('-0.123457, 2.000000');
+  });
+
+  it('remplit un champ vide avec la seule position GPS', () => {
+    expect(appendExactPositionToAddress('', 5.3599, -4.0083)).toBe(
+      'Position GPS : 5.359900, -4.008300',
+    );
+    expect(appendExactPositionToAddress('   ', 5.3599, -4.0083)).toBe(
+      'Position GPS : 5.359900, -4.008300',
+    );
+  });
+
+  it('conserve le texte saisi et ajoute les coordonnées à la fin', () => {
+    expect(appendExactPositionToAddress('Rue des Jardins, Cocody', 5.3599, -4.0083)).toBe(
+      'Rue des Jardins, Cocody — Position GPS : 5.359900, -4.008300',
+    );
+  });
+
+  it('est idempotent : un second ajout ne duplique pas les coordonnées', () => {
+    const once = appendExactPositionToAddress('Rue des Jardins', 5.3599, -4.0083);
+    expect(appendExactPositionToAddress(once, 5.3599, -4.0083)).toBe(once);
+  });
+
+  it('ignore des coordonnées invalides et rend l’adresse inchangée', () => {
+    expect(appendExactPositionToAddress('Rue des Jardins', 0, 0)).toBe('Rue des Jardins');
+    expect(appendExactPositionToAddress('', Number.NaN, -4)).toBe('');
+    expect(appendExactPositionToAddress('Rue des Jardins', 91, -4)).toBe('Rue des Jardins');
   });
 });
