@@ -144,6 +144,9 @@ export async function syncRemoteCatalog(
 /** Taille max d'une miniature transmise (caractères de la data URL, cf. migration 20261101100000). */
 export const MAX_CATALOG_IMAGE_CHARS = 262144;
 
+/** Même règle que la contrainte `service_catalog_items_image_chk` côté base. */
+export const CATALOG_IMAGE_DATA_URL = /^data:image\/(jpeg|png|webp);base64,/;
+
 /**
  * Miniatures du comptoir, par clé de catalogue (`pressing:<service>:<vêtement>`).
  *
@@ -162,7 +165,10 @@ export const buildRemoteCatalogImages = (
   let skipped = 0;
   for (const garment of garments) {
     const image = garment.image;
-    if (!image) continue;
+    // Seules les data URL (photos saisies au comptoir) sont acceptées par la
+    // base. Une URL de fichier embarqué (vêtement standard sans surcharge) est
+    // ignorée : le client la remplace par sa photo embarquée.
+    if (!image || !CATALOG_IMAGE_DATA_URL.test(image)) continue;
     if (image.length > MAX_CATALOG_IMAGE_CHARS) {
       skipped += 1;
       continue;

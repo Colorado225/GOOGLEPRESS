@@ -36,3 +36,18 @@ describe('buildRemoteCatalogImages', () => {
     expect(result.skipped).toBeGreaterThan(0);
   });
 });
+
+describe('buildRemoteCatalogImages — format accepté par la base', () => {
+  it('n’envoie jamais une URL de fichier embarqué (refusée par la contrainte image_chk)', () => {
+    const { images } = buildRemoteCatalogImages(DEFAULT_SHOP_SETTINGS);
+    expect(images.every((image) => image.image_url.startsWith('data:image/'))).toBe(true);
+  });
+
+  it('accepte une photo webp saisie au comptoir', () => {
+    const base = getGarmentCatalog(DEFAULT_SHOP_SETTINGS).find((item) => item.serviceCategory === 'pressing');
+    const settings = settingsWith({
+      catalogOverrides: { [base!.id]: { imageDataUrl: PHOTO } } as ShopSettings['catalogOverrides'],
+    });
+    expect(buildRemoteCatalogImages(settings).images.length).toBeGreaterThan(0);
+  });
+});
