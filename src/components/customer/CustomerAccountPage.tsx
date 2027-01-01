@@ -102,6 +102,7 @@ import {
 import {
   AuthAlert,
   authInputClassName,
+  authLabelClassName,
   authSecondaryButtonClassName,
   type AuthNavigate,
 } from '../auth/AuthShell';
@@ -991,34 +992,48 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                       </AuthAlert>
                     )}
 
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      <input
-                        id="customer-pressing-slug"
-                        type="text"
-                        value={pressingInput}
-                        onChange={(event) => {
-                          setPressingInput(event.target.value);
-                          setLookupError(null);
-                          setPreviewPressing(null);
-                        }}
-                        placeholder="Ex. alpha-cocody-fictif"
-                        disabled={submittingLinkRequest || lookupBusy}
-                        aria-label="Identifiant public du pressing"
-                        className={`${authInputClassName} flex-1`}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => void handleLookupPressing(pressingInput)}
-                        disabled={lookupBusy || submittingLinkRequest || !pressingInput.trim()}
-                        className={authSecondaryButtonClassName}
-                      >
-                        {lookupBusy ? (
-                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                        ) : (
-                          <Search className="h-4 w-4" aria-hidden="true" />
-                        )}
-                        Vérifier
-                      </button>
+                    {/* L'input ne doit pas porter `flex-1` lui-même : dans un
+                        conteneur `flex-col sm:flex-row`, flex-1 (basis 0 %)
+                        l'écrasait à 0 px de haut en mobile et 0 px de large
+                        en bureau — il était invisible. Le conteneur flex-1
+                        est donc un wrapper, uniquement en `sm:`. */}
+                    <div>
+                      <label htmlFor="customer-pressing-slug" className={authLabelClassName}>
+                        Identifiant public du pressing
+                      </label>
+                      <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
+                        <div className="min-w-0 sm:flex-1">
+                          <input
+                            id="customer-pressing-slug"
+                            type="text"
+                            value={pressingInput}
+                            onChange={(event) => {
+                              setPressingInput(event.target.value);
+                              setLookupError(null);
+                              setPreviewPressing(null);
+                            }}
+                            placeholder="Ex. alpha-cocody-fictif"
+                            autoCapitalize="off"
+                            autoCorrect="off"
+                            spellCheck={false}
+                            disabled={submittingLinkRequest || lookupBusy}
+                            className={authInputClassName}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleLookupPressing(pressingInput)}
+                          disabled={lookupBusy || submittingLinkRequest || !pressingInput.trim()}
+                          className={`${authSecondaryButtonClassName} shrink-0 sm:w-auto`}
+                        >
+                          {lookupBusy ? (
+                            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <Search className="h-4 w-4" aria-hidden="true" />
+                          )}
+                          Vérifier
+                        </button>
+                      </div>
                     </div>
 
                     {lookupError && (
