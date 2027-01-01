@@ -186,7 +186,7 @@ test.describe('PressingPro — parcours critiques', () => {
     await expect(chemiseRows.nth(0).getByText('Normal', { exact: true })).toBeVisible();
     await expect(chemiseRows.nth(1).getByText('Express 24h', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: /Confirmer & enregistrer/ }).click();
-    await expect(page.getByText(/Reçu du ticket #TK-/)).toBeVisible();
+    await expect(page.getByRole('dialog', { name: /Reçu du ticket #TK-/ })).toBeVisible();
 
     // Une seule commande est créée, avec trois lignes et le seul supplément Express.
     await expect.poll(() => page.evaluate(() => {
@@ -300,7 +300,7 @@ test.describe('PressingPro — parcours critiques', () => {
     await page.getByRole('button', { name: 'Vérifier la commande', exact: true }).click();
     await expect(page.getByText(/Forfait 5 kg — Forfait famille/)).toBeVisible();
     await page.getByRole('button', { name: /Confirmer & enregistrer/ }).click();
-    await expect(page.getByText(/Reçu du ticket #TK-/)).toBeVisible();
+    await expect(page.getByRole('dialog', { name: /Reçu du ticket #TK-/ })).toBeVisible();
 
     await expect.poll(() => page.evaluate(() => {
       const raw = localStorage.getItem('pressingpro_orders');
@@ -386,7 +386,7 @@ test.describe('PressingPro — parcours critiques', () => {
     await expect(page.getByRole('spinbutton')).toHaveValue('1000');
     await page.getByRole('button', { name: /Confirmer & enregistrer/ }).click();
 
-    await expect(page.getByText(/Reçu du ticket #TK-/)).toBeVisible();
+    await expect(page.getByRole('dialog', { name: /Reçu du ticket #TK-/ })).toBeVisible();
     await page.getByRole('tab', { name: 'Fiche atelier' }).click();
     await expect(page.getByRole('tab', { name: 'Fiche atelier' })).toHaveAttribute('aria-selected', 'true');
     await page.getByRole('button', { name: 'Fermer l’aperçu du reçu' }).click();
