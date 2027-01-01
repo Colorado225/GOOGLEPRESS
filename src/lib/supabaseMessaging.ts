@@ -102,17 +102,17 @@ export async function openConversation(
   const existing = await findOpen();
   if (existing) return existing;
 
-  const { data, error } = await resolved
-    .from('conversations')
-    .insert({
-      organization_id: scope.organizationId,
-      shop_id: scope.shopId,
-      customer_id: scope.customerId,
-      conversation_type: type,
-      order_id: orderId,
-    })
-    .select('*')
-    .single();
+  // Pas de .select() après l'insertion : la règle de lecture de conversations
+  // appelle une fonction qui relit la table, et ne voit pas la ligne qui vient
+  // d'être créée dans la même instruction. Le RETURNING était alors refusé
+  // (« new row violates row-level security »). On relit donc la ligne ensuite.
+  const { error } = await resolved.from('conversations').insert({
+    organization_id: scope.organizationId,
+    shop_id: scope.shopId,
+    customer_id: scope.customerId,
+    conversation_type: type,
+    order_id: orderId,
+  });
 
   if (error) {
     if (error.code === '23505') {
@@ -121,7 +121,9 @@ export async function openConversation(
     }
     throw new Error(describeMessagingError(error.message));
   }
-  return data;
+  const created = await findOpen();
+  if (!created) throw new Error('La conversation a été créée mais reste introuvable.');
+  return created;
 }
 
 /**
