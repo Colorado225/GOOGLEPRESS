@@ -12,6 +12,7 @@ import {
   isPositionFresh,
   isValidLatLng,
   normalizeDeliveryGpsSettings,
+  normalizePickupLocation,
   normalizeGeoPoint,
 } from '../../src/lib/geo';
 import type { GeoPoint } from '../../src/types';
@@ -202,5 +203,42 @@ describe('geo — coordonnées GPS pour champ adresse', () => {
     expect(appendExactPositionToAddress('Rue des Jardins', 0, 0)).toBe('Rue des Jardins');
     expect(appendExactPositionToAddress('', Number.NaN, -4)).toBe('');
     expect(appendExactPositionToAddress('Rue des Jardins', 91, -4)).toBe('Rue des Jardins');
+  });
+});
+
+describe('geo — normalizePickupLocation', () => {
+  const valid = {
+    latitude: 5.359987,
+    longitude: -4.008312,
+    accuracyM: 12,
+    source: 'device',
+    capturedAt: '2027-01-01T10:00:00.000Z',
+  };
+
+  it('accepte un relevé GPS complet et le rend tel quel', () => {
+    expect(normalizePickupLocation(valid)).toEqual(valid);
+  });
+
+  it('accepte une précision absente (null) sans inventer de valeur', () => {
+    expect(normalizePickupLocation({ ...valid, accuracyM: null })?.accuracyM).toBeNull();
+    expect(normalizePickupLocation({ ...valid, accuracyM: -3 })?.accuracyM).toBeNull();
+    expect(normalizePickupLocation({ ...valid, accuracyM: Number.NaN })?.accuracyM).toBeNull();
+  });
+
+  it('accepte la source manuelle', () => {
+    expect(normalizePickupLocation({ ...valid, source: 'manual' })?.source).toBe('manual');
+  });
+
+  it('rejette les entrées inexploitables', () => {
+    expect(normalizePickupLocation(null)).toBeNull();
+    expect(normalizePickupLocation(undefined)).toBeNull();
+    expect(normalizePickupLocation('5.36,-4.00')).toBeNull();
+    expect(normalizePickupLocation({ ...valid, latitude: 91 })).toBeNull();
+    expect(normalizePickupLocation({ ...valid, longitude: -181 })).toBeNull();
+    expect(normalizePickupLocation({ ...valid, latitude: 0, longitude: 0 })).toBeNull();
+    expect(normalizePickupLocation({ ...valid, latitude: '5.36' })).toBeNull();
+    expect(normalizePickupLocation({ ...valid, source: 'gps' })).toBeNull();
+    expect(normalizePickupLocation({ ...valid, capturedAt: 'pas-une-date' })).toBeNull();
+    expect(normalizePickupLocation({ ...valid, capturedAt: '' })).toBeNull();
   });
 });

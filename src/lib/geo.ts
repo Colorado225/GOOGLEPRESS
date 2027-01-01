@@ -1,4 +1,4 @@
-import type { DeliveryGpsSettings, GeoPoint } from '../types';
+import type { DeliveryGpsSettings, GeoPoint, PickupLocation } from '../types';
 
 /**
  * Géographie et estimation d'arrivée — règles pures.
@@ -213,6 +213,31 @@ export const formatCoordinates = (lat: number, lng: number): string =>
  * seules remplissent le champ. Idempotent : un second appel n’ajoute rien.
  * Coordonnées invalides : l’adresse ressort inchangée (trimée).
  */
+/**
+ * Relit une position de ramassage candidate (saisie téléphone ou repli
+ * d'API) et la valide strictement ; retourne `null` si inexploitable —
+ * jamais une position inventée ou approximée à partir d'autres champs.
+ */
+export const normalizePickupLocation = (value: unknown): PickupLocation | null => {
+  if (!value || typeof value !== 'object') return null;
+  const raw = value as Record<string, unknown>;
+  const lat = raw.latitude;
+  const lng = raw.longitude;
+  if (typeof lat !== 'number' || typeof lng !== 'number' || !isValidLatLng(lat, lng)) {
+    return null;
+  }
+  const capturedAt = typeof raw.capturedAt === 'string' ? raw.capturedAt : '';
+  if (!capturedAt || Number.isNaN(new Date(capturedAt).getTime())) return null;
+  const source =
+    raw.source === 'device' ? 'device' : raw.source === 'manual' ? 'manual' : null;
+  if (!source) return null;
+  const accuracyM =
+    typeof raw.accuracyM === 'number' && Number.isFinite(raw.accuracyM) && raw.accuracyM >= 0
+      ? raw.accuracyM
+      : null;
+  return { latitude: lat, longitude: lng, accuracyM, source, capturedAt };
+};
+
 export const appendExactPositionToAddress = (
   address: string,
   lat: number,

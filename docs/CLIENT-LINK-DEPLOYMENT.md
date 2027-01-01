@@ -4,7 +4,7 @@ Ce guide couvre la mise en service sur un environnement **staging** (puis produc
 
 ## 1. Migrations SQL à appliquer (dans cet ordre strict)
 
-Ne modifier aucune migration déjà appliquée (`20261028*`, `20261029*`). Appliquer uniquement les six migrations additives suivantes :
+Ne modifier aucune migration déjà appliquée (`20261028*`, `20261029*`). Appliquer uniquement les sept migrations additives suivantes :
 
 1. `supabase/migrations/20261030120000_customer_link_requests.sql`
    - Table `public.customer_link_requests`, contraintes E.164, unicité d'une demande `pending` par `(organization_id, user_id)`, index et clés étrangères composites.
@@ -28,8 +28,11 @@ Ne modifier aucune migration déjà appliquée (`20261028*`, `20261029*`). Appli
    - **Lien de rattachement unique par client.** Le pressing génère, depuis la fiche client (**Clients → Lien unique**), un lien nominatif (`/client/inscription?invitation=<jeton>`) à transmettre au client par un canal de confiance (WhatsApp au numéro de la fiche, e-mail, remise en main propre). Jeton de 256 bits généré dans le navigateur du pressing ; seul son SHA-256 est stocké (`public.customer_link_invitations`, RLS forcée, aucune écriture directe). Validité 72 h, usage unique, révocable, supplanté par toute nouvelle émission pour la même fiche.
    - `create_customer_link_invitation` (propriétaire/gérant uniquement, fiche avec numéro E.164 requis), `accept_customer_link_invitation` (session client requise, activation refusée à l'émetteur lui-même, notification in-app), `revoke_customer_link_invitation`, `list_customer_link_invitations`.
    - **Limite de 2 pressings reliés par compte client** : compteur centralisé dans `private.customer_link_pressing_limit(uuid)` — un futur mécanisme d'abonnement client pourra l'élever par utilisateur sans toucher ni aux RPC ni au déclencheur, qui l'appellent tous. Le déclencheur sur `customer_account_links` protège aussi le parcours classique d'approbation manuelle contre tout contournement.
+7. `supabase/migrations/20261030190000_pickup_location_gps.sql`
+   - **Position GPS structurée des ramassages.** Colonnes dédiées sur `public.pickup_requests` (`location_latitude`, `location_longitude`, `location_accuracy_m`, `location_source`, `location_recorded_at`), nullables pour les anciennes demandes et les demandes sans GPS ; contraintes de paire, de bornes, de rejet du couple 0,0, de source (`device`/`manual`) et de cohérence. Surcharge à 14 paramètres de `create_my_pickup_request` validant les coordonnées côté serveur (session, rattachement, formule portail, idempotence incluant les coordonnées) ; l'ancienne signature à 9 paramètres délègue à la nouvelle avec des coordonnées nulles.
+   - **Ordre de déploiement** : cette migration peut être appliquée avant ou après le frontend correspondant. Avant son application, le frontend retombe proprement sur l'ancien format (coordonnées collées à l'adresse texte) dès que la RPC étendue est introuvable ; après, les coordonnées sont stockées en champs dédiés, transmises à la tournée créée à la confirmation, et utilisées en priorité pour l'itinéraire Google Maps. Application en production avec validation explicite de l'exploitant.
 
-> **État vérifié le 2027-01-01** sur le projet Supabase `GOOGLEPRESS` (production) : les six migrations `20261030*` sont appliquées (historique complet jusqu'à `20261030180000`), PRESSINGCOCO a son identifiant public `pressingcoco`, et le miroir CRM a projeté les fiches de l'instantané d'agence dans la table normalisée. Le déploiement a été réalisé avec validation explicite de l'exploitant.
+> **État vérifié le 2027-01-01** sur le projet Supabase `GOOGLEPRESS` (production) : les six premières migrations `20261030*` sont appliquées (historique complet jusqu'à `20261030180000`), PRESSINGCOCO a son identifiant public `pressingcoco`, et le miroir CRM a projeté les fiches de l'instantané d'agence dans la table normalisée. La septième migration (`20261030190000`, GPS structuré des ramassages) est prête et validée par la suite PGlite ; son application en production reste conditionnée à une validation explicite de l'exploitant (le frontend déployé fonctionne correctement dans les deux cas — voir le point 7).
 
 ```bash
 # Exemple avec Supabase CLI sur un projet staging lié :
@@ -50,7 +53,7 @@ supabase db push
 | Commande | Prérequis | Rôle |
 | --- | --- | --- |
 | `npm run gen:supabase-types` | Local | Régénère `src/lib/database.types.ts` depuis les migrations |
-| `npm run test:phase0` | Local (PGlite) | Valide schéma, RLS, isolation multi-tenant, E.164 exact, notifications `in_app`, miroir CRM depuis l'instantané, périmètre agence des gérants, pont POS/catalogue et demandes de ramassage en ligne (192 contrôles, dont liens uniques et limite de 2 pressings) |
+| `npm run test:phase0` | Local (PGlite) | Valide schéma, RLS, isolation multi-tenant, E.164 exact, notifications `in_app`, miroir CRM depuis l'instantané, périmètre agence des gérants, pont POS/catalogue et demandes de ramassage en ligne (204 contrôles, dont liens uniques, limite de 2 pressings et GPS structuré des ramassages) |
 | `npm run test:unit` | Local (Vitest) | Valide helpers, normalisation E.164, slug, URL d'invitation et libellés |
 | `npm run lint` | Local (`tsc --noEmit`) | Contrôle TypeScript strict |
 | `npm run build` | Local (Vite) | Build de production |

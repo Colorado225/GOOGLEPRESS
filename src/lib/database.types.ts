@@ -516,6 +516,69 @@ export type Database = {
           }
         ];
       };
+      "customer_link_invitations": {
+        Row: {
+          "id": string;
+          "organization_id": string;
+          "shop_id": string;
+          "customer_id": string;
+          "invited_phone_e164": string | null;
+          "token_hash": string;
+          "created_by": string;
+          "expires_at": string;
+          "accepted_at": string | null;
+          "accepted_user_id": string | null;
+          "revoked_at": string | null;
+          "created_at": string;
+          "updated_at": string;
+        };
+        Insert: {
+          "id"?: string;
+          "organization_id": string;
+          "shop_id": string;
+          "customer_id": string;
+          "invited_phone_e164"?: string | null;
+          "token_hash": string;
+          "created_by": string;
+          "expires_at": string;
+          "accepted_at"?: string | null;
+          "accepted_user_id"?: string | null;
+          "revoked_at"?: string | null;
+          "created_at"?: string;
+          "updated_at"?: string;
+        };
+        Update: {
+          "id"?: string;
+          "organization_id"?: string;
+          "shop_id"?: string;
+          "customer_id"?: string;
+          "invited_phone_e164"?: string | null;
+          "token_hash"?: string;
+          "created_by"?: string;
+          "expires_at"?: string;
+          "accepted_at"?: string | null;
+          "accepted_user_id"?: string | null;
+          "revoked_at"?: string | null;
+          "created_at"?: string;
+          "updated_at"?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "customer_link_invitations_organization_id_customer_id_fkey";
+            columns: ["organization_id","customer_id"];
+            isOneToOne: false;
+            referencedRelation: "customers";
+            referencedColumns: ["organization_id","id"];
+          },
+          {
+            foreignKeyName: "customer_link_invitations_shop_id_fkey";
+            columns: ["shop_id"];
+            isOneToOne: false;
+            referencedRelation: "shops";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
       "customer_link_requests": {
         Row: {
           "id": string;
@@ -1840,6 +1903,11 @@ export type Database = {
           "idempotency_key": string | null;
           "created_at": string;
           "updated_at": string;
+          "location_latitude": number | null;
+          "location_longitude": number | null;
+          "location_accuracy_m": number | null;
+          "location_source": string | null;
+          "location_recorded_at": string | null;
         };
         Insert: {
           "id"?: string;
@@ -1863,6 +1931,11 @@ export type Database = {
           "idempotency_key"?: string | null;
           "created_at"?: string;
           "updated_at"?: string;
+          "location_latitude"?: number | null;
+          "location_longitude"?: number | null;
+          "location_accuracy_m"?: number | null;
+          "location_source"?: string | null;
+          "location_recorded_at"?: string | null;
         };
         Update: {
           "id"?: string;
@@ -1886,6 +1959,11 @@ export type Database = {
           "idempotency_key"?: string | null;
           "created_at"?: string;
           "updated_at"?: string;
+          "location_latitude"?: number | null;
+          "location_longitude"?: number | null;
+          "location_accuracy_m"?: number | null;
+          "location_source"?: string | null;
+          "location_recorded_at"?: string | null;
         };
         Relationships: [
           {
@@ -3508,6 +3586,12 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      "accept_customer_link_invitation": {
+        Args: {
+          "p_token_hash": string;
+        };
+        Returns: Json;
+      };
       "admin_add_support_note": {
         Args: {
           "p_organization_id": string;
@@ -3571,6 +3655,14 @@ export type Database = {
         };
         Returns: Database["public"]["Tables"]["pickup_requests"]["Row"];
       };
+      "create_customer_link_invitation": {
+        Args: {
+          "p_shop_id": string;
+          "p_customer_id": string;
+          "p_token_hash": string;
+        };
+        Returns: Json;
+      };
       "create_customer_order": {
         Args: {
           "p_shop_id": string;
@@ -3614,12 +3706,17 @@ export type Database = {
           "p_shop_id": string;
           "p_customer_id": string;
           "p_address": string;
-          "p_address_details"?: string | null;
-          "p_requested_date"?: string | null;
-          "p_requested_time_slot"?: string | null;
-          "p_estimated_bags"?: number | null;
-          "p_instructions"?: string | null;
-          "p_idempotency_key"?: string | null;
+          "p_address_details": string;
+          "p_requested_date": string;
+          "p_requested_time_slot": string;
+          "p_estimated_bags": number;
+          "p_instructions": string;
+          "p_idempotency_key": string;
+          "p_location_latitude": number;
+          "p_location_longitude": number;
+          "p_location_accuracy_m": number;
+          "p_location_source": string;
+          "p_location_recorded_at": string;
         };
         Returns: Database["public"]["Tables"]["pickup_requests"]["Row"];
       };
@@ -3702,6 +3799,12 @@ export type Database = {
         Args: {
           "p_request_id": string;
           "p_search"?: string | null;
+        };
+        Returns: Json;
+      };
+      "list_customer_link_invitations": {
+        Args: {
+          "p_customer_id": string;
         };
         Returns: Json;
       };
@@ -3795,6 +3898,12 @@ export type Database = {
       "revoke_customer_link": {
         Args: {
           "p_link_id": string;
+        };
+        Returns: Json;
+      };
+      "revoke_customer_link_invitation": {
+        Args: {
+          "p_invitation_id": string;
         };
         Returns: Json;
       };

@@ -29,18 +29,10 @@ import {
   listMyPickupRequests,
   type RemotePickupRequest,
 } from '../../lib/supabaseCustomerServices';
-import {
-  ExactPositionError,
-  getExactPosition,
-  type ExactPosition,
-} from '../../lib/exactPosition';
-import {
-  ACCURACY_WARNING_M,
-  appendExactPositionToAddress,
-  formatCoordinates,
-} from '../../lib/geo';
+import { ExactPositionError, getExactPosition } from '../../lib/exactPosition';
+import { ACCURACY_WARNING_M, formatCoordinates } from '../../lib/geo';
 import type { LinkedCustomer } from '../../lib/supabaseCustomer';
-import type { LogisticsTimeSlot } from '../../types';
+import type { LogisticsTimeSlot, PickupLocation } from '../../types';
 
 const TIME_SLOTS: Array<{ id: LogisticsTimeSlot; label: string }> = [
   { id: '08:00-10:00', label: '8 h – 10 h' },
@@ -104,7 +96,7 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
   const [pickupBusy, setPickupBusy] = useState(false);
   const [pickupError, setPickupError] = useState<string | null>(null);
   const [locatingExact, setLocatingExact] = useState(false);
-  const [exactPositionInfo, setExactPositionInfo] = useState<ExactPosition | null>(null);
+  const [pickupLocation, setPickupLocation] = useState<PickupLocation | null>(null);
   const [exactPositionError, setExactPositionError] = useState<string | null>(null);
   const [requests, setRequests] = useState<RemotePickupRequest[]>([]);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
@@ -326,13 +318,18 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
     if (locatingExact) return;
     setLocatingExact(true);
     setExactPositionError(null);
-    setExactPositionInfo(null);
     try {
       const position = await getExactPosition();
-      setPickupAddress((current) =>
-        appendExactPositionToAddress(current, position.lat, position.lng),
-      );
-      setExactPositionInfo(position);
+      // Point GPS structuré, séparé du texte d'adresse : corriger ensuite
+      // la rue ou le quartier ne supprime pas la position détectée. Un
+      // nouvel appui sur le bouton remplace le point par un relevé frais.
+      setPickupLocation({
+        latitude: position.lat,
+        longitude: position.lng,
+        accuracyM: position.accuracyM ?? null,
+        source: 'device',
+        capturedAt: new Date().toISOString(),
+      });
     } catch (locateError: unknown) {
       setExactPositionError(
         locateError instanceof ExactPositionError
@@ -374,11 +371,12 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
         requestedTimeSlot: pickupSlot,
         estimatedBags: pickupBags,
         instructions: pickupNotes.trim() || null,
+        location: pickupLocation,
         idempotencyKey: pickupKeyRef.current,
       });
       pickupKeyRef.current = '';
       setPickupAddress('');
-      setExactPositionInfo(null);
+      setPickupLocation(null);
       setExactPositionError(null);
       setPickupDetails('');
       setPickupNotes('');
@@ -660,11 +658,12 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                   type="text"
                   value={pickupAddress}
                   onChange={(event) => {
+                    // Corriger le texte ne retire pas le point GPS : seul le
+                    // bouton « Retirer la position GPS » le supprime.
                     setPickupAddress(event.target.value);
-                    setExactPositionInfo(null);
                     setExactPositionError(null);
                   }}
-                  placeholder="Rue, quartier, repère… ou position GPS"
+                  placeholder="Rue, quartier, repère…"
                   className={fieldClassName}
                 />
               </div>
@@ -692,27 +691,44 @@ export const CustomerServicesPanel: React.FC<CustomerServicesPanelProps> = ({
                 {exactPositionError}
               </p>
             )}
-            {exactPositionInfo && !exactPositionError && (
-              <p
-                role="status"
-                className={`mt-1.5 flex items-start gap-1.5 text-[12px] font-semibold ${
-                  exactPositionInfo.accuracyM !== undefined &&
-                  exactPositionInfo.accuracyM > ACCURACY_WARNING_M
-                    ? 'text-amber-700 dark:text-amber-300'
-                    : 'text-teal-700 dark:text-teal-300'
-                }`}
-              >
-                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                {exactPositionInfo.accuracyM !== undefined &&
-                exactPositionInfo.accuracyM > ACCURACY_WARNING_M
-                  ? `Position approximative (± ${exactPositionInfo.accuracyM} m) : ${formatCoordinates(exactPositionInfo.lat, exactPositionInfo.lng)}. Précisez votre rue et votre quartier pour aider le coursier.`
-                  : `Position exacte détectée${exactPositionInfo.accuracyM !== undefined ? ` (± ${exactPositionInfo.accuracyM} m)` : ''} : ${formatCoordinates(exactPositionInfo.lat, exactPositionInfo.lng)}. Complétez avec votre rue et votre quartier si besoin — le coursier pourra aussi utiliser ces coordonnées GPS.`}
-              </p>
+            {pickupLocation && !exactPositionError && (
+              <>
+                <p
+                  role="status"
+                  className={`mt-1.5 flex items-start gap-1.5 text-[12px] font-semibold ${
+                    pickupLocation.accuracyM !== null &&
+                    pickupLocation.accuracyM > ACCURACY_WARNING_M
+                      ? 'text-amber-700 dark:text-amber-300'
+                      : 'text-teal-700 dark:text-teal-300'
+                  }`}
+                >
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  {pickupLocation.accuracyM !== null &&
+                  pickupLocation.accuracyM > ACCURACY_WARNING_M
+                    ? `Position détectée (± ${pickupLocation.accuracyM} m) : ${formatCoordinates(pickupLocation.latitude, pickupLocation.longitude)}. Votre position semble approximative. Essayez à l'extérieur ou précisez votre adresse.`
+                    : `Position exacte détectée${pickupLocation.accuracyM !== null ? ` (± ${pickupLocation.accuracyM} m)` : ''} : ${formatCoordinates(pickupLocation.latitude, pickupLocation.longitude)}. Précisez votre rue et votre repère ci-dessus : le coursier utilisera ce point GPS pour l'itinéraire.`}
+                </p>
+                <p className="mt-1 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPickupLocation(null);
+                      setExactPositionError(null);
+                    }}
+                    className="text-[11.5px] font-semibold text-zinc-500 underline underline-offset-2 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100"
+                  >
+                    Retirer la position GPS
+                  </button>
+                  <span className="text-[11.5px] text-zinc-400 dark:text-zinc-500">
+                    Réappuyez sur « Utiliser ma position exacte » pour actualiser le point.
+                  </span>
+                </p>
+              </>
             )}
-            {!exactPositionInfo && !exactPositionError && (
+            {!pickupLocation && !exactPositionError && (
               <p className="mt-1.5 text-[11.5px] text-zinc-500 dark:text-zinc-400">
-                Touchez « Utiliser ma position exacte » pour remplir le champ avec la localisation
-                GPS de votre téléphone, ou saisissez votre adresse à la main.
+                Touchez « Utiliser ma position exacte » pour joindre la localisation GPS de
+                votre téléphone à votre demande, ou saisissez votre adresse à la main.
               </p>
             )}
           </div>

@@ -2912,6 +2912,8 @@ try {
     cashier: users.cashierA1,
   };
   let bridgePickupId;
+  let bridgeGpsPickupId;
+  let bridgeGpsRecordedAt;
   let bridgeOrderId;
   let bridgeOrderRefundedId;
 
@@ -3357,6 +3359,141 @@ try {
   await expectFailure('la liste est refusée à un propriétaire d’une autre organisation', async () => {
     await queryAs(users.ownerB, `select public.list_customer_link_invitations('${invTestIds.custInvA}')`);
   }, /introuvable ou inaccessible/i);
+
+  // ---------------------------------------------------------------------------
+  // Position GPS structurée des demandes de ramassage (migration 20261030190000)
+  // ---------------------------------------------------------------------------
+
+  const gpsCall = (key, latClause) => `
+        select id, status, location_latitude, location_longitude,
+               location_accuracy_m, location_source, location_recorded_at
+        from public.create_my_pickup_request(
+          '${bridge.shopA1}'::uuid, '${bridge.customerA}'::uuid,
+          '7 rue du GPS, Cocody', null, current_date + 1, '08:00-10:00', 1,
+          null, '${key}',
+          ${latClause}
+        )
+      `;
+
+  await check('création d’une demande avec GPS structuré : coordonnées stockées séparément', async () => {
+    const created = await queryAs(
+      bridge.client,
+      gpsCall('gps-pickup-1', `5.359987, -4.008312, 12, 'device', now()`)
+    );
+    assert.equal(created.rows[0].status, 'pending');
+    assert.equal(Number(created.rows[0].location_latitude), 5.359987);
+    assert.equal(Number(created.rows[0].location_longitude), -4.008312);
+    assert.equal(Number(created.rows[0].location_accuracy_m), 12);
+    assert.equal(created.rows[0].location_source, 'device');
+    assert.ok(created.rows[0].location_recorded_at, 'l’horodatage du relevé est conservé');
+    bridgeGpsPickupId = created.rows[0].id;
+    bridgeGpsRecordedAt = created.rows[0].location_recorded_at;
+
+    // Le pressing de l’agence relit les coordonnées (transmission au comptoir).
+    const staffRead = await queryAs(
+      bridge.cashier,
+      `select location_latitude, location_longitude
+       from public.pickup_requests where id = '${bridgeGpsPickupId}'`
+    );
+    assert.equal(staffRead.rows.length, 1);
+    assert.equal(Number(staffRead.rows[0].location_latitude), 5.359987);
+
+    // Un propriétaire d’une autre organisation ne voit rien (cloisonnement).
+    const foreignRead = await queryAs(
+      users.ownerB,
+      `select id from public.pickup_requests where id = '${bridgeGpsPickupId}'`
+    );
+    assert.equal(foreignRead.rows.length, 0);
+  });
+
+  await check('reprise idempotente : mêmes coordonnées rejouées à l’identique', async () => {
+    // Même clé + mêmes coordonnées (horodatage retourné par la création) :
+    // la demande existante est rendue, aucun doublon.
+    const replay = await queryAs(
+      bridge.client,
+      gpsCall('gps-pickup-1', `5.359987, -4.008312, 12, 'device', '${new Date(bridgeGpsRecordedAt).toISOString()}'::timestamptz`)
+    );
+    assert.equal(replay.rows[0].id, bridgeGpsPickupId);
+  });
+
+  await expectFailure('même clé d’idempotence mais coordonnées différentes', async () => {
+    await queryAs(
+      bridge.client,
+      gpsCall('gps-pickup-1', `5.37, -4.008312, 12, 'device', '${new Date(bridgeGpsRecordedAt).toISOString()}'::timestamptz`)
+    );
+  }, /clé d’idempotence/i);
+
+  await expectFailure('latitude hors bornes rejetée par la RPC', async () => {
+    await queryAs(
+      bridge.client,
+      gpsCall('gps-pickup-badlat', `91, -4.0083, 12, 'device', now()`)
+    );
+  }, /hors limites|inexploitables/i);
+
+  await expectFailure('couple GPS incomplet (latitude seule) rejeté', async () => {
+    await queryAs(
+      bridge.client,
+      gpsCall('gps-pickup-half', `5.359987, null, 12, 'device', now()`)
+    );
+  }, /incomplètes/i);
+
+  await expectFailure('couple 0,0 rejeté', async () => {
+    await queryAs(
+      bridge.client,
+      gpsCall('gps-pickup-zero', `0, 0, 12, 'device', now()`)
+    );
+  }, /hors limites|inexploitables/i);
+
+  await expectFailure('source GPS invalide rejetée', async () => {
+    await queryAs(
+      bridge.client,
+      gpsCall('gps-pickup-source', `5.359987, -4.008312, 12, 'gps', now()`)
+    );
+  }, /Source de la position/i);
+
+  await expectFailure('horodatage futur rejeté', async () => {
+    await queryAs(
+      bridge.client,
+      gpsCall('gps-pickup-future', `5.359987, -4.008312, 12, 'device', now() + interval '2 days'`)
+    );
+  }, /Horodatage/i);
+
+  await expectFailure('précision négative rejetée', async () => {
+    await queryAs(
+      bridge.client,
+      gpsCall('gps-pickup-negacc', `5.359987, -4.008312, -5, 'device', now()`)
+    );
+  }, /Précision GPS invalide/i);
+
+  await check('ancienne signature à 9 paramètres : délégation sans GPS, demande manuelle inchangée', async () => {
+    const created = await queryAs(
+      bridge.client,
+      `
+        select id, location_latitude, location_source
+        from public.create_my_pickup_request(
+          '${bridge.shopA1}'::uuid, '${bridge.customerA}'::uuid,
+          '9 rue Sans GPS, Cocody', null, current_date + 1, '10:00-12:00', 1,
+          null, 'gps-legacy-1'
+        )
+      `
+    );
+    assert.equal(created.rows[0].location_latitude, null);
+    assert.equal(created.rows[0].location_source, null);
+  });
+
+  await check('les contraintes de table rejettent un couple 0,0 inséré directement', async () => {
+    await expectFailure('insertion directe avec 0,0', async () => {
+      await db.query(
+        `insert into public.pickup_requests (
+           organization_id, shop_id, customer_id, contact_name,
+           contact_phone_display, address, requested_date, requested_time_slot,
+           location_latitude, location_longitude, location_source, location_recorded_at
+         ) values ($1, $2, $3, 'Test Direct', '07 00 00 00 00', 'Cocody',
+           current_date + 1, '08:00-10:00', 0, 0, 'device', now())`,
+        [bridge.orgA, bridge.shopA1, bridge.customerA]
+      );
+    }, /pickup_requests_location_bounds_chk|check constraint/i);
+  });
 
   console.log(`\nPhase 0 PGlite : ${passed} vérifications réussies.`);
 } catch (error) {
