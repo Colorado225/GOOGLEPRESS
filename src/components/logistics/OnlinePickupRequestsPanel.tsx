@@ -10,6 +10,8 @@ import {
 } from '../../lib/supabaseCustomerServices';
 import { buildDeliveryItinerary } from '../../lib/deliveryRoute';
 import { formatCoordinates } from '../../lib/geo';
+import { formatFCFA } from '../../data/demoData';
+import { listRemoteOrders, type RemoteOrder } from '../../lib/supabaseOrders';
 import { supabase } from '../../lib/supabase';
 
 const STATUS_LABELS: Record<RemotePickupRequest['status'], string> = {
@@ -20,10 +22,37 @@ const STATUS_LABELS: Record<RemotePickupRequest['status'], string> = {
   rejected: 'Refusée',
 };
 
+interface DeclaredOrderLine {
+  name: string;
+  quantity: number;
+  subtotal: number;
+}
+
+/** Lignes canoniques de la commande déclarée (JSON serveur), lecture défensive. */
+const parseDeclaredOrderLines = (value: unknown): DeclaredOrderLine[] => {
+  if (!Array.isArray(value)) return [];
+  const lines: DeclaredOrderLine[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object') continue;
+    const candidate = entry as Record<string, unknown>;
+    const name = typeof candidate.name === 'string' ? candidate.name : '';
+    const quantity = Number(candidate.quantity);
+    const subtotal = Number(candidate.subtotal);
+    if (!name || !Number.isFinite(quantity) || !Number.isFinite(subtotal)) continue;
+    lines.push({ name, quantity, subtotal });
+  }
+  return lines;
+};
+
+const digitsOnly = (value: string | null | undefined): string =>
+  (value ?? '').replace(/\D/g, '');
+
 /**
  * Demandes de ramassage déposées depuis l'espace client (`customer_portal`).
- * La confirmation ne crée pas encore la tournée : elle rend la demande
- * éligible à la programmation Tournées, sans inventer un coursier.
+ * Chaque demande déclarée avec des vêtements affiche la commande liée
+ * (ticket, articles, total serveur). La confirmation du pressing programme
+ * immédiatement la tournée du coursier à la date demandée, sans inventer
+ * un coursier : l'assignation reste manuelle dans Tournées.
  */
 export const OnlinePickupRequestsPanel: React.FC = () => {
   const { workspace, showToast, customers, createPickupTask } = useApp();
@@ -33,6 +62,7 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [staffNotes, setStaffNotes] = useState<Record<string, string>>({});
+  const [ordersById, setOrdersById] = useState<Map<string, RemoteOrder>>(new Map());
 
   const load = useCallback(async () => {
     if (!supabase || !shopId) return;
@@ -48,6 +78,16 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
       );
     } finally {
       setLoading(false);
+    }
+    // Commandes de l'agence : celles déclarées avec un ramassage détaillent
+    // les articles et le total serveur de la demande. Un échec ici ne
+    // masque pas les demandes (l'instantané porté par la demande sert alors
+    // de repli d'affichage).
+    try {
+      const orders = await listRemoteOrders({ shopId, limit: 100 });
+      setOrdersById(new Map(orders.map((order) => [order.id, order])));
+    } catch {
+      setOrdersById(new Map());
     }
   }, [shopId]);
 
@@ -89,28 +129,53 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
         staffNotes: staffNotes[request.id] ?? null,
       });
       if (status === 'confirmed') {
-        // La confirmation serveur rend la demande éligible ; la tournée
-        // locale est créée dans la foulée pour le client CRM correspondant.
-        const localCustomer = request.customer_id
+        // La confirmation programme la tournée du coursier à la date
+        // demandée. Le client CRM local est résolu par l'identifiant distant,
+        // puis par le numéro de téléphone de la demande ; à défaut, la fiche
+        // est créée depuis le contact transmis par le client (nom +
+        // téléphone lus sur la fiche liée côté serveur) — la tournée n'est
+        // jamais perdue faute de correspondance CRM.
+        const remoteCustomer = request.customer_id
           ? customers.find((candidate) => candidate.remoteCustomerId === request.customer_id)
           : undefined;
-        if (localCustomer) {
-          const created = createPickupTask({
-            customerMode: 'existing',
-            customerId: localCustomer.id,
-            address: request.address,
-            addressDetails: request.address_details ?? undefined,
-            scheduledDate: request.requested_date,
-            timeSlot: request.requested_time_slot,
-            estimatedBags: request.estimated_bags ?? undefined,
-            instructions: request.instructions ?? undefined,
-            // Le point GPS du client devient la destination de la tournée :
-          // l'itinéraire du coursier vise ce point, pas le texte libre.
-            destination: pickupRequestGeoPoint(request),
-          });
-          if (!created.ok) {
-            showToast(created.error ?? 'Tournée de ramassage non créée.');
-          }
+        const phoneCustomer =
+          !remoteCustomer &&
+          (digitsOnly(request.contact_phone_e164) || digitsOnly(request.contact_phone_display))
+            ? customers.find(
+                (candidate) =>
+                  digitsOnly(candidate.phone) === digitsOnly(request.contact_phone_e164) ||
+                  digitsOnly(candidate.phone) === digitsOnly(request.contact_phone_display),
+              )
+            : undefined;
+        const localCustomer = remoteCustomer ?? phoneCustomer;
+        const created = localCustomer
+          ? createPickupTask({
+              customerMode: 'existing',
+              customerId: localCustomer.id,
+              address: request.address,
+              addressDetails: request.address_details ?? undefined,
+              scheduledDate: request.requested_date,
+              timeSlot: request.requested_time_slot,
+              estimatedBags: request.estimated_bags ?? undefined,
+              instructions: request.instructions ?? undefined,
+              // Le point GPS du client devient la destination de la tournée :
+              // l'itinéraire du coursier vise ce point, pas le texte libre.
+              destination: pickupRequestGeoPoint(request),
+            })
+          : createPickupTask({
+              customerMode: 'new',
+              newCustomerName: request.contact_name,
+              newCustomerPhone: request.contact_phone_display,
+              address: request.address,
+              addressDetails: request.address_details ?? undefined,
+              scheduledDate: request.requested_date,
+              timeSlot: request.requested_time_slot,
+              estimatedBags: request.estimated_bags ?? undefined,
+              instructions: request.instructions ?? undefined,
+              destination: pickupRequestGeoPoint(request),
+            });
+        if (!created.ok) {
+          showToast(created.error ?? 'Tournée de ramassage non créée.');
         }
       }
       showToast(
@@ -176,6 +241,11 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
                 destination,
               })
             : null;
+          const declaredOrder = request.declared_order_id
+            ? ordersById.get(request.declared_order_id)
+            : undefined;
+          const declaredLines = declaredOrder ? parseDeclaredOrderLines(declaredOrder.lines) : [];
+          const declaredTotal = declaredOrder?.total_xof ?? request.declared_total_xof;
           return (
           <li
             key={request.id}
@@ -248,6 +318,59 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
               <p className="mt-1 text-[12px] font-semibold text-zinc-600 dark:text-zinc-300">
                 Note agence : {request.staff_notes}
               </p>
+            )}
+
+            {request.declared_order_id && (
+              <div className="mt-2 rounded-lg border border-blue-200 bg-blue-50/60 px-3 py-2.5 dark:border-blue-800 dark:bg-blue-950/30">
+                <p className="text-[12px] font-bold text-zinc-900 dark:text-zinc-100">
+                  Commande déclarée
+                  {(request.declared_ticket_label ?? declaredOrder?.ticket_label) ? (
+                    <> · {request.declared_ticket_label ?? declaredOrder?.ticket_label}</>
+                  ) : null}
+                  {declaredTotal !== null && declaredTotal !== undefined ? (
+                    <>
+                      {' '}· <span className="tabular-nums">{formatFCFA(declaredTotal)}</span>
+                    </>
+                  ) : null}
+                </p>
+                {declaredLines.length > 0 ? (
+                  <>
+                    <ul className="mt-1 space-y-0.5 text-[12px] text-zinc-700 dark:text-zinc-200">
+                      {declaredLines.map((line, lineIndex) => (
+                        <li key={`${line.name}-${lineIndex}`} className="flex justify-between gap-2">
+                          <span>
+                            {line.name} × {line.quantity}
+                          </span>
+                          <span className="font-semibold tabular-nums">
+                            {formatFCFA(line.subtotal)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    {declaredOrder &&
+                      (Number(declaredOrder.collection_fee_xof) > 0 ||
+                        Number(declaredOrder.delivery_fee_xof) > 0 ||
+                        Number(declaredOrder.discount_xof) > 0) && (
+                        <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                          dont ramassage {formatFCFA(Number(declaredOrder.collection_fee_xof))} ·
+                          livraison {formatFCFA(Number(declaredOrder.delivery_fee_xof))}
+                          {Number(declaredOrder.discount_xof) > 0
+                            ? ` − remise fidélité ${formatFCFA(Number(declaredOrder.discount_xof))}`
+                            : ''}
+                        </p>
+                      )}
+                  </>
+                ) : (
+                  <p className="mt-1 text-[12px] text-zinc-600 dark:text-zinc-300">
+                    {request.declared_lines_count !== null
+                      ? `${request.declared_lines_count} prestation(s) déclarée(s)`
+                      : 'Articles déclarés par le client'}
+                    {declaredTotal !== null && declaredTotal !== undefined
+                      ? ` · total déclaré ${formatFCFA(declaredTotal)}`
+                      : ''}
+                  </p>
+                )}
+              </div>
             )}
 
             {request.status === 'pending' && (

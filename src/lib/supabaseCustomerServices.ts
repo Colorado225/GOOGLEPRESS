@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database, Tables } from './database.types';
+import type { Database, Json, Tables } from './database.types';
 import { supabase } from './supabase';
+import type { CreateRemoteOrderLineInput } from './supabaseOrders';
 import {
   appendExactPositionToAddress,
   normalizeGeoPoint,
@@ -150,6 +151,145 @@ export async function createMyPickupRequest(
   const normalized = normalizePickupRequest(data);
   if (!normalized) throw new Error('La demande renvoyée par Supabase est invalide.');
   return normalized;
+}
+
+export interface CreateMyPickupWithOrderInput extends CreateMyPickupRequestInput {
+  /** Vêtements/prestations déclarés pour le ramassage (prix lus côté serveur). */
+  lines: CreateRemoteOrderLineInput[];
+  /** Date et heure de retour souhaitées (le jour du ramassage ou plus tard). */
+  promisedAt: string;
+  deliveryDate: string;
+  deliveryTimeSlot: LogisticsTimeSlot;
+}
+
+/**
+ * Ramassage avec vêtements déclarés : commande chiffrée par le serveur et
+ * demande liée, créées dans une seule transaction (`create_my_pickup_with_order`,
+ * migration 20261030200000). Aucun prix n'est accepté du navigateur : le
+ * total figé (`declared_total_xof`) est celui de la commande serveur.
+ *
+ * Pas de repli silencieux : si la RPC n'est pas encore déployée sur cet
+ * environnement, l'erreur est explicite et la sélection du client est
+ * conservée (aucune demande sans commande n'est envoyée à sa place).
+ */
+export async function createMyPickupWithOrder(
+  input: CreateMyPickupWithOrderInput,
+  client?: Client | null
+): Promise<RemotePickupRequest> {
+  const resolved = requireSupabaseClient(client);
+  const idempotencyKey = input.idempotencyKey?.trim() ?? '';
+  if (idempotencyKey.length < 8 || idempotencyKey.length > 120) {
+    throw new Error('Clé d’idempotence requise (8 à 120 caractères).');
+  }
+  if (!input.lines || input.lines.length === 0) {
+    throw new Error('Sélectionnez au moins un vêtement pour le ramassage.');
+  }
+
+  const location = normalizePickupLocation(input.location ?? null);
+  const lines = input.lines.map((line) => ({
+    catalogItemId: line.catalogItemId ?? null,
+    legacyKey: line.legacyKey ?? null,
+    quantity: line.quantity,
+    color: line.color?.trim() || null,
+    serviceType: line.serviceType?.trim() || null,
+    isExpress: line.isExpress ?? null,
+  })) as unknown as Json;
+
+  const { data, error } = await resolved.rpc(
+    'create_my_pickup_with_order',
+    {
+      p_shop_id: input.shopId,
+      p_customer_id: input.customerId,
+      p_lines: lines,
+      p_promised_at: input.promisedAt,
+      p_delivery_date: input.deliveryDate,
+      p_delivery_time_slot: input.deliveryTimeSlot,
+      p_address: input.address.trim(),
+      p_address_details: input.addressDetails?.trim() || null,
+      p_requested_date: input.requestedDate,
+      p_requested_time_slot: input.requestedTimeSlot,
+      p_estimated_bags: input.estimatedBags ?? null,
+      p_instructions: input.instructions?.trim() || null,
+      p_idempotency_key: idempotencyKey,
+      p_location_latitude: location?.latitude ?? null,
+      p_location_longitude: location?.longitude ?? null,
+      p_location_accuracy_m: location?.accuracyM ?? null,
+      p_location_source: location?.source ?? null,
+      p_location_recorded_at: location?.capturedAt ?? null,
+    } as never,
+  ) as unknown as {
+    data: Tables<'pickup_requests'> | null;
+    error: { code?: string; message: string } | null;
+  };
+
+  if (error) {
+    if (isMissingRpcFunctionError(error)) {
+      throw new Error(
+        'Le ramassage avec déclaration de vêtements n’est pas encore activé pour cette agence. Votre sélection est conservée : réessayez plus tard ou contactez le pressing.',
+      );
+    }
+    throw new Error(error.message);
+  }
+  if (!data) throw new Error('La demande de ramassage n’a renvoyé aucun résultat.');
+  const normalized = normalizePickupRequest(data);
+  if (!normalized) throw new Error('La demande renvoyée par Supabase est invalide.');
+  if (!normalized.declared_order_id) {
+    throw new Error('La commande déclarée n’a pas été liée à la demande. Contactez le pressing.');
+  }
+  return normalized;
+}
+
+export type PickupTimelineStepId = 'sent' | 'confirmed' | 'preparing' | 'ready';
+
+export interface PickupTimelineStep {
+  id: PickupTimelineStepId;
+  label: string;
+  state: 'done' | 'current' | 'upcoming';
+}
+
+const ORDER_STATUS_RANK: Record<string, number> = {
+  received: 1,
+  washing: 2,
+  ironing: 3,
+  ready: 4,
+  delivered: 5,
+};
+
+/**
+ * Frise de suivi d'une demande de ramassage côté client, dérivée du statut
+ * de la demande et de celui de la commande déclarée liée (lu sous RLS).
+ * La commande est créée « réceptionnée » dès l'envoi ; sa progression
+ * (lavage, prête, livrée) fait avancer les dernières étapes. Aucune étape
+ * n'est inventée : sans commande liée, le suivi s'arrête à la confirmation.
+ */
+export function getPickupTimelineSteps(
+  request: Pick<RemotePickupRequest, 'status'>,
+  orderStatus?: string | null,
+): PickupTimelineStep[] {
+  const terminal = request.status === 'rejected' || request.status === 'cancelled';
+  const rank = orderStatus ? ORDER_STATUS_RANK[orderStatus] ?? 0 : 0;
+  const done: Record<PickupTimelineStepId, boolean> = {
+    sent: true,
+    confirmed: request.status === 'confirmed' || request.status === 'converted',
+    preparing: rank >= 2,
+    ready: rank >= 4,
+  };
+  const labels: Record<PickupTimelineStepId, string> = {
+    sent: 'Demande envoyée',
+    confirmed: 'Confirmée par le pressing',
+    preparing: 'Linge récupéré · en préparation',
+    ready: 'Prêt / livré',
+  };
+  const ids: PickupTimelineStepId[] = ['sent', 'confirmed', 'preparing', 'ready'];
+  let currentAssigned = false;
+  return ids.map((id) => {
+    if (done[id]) return { id, label: labels[id], state: 'done' as const };
+    if (!terminal && !currentAssigned) {
+      currentAssigned = true;
+      return { id, label: labels[id], state: 'current' as const };
+    }
+    return { id, label: labels[id], state: 'upcoming' as const };
+  });
 }
 
 /** Demandes du client connecté (RLS : ses seules fiches liées). */
