@@ -2,7 +2,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from './database.types';
 import { supabase } from './supabase';
 import { buildBlanchisserieCatalogEntries } from './blanchisserie';
-import { getGarmentById, getGarmentCatalog } from './garmentCatalog';
+import {
+  bundledGarmentImageForLegacyKey,
+  getGarmentById,
+  getGarmentCatalog,
+} from './garmentCatalog';
 import { buildPressingCatalogEntries } from './pressing';
 import type { ShopSettings } from '../types';
 
@@ -257,7 +261,11 @@ export async function listMyServiceCatalog(
       unitPriceXof: readNumber(raw, 'unit_price_xof'),
       unitLabel: readNullableString(raw, 'unit_label'),
       description: readNullableString(raw, 'description'),
-      imageUrl: readNullableString(raw, 'image_url'),
+      // Repli : photo embarquée du vêtement standard tant que la base n'en a pas.
+      imageUrl:
+        readNullableString(raw, 'image_url') ??
+        bundledGarmentImageForLegacyKey(readNullableString(raw, 'legacy_key')) ??
+        null,
       sortOrder: readNumber(raw, 'sort_order'),
     };
   });
