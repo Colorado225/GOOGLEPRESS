@@ -103,9 +103,13 @@ export const ClientsPage: React.FC = () => {
       const [rows, pendingCount] = await Promise.all([
         listCustomerLinkRequests({
           status: requestStatusFilter,
+          organizationId: workspaceScope.organizationId,
           shopId: scopedShopId,
         }),
-        countPendingCustomerLinkRequests({ shopId: scopedShopId }),
+        countPendingCustomerLinkRequests({
+          organizationId: workspaceScope.organizationId,
+          shopId: scopedShopId,
+        }),
       ]);
       setLinkRequests(rows);
       setPendingRequestCount(pendingCount);
@@ -118,7 +122,7 @@ export const ClientsPage: React.FC = () => {
     } finally {
       setRequestsLoading(false);
     }
-  }, [canManageRequests, requestStatusFilter, scopedShopId]);
+  }, [canManageRequests, requestStatusFilter, scopedShopId, workspaceScope.organizationId]);
 
   useEffect(() => {
     void refreshLinkRequests();

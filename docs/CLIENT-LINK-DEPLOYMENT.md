@@ -4,7 +4,7 @@ Ce guide couvre la mise en service sur un environnement **staging** (puis produc
 
 ## 1. Migrations SQL à appliquer (dans cet ordre strict)
 
-Ne modifier aucune migration déjà appliquée (`20261028*`, `20261029*`). Appliquer uniquement les deux migrations additives suivantes :
+Ne modifier aucune migration déjà appliquée (`20261028*`, `20261029*`). Appliquer uniquement les quatre migrations additives suivantes :
 
 1. `supabase/migrations/20261030120000_customer_link_requests.sql`
    - Table `public.customer_link_requests`, contraintes E.164, unicité d'une demande `pending` par `(organization_id, user_id)`, index et clés étrangères composites.
@@ -14,6 +14,12 @@ Ne modifier aucune migration déjà appliquée (`20261028*`, `20261029*`). Appli
    - Déclencheur `AFTER INSERT` sur `public.notification_outbox` (portée `aggregate_type = 'customer_link_request'`) qui alimente de façon idempotente `public.notification_deliveries` sur le canal `in_app`.
    - Si le canal `push` est demandé, il reste honnêtement à l'état `pending` avec `error_code = 'external_worker_not_configured'` tant qu'aucun worker externe n'est branché.
    - RPC client : `list_my_customer_notifications`, `mark_customer_notification_read`, `mark_all_customer_notifications_read`.
+3. `supabase/migrations/20261030140000_customer_link_snapshot_crm_sync.sql`
+   - Miroir serveur des fiches clients du POS : l'ERP persiste ses clients dans `workspace_snapshots.data -> 'customers'` (identifiant local, téléphone affiché), alors que la vérification lit la table normalisée `public.customers`. Un déclencheur `AFTER INSERT/UPDATE` sur `workspace_snapshots` (actif uniquement quand la section `customers` change) projette chaque fiche dans `public.customers` avec le numéro normalisé E.164 **calculé côté serveur** (`private.normalize_snapshot_phone_e164`, réplique de `normalizePhoneToE164`). Clé stable `(organization_id, legacy_id)` ; une fiche inexploitable est ignorée sans jamais bloquer la sauvegarde métier. Rattrapage unique des instantanés existants à l'application de la migration.
+4. `supabase/migrations/20261030150000_customer_link_agency_scope.sql`
+   - `list_active_customer_links` et `revoke_customer_link` bornés par agence pour les gérants : un `shop_manager` ne voit/révoque que les liaisons dont la demande approuvée correspondante relève de son agence ; le propriétaire conserve le périmètre organisation complet ; une liaison héritée sans demande approuvée retrouvée reste réservée au propriétaire.
+
+> **État vérifié en lecture seule le 2027-01-01** sur le projet Supabase `GOOGLEPRESS` : les migrations `20261030*` n'y sont **pas encore appliquées** (historique arrêté à `20261029210000`), aucune agence n'a de `public_slug` configuré et la table `public.customers` est vide (les clients réels vivent dans l'instantané d'agence, donc couverts par le rattrapage de la migration 3). Aucune migration n'a été déployée en production dans le cadre de cette implémentation : l'application reste conditionnée à une autorisation explicite.
 
 ```bash
 # Exemple avec Supabase CLI sur un projet staging lié :
@@ -33,7 +39,7 @@ supabase db push
 | Commande | Prérequis | Rôle |
 | --- | --- | --- |
 | `npm run gen:supabase-types` | Local | Régénère `src/lib/database.types.ts` depuis les migrations |
-| `npm run test:phase0` | Local (PGlite) | Valide schéma, RLS, isolation multi-tenant, E.164 exact et notifications `in_app` |
+| `npm run test:phase0` | Local (PGlite) | Valide schéma, RLS, isolation multi-tenant, E.164 exact, notifications `in_app`, miroir CRM depuis l'instantané et périmètre agence des gérants |
 | `npm run test:unit` | Local (Vitest) | Valide helpers, normalisation E.164, slug, URL d'invitation et libellés |
 | `npm run lint` | Local (`tsc --noEmit`) | Contrôle TypeScript strict |
 | `npm run build` | Local (Vite) | Build de production |
@@ -42,7 +48,7 @@ supabase db push
 
 ## 4. Procédure de validation manuelle (staging)
 
-1. **Parcours QR client** : scanner ou ouvrir `/client/inscription?pressing=<slug>`, créer un compte client avec un numéro ivoirien connu du CRM, puis confirmer qu'aucune liaison active ni commande n'apparaît avant validation humaine.
+1. **Parcours QR client** : scanner ou ouvrir `/client/inscription?pressing=<slug>`, créer un compte client avec un numéro ivoirien connu du CRM (fiche créée dans l'ERP POS : elle doit apparaître dans `public.customers` avec son `phone_e164` normalisé après la sauvegarde de la section Clients), puis confirmer qu'aucune liaison active ni commande n'apparaît avant validation humaine.
 2. **Demande explicite & idempotence** : soumettre une demande dans `/client`, cliquer deux fois rapidement ; vérifier qu'une seule ligne `pending` existe dans `customer_link_requests`.
 3. **Isolation multi-agences & rôles** :
    - Propriétaire (`organization_owner`) : voit les demandes de toutes les agences de son organisation et peut configurer le `public_slug`.

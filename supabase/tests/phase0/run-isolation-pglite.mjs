@@ -2602,6 +2602,26 @@ try {
     );
     assert.ok(activeLinks.rows[0].rows.some((l) => l.id === approvedLinkA1Id));
 
+    // Périmètre agence des gérants : la liaison approuvée via A1 est visible
+    // par le gérant A1, mais jamais par le gérant A2 (même organisation).
+    const managerA1Links = await queryAs(
+      linkTestIds.managerA1,
+      `select public.list_active_customer_links('${linkTestIds.orgA}') as rows`
+    );
+    assert.ok(managerA1Links.rows[0].rows.some((l) => l.id === approvedLinkA1Id));
+    const managerA2Links = await queryAs(
+      linkTestIds.managerA2,
+      `select public.list_active_customer_links('${linkTestIds.orgA}') as rows`
+    );
+    assert.ok(!managerA2Links.rows[0].rows.some((l) => l.id === approvedLinkA1Id));
+
+    await expectFailure('un gérant A2 ne peut pas révoquer une liaison créée via A1', async () => {
+      await queryAs(
+        linkTestIds.managerA2,
+        `select public.revoke_customer_link('${approvedLinkA1Id}')`
+      );
+    }, /introuvable ou inaccessible/i);
+
     await expectFailure('un client ne peut pas révoquer sa liaison via revoke_customer_link', async () => {
       await queryAs(
         linkTestIds.clientPending1,
@@ -2745,6 +2765,137 @@ try {
     );
     const approvedReq = c1Reqs.rows[0].rows.find((r) => r.id === reqA1Id);
     assert.equal(approvedReq.notification_status, 'read');
+  });
+
+  // -- Miroir CRM depuis l'instantané d'agence (migration 20261030140000) --
+  // Les fiches du POS vivent dans `workspace_snapshots.data->'customers'`
+  // (identifiant local texte, téléphone affiché). Le déclencheur doit les
+  // projeter dans `public.customers` avec le numéro normalisé côté serveur,
+  // afin que la recherche de candidats et l'approbation fonctionnent sur
+  // les fiches réellement saisies au comptoir.
+  const clientMirrorId = '00000000-0000-4000-8000-000000000516';
+  const currentSnapshotVersion = async () => {
+    const snap = await db.query(
+      'select version from public.workspace_snapshots where shop_id = $1',
+      [linkTestIds.shopA1]
+    );
+    return snap.rows[0]?.version ?? 0;
+  };
+  const saveSnapshotCustomers = async (customers) => {
+    const saved = await queryAs(
+      users.ownerA,
+      `select public.save_workspace_snapshot($1, $2::jsonb, $3) as save`,
+      [
+        linkTestIds.shopA1,
+        JSON.stringify({ customers }),
+        await currentSnapshotVersion(),
+      ]
+    );
+    return saved.rows[0].save;
+  };
+
+  await check('le miroir projette la fiche POS dans customers avec le E.164 normalisé serveur', async () => {
+    await db.query(`
+      insert into auth.users (id, email, phone, raw_user_meta_data) values
+        ('${clientMirrorId}', 'client-miroir@example.test', '+2250700000999', '{"full_name":"Client Miroir","phone_e164":"+2250700000999"}'::jsonb)
+    `);
+
+    await saveSnapshotCustomers([
+      {
+        id: 'cust-miroir-1',
+        name: 'Client Miroir',
+        phone: '07 00 00 09 98',
+        address: 'Cocody',
+        depositsCount: 2,
+        balance: 1000,
+        loyaltyDiscountPercent: 0,
+        isVip: false,
+      },
+      {
+        id: 'cust-miroir-2',
+        name: 'Client International',
+        phone: '+225 07 00 00 09 97',
+        address: 'Plateau',
+        depositsCount: 5,
+        balance: 2500,
+        loyaltyDiscountPercent: 10,
+        isVip: true,
+      },
+    ]);
+
+    const mirrored = await db.query(
+      `select legacy_id, full_name, phone_e164, deposits_count, balance_xof, is_vip
+         from public.customers
+        where organization_id = $1 and legacy_id in ('cust-miroir-1', 'cust-miroir-2')
+        order by legacy_id`,
+      [linkTestIds.orgA]
+    );
+    assert.equal(mirrored.rows.length, 2);
+    assert.equal(mirrored.rows[0].phone_e164, '+2250700000998');
+    assert.equal(mirrored.rows[0].deposits_count, 2);
+    assert.equal(mirrored.rows[1].phone_e164, '+2250700000997');
+    assert.equal(mirrored.rows[1].is_vip, true);
+
+    // Correction du numéro au comptoir : la même fiche locale met à jour la
+    // même ligne normalisée (clé legacy stable), sans doublon.
+    await saveSnapshotCustomers([
+      {
+        id: 'cust-miroir-1',
+        name: 'Client Miroir',
+        phone: '07 00 00 09 99',
+        address: 'Cocody',
+        depositsCount: 3,
+        balance: 1500,
+        loyaltyDiscountPercent: 5,
+        isVip: true,
+      },
+    ]);
+    const updated = await db.query(
+      `select count(*)::int as c, max(phone_e164) as phone_e164, max(deposits_count)::int as deposits_count
+         from public.customers
+        where organization_id = $1 and legacy_id = 'cust-miroir-1'`,
+      [linkTestIds.orgA]
+    );
+    assert.equal(updated.rows[0].c, 1);
+    assert.equal(updated.rows[0].phone_e164, '+2250700000999');
+    assert.equal(updated.rows[0].deposits_count, 3);
+  });
+
+  await check('parcours complet : demande sur fiche issue du miroir CRM, candidat exact puis approbation du gérant A1', async () => {
+    const submitted = await queryAs(
+      clientMirrorId,
+      `select public.submit_customer_link_request('alpha-cocody-fictif') as res`
+    );
+    const mirrorRequestId = submitted.rows[0].res.id;
+    assert.equal(submitted.rows[0].res.status, 'pending');
+
+    const candidates = await queryAs(
+      linkTestIds.managerA1,
+      `select public.list_customer_link_candidates('${mirrorRequestId}', 'Client Miroir') as rows`
+    );
+    const candidate = candidates.rows[0].rows.find((c) => c.full_name === 'Client Miroir');
+    assert.ok(candidate, 'la fiche POS issue du miroir doit apparaître parmi les candidats');
+    assert.equal(candidate.exact_phone_match, true);
+
+    const approved = await queryAs(
+      linkTestIds.managerA1,
+      `select public.approve_customer_link_request('${mirrorRequestId}', '${candidate.id}', 'in_person', true) as res`
+    );
+    assert.equal(approved.rows[0].res.status, 'approved');
+    assert.equal(approved.rows[0].res.verified_phone_e164, '+2250700000999');
+
+    // Le gérant A2 ne peut pas révoquer cette liaison A1 ; le gérant A1 le peut.
+    await expectFailure('un gérant A2 ne peut pas révoquer la liaison créée via le miroir de A1', async () => {
+      await queryAs(
+        linkTestIds.managerA2,
+        `select public.revoke_customer_link('${approved.rows[0].res.link_id}')`
+      );
+    }, /introuvable ou inaccessible/i);
+    const revokedByManager = await queryAs(
+      linkTestIds.managerA1,
+      `select public.revoke_customer_link('${approved.rows[0].res.link_id}') as res`
+    );
+    assert.equal(revokedByManager.rows[0].res.status, 'revoked');
   });
 
   console.log(`\nPhase 0 PGlite : ${passed} vérifications réussies.`);

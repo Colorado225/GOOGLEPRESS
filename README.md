@@ -48,7 +48,12 @@ clôture journalière Z.
   commandes distantes et leur historique client. L’inscription publique est
   ouverte sur Pressing_Pro depuis le 28 octobre 2026, avec confirmation
   e-mail exigée ; aucun accès aux commandes n’est accordé par la seule
-  création d’un compte.
+  création d’un compte. Le rattachement est **explicite** : le client
+  identifie son pressing (lien/QR `?pressing=<public_slug>` ou saisie dans
+  son espace), envoie une demande persistée en base, puis un propriétaire ou
+  le gérant de l’agence vérifie humainement l’identité et l’égalité exacte
+  du numéro E.164 avant que la liaison ne donne accès aux commandes — voir
+  [`docs/RATTACHEMENT-CLIENT-MISE-EN-OEUVRE.md`](docs/RATTACHEMENT-CLIENT-MISE-EN-OEUVRE.md).
 - **Personnel & présences** — registre des employés (postes, téléphone,
   salaire facultatif), activation/désactivation sans suppression, saisie
   des présences (présent, retard, absent, congé) par employé et par jour.
