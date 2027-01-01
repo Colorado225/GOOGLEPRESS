@@ -107,6 +107,7 @@ import { DailyClosingModal } from './components/modals/DailyClosingModal';
 import { NewCustomerModal } from './components/pos/NewCustomerModal';
 import { KeyboardShortcutsModal } from './components/modals/KeyboardShortcutsModal';
 import { ToastNotification } from './components/common/ToastNotification';
+import { PickupRequestNotifier } from './components/logistics/PickupRequestNotifier';
 import { MainLayoutHeader } from './components/layout/MainLayoutHeader';
 import { MobileBottomNav } from './components/layout/MobileBottomNav';
 import { PlatformAnnouncement } from './components/layout/PlatformAnnouncement';
@@ -186,6 +187,7 @@ const MainLayout: React.FC = () => {
       {/* En-tête mobile compact (52 px) / bureau (60 px) */}
       <MainLayoutHeader />
       <PlatformAnnouncement />
+      <PickupRequestNotifier />
 
       {/* Conteneur principal mobile-first */}
       <div className="max-w-none w-full mx-auto flex-1 flex flex-col md:flex-row relative items-stretch">
