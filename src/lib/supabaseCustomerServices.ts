@@ -1,7 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Tables } from './database.types';
 import { supabase } from './supabase';
-import type { LogisticsTimeSlot } from '../types';
+import {
+  appendExactPositionToAddress,
+  normalizeGeoPoint,
+  normalizePickupLocation,
+} from './geo';
+import type { GeoPoint, LogisticsTimeSlot, PickupLocation } from '../types';
 
 type Client = SupabaseClient<Database>;
 
@@ -19,7 +24,39 @@ export interface CreateMyPickupRequestInput {
   estimatedBags?: number | null;
   instructions?: string | null;
   idempotencyKey?: string | null;
+  /**
+   * Position GPS ponctuelle du client (relevée après action explicite).
+   * Transmise dans les champs dédiés de la demande ; l'adresse texte
+   * reste indépendante. Absente = demande manuelle classique.
+   */
+  location?: PickupLocation | null;
 }
+
+/**
+ * Point GPS d'une demande reçue, prêt pour la tâche de tournée.
+ * `undefined` quand la demande n'a pas de coordonnées exploitables
+ * (ancienne demande, saisie manuelle, relevé incohérent) : la tournée
+ * retombe alors proprement sur l'adresse texte.
+ */
+export const pickupRequestGeoPoint = (
+  request: RemotePickupRequest,
+): GeoPoint | undefined =>
+  normalizeGeoPoint({
+    lat: request.location_latitude,
+    lng: request.location_longitude,
+    accuracyM: request.location_accuracy_m ?? undefined,
+    source: request.location_source === 'device' ? 'device' : 'manual',
+    recordedAt: request.location_recorded_at ?? '',
+  });
+
+/** La migration GPS n'est pas encore appliquée sur cet environnement. */
+const isMissingRpcFunctionError = (error: {
+  code?: string;
+  message?: string;
+} | null): boolean =>
+  !!error &&
+  (error.code === 'PGRST202' ||
+    /could not find the function|does not exist/i.test(error.message ?? ''));
 
 const TIME_SLOTS = new Set<string>([
   '08:00-10:00',
@@ -54,7 +91,15 @@ export async function createMyPickupRequest(
   client?: Client | null
 ): Promise<RemotePickupRequest> {
   const resolved = requireSupabaseClient(client);
-  const { data, error } = await resolved.rpc('create_my_pickup_request', {
+  // Les types générés ne décrivent que la surcharge étendue (14 paramètres,
+  // tous requis) : les deux appels passent donc par un cast d'argument local.
+  const callPickupRpc = (args: Record<string, unknown>) =>
+    resolved.rpc('create_my_pickup_request', args as never) as unknown as Promise<{
+      data: Tables<'pickup_requests'> | null;
+      error: { code?: string; message: string } | null;
+    }>;
+
+  const baseArgs: Record<string, unknown> = {
     p_shop_id: input.shopId,
     p_customer_id: input.customerId,
     p_address: input.address.trim(),
@@ -64,6 +109,41 @@ export async function createMyPickupRequest(
     p_estimated_bags: input.estimatedBags ?? null,
     p_instructions: input.instructions?.trim() || null,
     p_idempotency_key: input.idempotencyKey?.trim() || null,
+  };
+
+  const location = normalizePickupLocation(input.location ?? null);
+
+  if (location) {
+    const structured = await callPickupRpc({
+      ...baseArgs,
+      p_location_latitude: location.latitude,
+      p_location_longitude: location.longitude,
+      p_location_accuracy_m: location.accuracyM,
+      p_location_source: location.source,
+      p_location_recorded_at: location.capturedAt,
+    });
+    if (!structured.error && structured.data) {
+      const normalized = normalizePickupRequest(structured.data);
+      if (!normalized) throw new Error('La demande renvoyée par Supabase est invalide.');
+      return normalized;
+    }
+    if (structured.error && !isMissingRpcFunctionError(structured.error)) {
+      throw new Error(structured.error.message);
+    }
+    if (!structured.error && !structured.data) {
+      throw new Error('La demande de ramassage n’a renvoyé aucun résultat.');
+    }
+    // Fonction étendue introuvable : migration GPS pas encore appliquée sur
+    // cet environnement. Repli propre sur l'ancien format — les coordonnées
+    // sont alors collées à l'adresse texte, comme avant cette évolution —
+    // plutôt que de faire échouer la demande du client.
+  }
+
+  const { data, error } = await callPickupRpc({
+    ...baseArgs,
+    p_address: location
+      ? appendExactPositionToAddress(input.address, location.latitude, location.longitude)
+      : baseArgs.p_address,
   });
   if (error) throw new Error(error.message);
   if (!data) throw new Error('La demande de ramassage n’a renvoyé aucun résultat.');

@@ -4,8 +4,10 @@ import { isValidLatLng } from './geo';
 /**
  * Liens de navigation vers une adresse de tournée.
  *
- * Phase 0 du suivi GPS : aucune coordonnée n'est encore stockée, donc
- * l'itinéraire part de l'adresse en texte libre. On ouvre l'application de
+ * Le point GPS enregistré sur la tâche (position du client transmise avec
+ * sa demande de ramassage en ligne, ou point placé par l'équipe) est
+ * prioritaire ; à défaut, l'itinéraire part de l'adresse en texte libre.
+ * On ouvre l'application de
  * cartes du téléphone (Google Maps ou Waze) plutôt que d'intégrer une carte :
  * rien à télécharger, rien à payer, et le coursier retrouve ses habitudes.
  *

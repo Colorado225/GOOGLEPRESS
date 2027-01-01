@@ -70,6 +70,7 @@ const PRIVACY_SECTIONS: LegalSection[] = [
       'Compte utilisateur : nom complet, adresse e-mail, mot de passe (stocké de façon chiffrée par le service d’authentification, jamais en clair) et, si vous le renseignez, votre numéro de téléphone.',
       'Données d’exploitation : les informations que votre établissement saisit dans son espace — commandes, fiches clients de l’agence, paiements, stocks, dépenses et journaux d’activité associés.',
       'Données techniques : informations nécessaires au fonctionnement et à la sécurité du service (session de connexion, préférences d’affichage, journaux d’erreurs).',
+      'Localisation du client (optionnelle) : uniquement si vous touchez « Utiliser ma position exacte » lors d’une demande de ramassage, la position GPS de votre téléphone (coordonnées et précision du relevé) est transmise avec cette demande au pressing que vous avez choisi, afin que le coursier puisse retrouver votre domicile. Elle n’est jamais suivie en permanence, jamais transmise à un autre pressing, ni vendue. Lorsque le pressing ouvre l’itinéraire depuis cette position, les coordonnées sont communiquées à Google Maps : cet envoi relève alors de la politique de confidentialité de Google.',
     ],
   },
   {

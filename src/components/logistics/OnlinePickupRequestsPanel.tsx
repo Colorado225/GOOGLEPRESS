@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, CalendarDays, CheckCircle2, Loader2, RefreshCw, Truck, XCircle } from 'lucide-react';
+import { AlertCircle, CalendarDays, CheckCircle2, Loader2, MapPin, Navigation, RefreshCw, Truck, XCircle } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import {
   listShopPickupRequests,
+  pickupRequestGeoPoint,
   reviewShopPickupRequest,
   type PickupRequestReviewStatus,
   type RemotePickupRequest,
 } from '../../lib/supabaseCustomerServices';
+import { buildDeliveryItinerary } from '../../lib/deliveryRoute';
+import { formatCoordinates } from '../../lib/geo';
 import { supabase } from '../../lib/supabase';
 
 const STATUS_LABELS: Record<RemotePickupRequest['status'], string> = {
@@ -101,6 +104,9 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
             timeSlot: request.requested_time_slot,
             estimatedBags: request.estimated_bags ?? undefined,
             instructions: request.instructions ?? undefined,
+            // Le point GPS du client devient la destination de la tournée :
+          // l'itinéraire du coursier vise ce point, pas le texte libre.
+            destination: pickupRequestGeoPoint(request),
           });
           if (!created.ok) {
             showToast(created.error ?? 'Tournée de ramassage non créée.');
@@ -161,7 +167,16 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
       )}
 
       <ul className="mt-3 space-y-2.5">
-        {requests.map((request) => (
+        {requests.map((request) => {
+          const destination = pickupRequestGeoPoint(request);
+          const itinerary = destination
+            ? buildDeliveryItinerary({
+                address: request.address,
+                addressDetails: request.address_details ?? undefined,
+                destination,
+              })
+            : null;
+          return (
           <li
             key={request.id}
             className="rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 dark:border-zinc-700 dark:bg-zinc-800"
@@ -194,6 +209,36 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
               {request.address_details ? <span>({request.address_details})</span> : null}
               {request.estimated_bags ? <span>· {request.estimated_bags} sac(s)</span> : null}
             </p>
+            {destination ? (
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-semibold text-teal-800 dark:text-teal-300">
+                <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                Position GPS : {formatCoordinates(destination.lat, destination.lng)}
+                {destination.accuracyM !== undefined ? ` (± ${destination.accuracyM} m)` : ''}
+                <span className="font-normal opacity-80">
+                  {destination.source === 'device'
+                    ? '· GPS du téléphone du client'
+                    : '· point placé manuellement'}
+                  {` · relevée le ${new Date(destination.recordedAt).toLocaleDateString('fr-FR')}`}
+                </span>
+              </p>
+            ) : (
+              <p className="mt-1 text-[11.5px] text-zinc-400 dark:text-zinc-500">
+                Aucune position GPS — adresse texte uniquement
+              </p>
+            )}
+            {itinerary && (
+              <p className="mt-1.5">
+                <a
+                  href={itinerary.googleMaps}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-blue-300 bg-blue-50 px-2.5 py-1.5 text-[12px] font-bold text-blue-800 transition hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200 dark:hover:bg-blue-900"
+                >
+                  <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
+                  Ouvrir l’itinéraire (Google Maps)
+                </a>
+              </p>
+            )}
             {request.instructions && (
               <p className="mt-1 text-[12px] text-zinc-500 dark:text-zinc-400">
                 « {request.instructions} »
@@ -245,7 +290,8 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
               </div>
             )}
           </li>
-        ))}
+          );
+        })}
       </ul>
     </section>
   );

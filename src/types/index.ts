@@ -85,6 +85,23 @@ export interface GeoPoint {
   recordedAt: string;
 }
 
+/**
+ * Position GPS ponctuelle du client pour une demande de ramassage,
+ * stockée dans des champs dédiés (jamais fondue dans l'adresse texte).
+ * `device` = GPS du téléphone du client (action explicite), `manual` =
+ * point placé à la main. Toujours optionnelle : une demande sans GPS
+ * reste valide avec la seule adresse textuelle.
+ */
+export interface PickupLocation {
+  latitude: number;
+  longitude: number;
+  /** Précision annoncée par le capteur en mètres, ou null si inconnue. */
+  accuracyM: number | null;
+  source: 'device' | 'manual';
+  /** Horodatage du relevé (ISO), jamais une position mise en cache ancienne. */
+  capturedAt: string;
+}
+
 /** Réglages du suivi GPS des tournées (phase 1). */
 export interface DeliveryGpsSettings {
   /** Affiche la carte et les positions. */
@@ -184,6 +201,12 @@ export interface PickupTaskFormData {
   assignedEmployeeId?: string;
   estimatedBags?: number;
   instructions?: string;
+  /**
+   * Point GPS de destination éventuel (position du client transmise avec
+   * sa demande en ligne, ou point placé par l'équipe). Prioritaire sur
+   * l'adresse texte pour l'itinéraire Google Maps.
+   */
+  destination?: GeoPoint;
 }
 
 /** Champs modifiables d'une tournée non terminée (édition / reprogrammation). */

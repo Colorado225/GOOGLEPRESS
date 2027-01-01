@@ -260,8 +260,8 @@ ${renderRelationships(relationshipsByTable.get(table) ?? [])}
        and p.specific_name = r.specific_name
       where r.routine_schema = 'public'
         and r.routine_type = 'FUNCTION'
-      group by r.routine_name, r.data_type, r.type_udt_name
-      order by r.routine_name
+      group by r.routine_name, r.specific_name, r.data_type, r.type_udt_name
+      order by r.routine_name, r.specific_name
     `)
   ).rows;
 
@@ -286,7 +286,26 @@ ${renderRelationships(relationshipsByTable.get(table) ?? [])}
     return [];
   };
 
-  const functionBlocks = functionRows
+  // Surcharges PostgreSQL (même nom, signatures différentes) : sans ce tri,
+  // les paramètres des deux signatures se retrouveraient en double dans un
+  // seul Args (TS2300). On ne retient que la surcharge la plus complète —
+  // celle que le frontend appelle réellement.
+  const dedupedFunctionRows = [
+    ...functionRows
+      .reduce((byName, row) => {
+        const existing = byName.get(row.routine_name);
+        if (
+          !existing ||
+          parseFunctionArgs(row.args).length > parseFunctionArgs(existing.args).length
+        ) {
+          byName.set(row.routine_name, row);
+        }
+        return byName;
+      }, new Map())
+      .values(),
+  ].sort((a, b) => a.routine_name.localeCompare(b.routine_name));
+
+  const functionBlocks = dedupedFunctionRows
     .map((row) => {
       const args = parseFunctionArgs(row.args);
       const renderedArgs = args
@@ -354,7 +373,7 @@ export type Enums<T extends keyof Database["public"]["Enums"]> =
   await mkdir(dirname(outputPath), { recursive: true });
   await writeFile(outputPath, content, 'utf8');
   console.log(
-    `Types Supabase générés : ${tables.length} tables, ${columns.length} colonnes, ${functionRows.length} fonction(s), ${enums.size} enums → ${outputPath}`
+    `Types Supabase générés : ${tables.length} tables, ${columns.length} colonnes, ${dedupedFunctionRows.length} fonction(s), ${enums.size} enums → ${outputPath}`
   );
 } finally {
   await db.close();

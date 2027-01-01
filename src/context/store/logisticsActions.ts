@@ -208,6 +208,7 @@ export const createLogisticsActions = (deps: LogisticsActionsDeps): LogisticsAct
       setCustomers((prev) => [customer as Customer, ...prev]);
     }
 
+    const destination = normalizeGeoPoint(data.destination);
     const now = nowISODateTime();
     const task: LogisticsTask = {
       id: genId('log'),
@@ -225,6 +226,7 @@ export const createLogisticsActions = (deps: LogisticsActionsDeps): LogisticsAct
       fee: normalizeLogisticsFee(shopSettings.pickupFee),
       estimatedBags: sanitizeBags(data.estimatedBags),
       instructions: data.instructions?.trim() || undefined,
+      ...(destination ? { destination } : {}),
       createdAt: now,
       updatedAt: now,
     };
