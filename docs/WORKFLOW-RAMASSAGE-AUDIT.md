@@ -139,3 +139,29 @@ Comparaison entre `supabase_migrations.schema_migrations` (production, projet
 3. Ensuite seulement : rendre `startLogisticsTask`, `markLogisticsTaskArrived`, `completePickupTask`,
    `failLogisticsTask` et `assignLogisticsTask` asynchrones pour les missions serveur
    (identifiant uuid), et conserver le magasin local pour les missions créées à la main.
+
+## 9. Prérequis de la section 8 — état (branche `arena/3df364bf-googlepress`)
+
+| Prérequis | État | Preuve |
+|---|---|---|
+| 1. Synchronisation du personnel (`sync_employee_roster`, identifiant serveur stable) | Code et tests faits, **migration `20270102200000` non appliquée** | `supabase/tests/staff_sync/pgtest_roster.py` (9 cas passés, PostgreSQL local) |
+| 2. Invitation coursier liée à la fiche (`create_staff_invitation`, `accept_staff_invitation`) | Migration `20270102210000` écrite, **non appliquée** | `supabase/tests/staff_sync/pgtest_invite.py` (14 cas passés, PostgreSQL local) |
+| 3. Branchement frontend coursier (RPC asynchrones) | **Non fait** : attend l'application en production des prérequis 1 et 2 | — |
+
+### Point ouvert : envoi de l'e-mail d'invitation
+
+- Le dépôt ne contient aucun service d'envoi d'e-mails pour les invitations. L'inscription passe par la
+  confirmation de Supabase Auth ; aucun fournisseur transactionnel n'est configuré.
+- `create_staff_invitation` reçoit seulement l'empreinte du jeton. Le lien complet doit donc être envoyé par
+  un canal choisi : fonction Edge avec la clé de service (`auth.admin.inviteUserByEmail` ou e-mail direct),
+  ou copie manuelle du lien par le gérant. **Décision requise avant la phase frontend.**
+
+### Ordre de déploiement recommandé
+
+1. Appliquer `20270102200000_employee_roster_sync` (production, après validation).
+2. Déployer la synchronisation du personnel (`bb46fef`) et vérifier qu'elle réussit sur une boutique réelle.
+3. Appliquer `20270102210000_courier_invitation_accept`, puis inviter un coursier.
+4. Appliquer `20270102100000_courier_pickup_transitions`.
+5. Brancher le frontend coursier (prérequis 3).
+
+Ne pas fusionner le frontend coursier avant l'étape 4.
