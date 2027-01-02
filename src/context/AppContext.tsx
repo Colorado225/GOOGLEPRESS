@@ -22,6 +22,8 @@ import { createCustomerActions } from './store/customerActions';
 import { createOrderActions } from './store/orderActions';
 import { createStorageActions } from './store/storageActions';
 import { createLogisticsActions } from './store/logisticsActions';
+import { useServerPickupTasks } from './store/logisticsSync';
+import { isLiveWorkspace } from '../lib/workspaceScope';
 import { createOrderFlowActions } from './store/orderFlow';
 import { useKeyboardShortcuts } from './store/keyboardShortcuts';
 
@@ -100,6 +102,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addEmployee,
     updateEmployee,
     setEmployeeStatus,
+    markEmployeeRemote,
     upsertAttendance,
     removeAttendance,
   } = useEmployeesStore({ storageKey, seedList, effectivePlanId, notify });
@@ -140,6 +143,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   } = useOrdersStore({ storageKey, seedList, liveWorkspace });
   const { logisticsTasks, setLogisticsTasks, courierPositions, setCourierPositions } =
     useLogisticsStore({ storageKey, liveWorkspace });
+  // Ramassages serveur (lecture filtrée par la RLS, temps réel) : personnel et coursier.
+  useServerPickupTasks({
+    shopId: liveWorkspace && isLiveWorkspace(workspace) ? workspace.shopId ?? null : null,
+    enabled: liveWorkspace,
+    setLogisticsTasks,
+    onError: (message) => notify(`Tournées non synchronisées : ${message}`),
+  });
   const {
     storageLocations,
     setStorageLocations,
@@ -550,6 +560,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addEmployee,
     updateEmployee,
     setEmployeeStatus,
+    markEmployeeRemote,
     upsertAttendance,
     removeAttendance,
     products,

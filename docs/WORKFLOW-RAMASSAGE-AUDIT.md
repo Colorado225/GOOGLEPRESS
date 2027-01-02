@@ -111,3 +111,65 @@ Comparaison entre `supabase_migrations.schema_migrations` (production, projet
 - « Proposer un autre créneau » n'est pas implémenté ; le statut `needs_info` n'a pas encore de bouton.
 - Le client local créé en cas de correspondance absente reste un doublon du client serveur
   (comportement antérieur, non modifié).
+
+## 8. Phases 3-4 — transitions du coursier (branche `arena/3df364bf-googlepress`)
+
+- Migration `supabase/migrations/20270102100000_courier_pickup_transitions.sql` : **non appliquée**.
+  Ajoute `logistics_tasks.arrived_at` et les RPC `assign_pickup_task`, `courier_start_pickup`,
+  `courier_mark_pickup_arrived`, `courier_complete_pickup`, `courier_fail_pickup`.
+  Chaque RPC verrouille la mission, vérifie l'autorisation (personnel de la boutique, ou coursier
+  assigné via `memberships.employee_id`), contrôle la transition, et trace dans `audit_log`.
+- Testé sur PostgreSQL local : `supabase/tests/pickup_acceptance/run_courier_local.py`.
+  Tous les cas attendus passent (voir les résultats de la session).
+
+### Blocage constaté : aucun personnel côté serveur
+
+- Production au 2027-01-02 : `employees` = 0 ligne, `memberships` avec rôle `courier` = 0,
+  `logistics_tasks` = 0.
+- Le frontend n'écrit jamais dans `employees` (le personnel vit dans le magasin local).
+- Conséquence : `assign_pickup_task` refuserait tout coursier, et les RPC de départ, de collecte et
+  d'incident seraient inutilisables. **Brancher le frontend maintenant casserait les actions
+  coursier actuelles.** Le frontend n'a donc pas été modifié.
+
+### Prérequis avant de brancher le frontend
+
+1. Synchronisation du personnel local vers `employees` (identifiants serveur stables, pas seulement
+   locaux), avec statut actif/inactif.
+2. Création ou invitation des comptes coursiers, liés à leur fiche via `memberships.employee_id`.
+3. Ensuite seulement : rendre `startLogisticsTask`, `markLogisticsTaskArrived`, `completePickupTask`,
+   `failLogisticsTask` et `assignLogisticsTask` asynchrones pour les missions serveur
+   (identifiant uuid), et conserver le magasin local pour les missions créées à la main.
+
+## 9. Prérequis de la section 8 — état (branche `arena/3df364bf-googlepress`)
+
+| Prérequis | État | Preuve |
+|---|---|---|
+| 1. Synchronisation du personnel (`sync_employee_roster`) | **Appliquée en production** (`20270102045346 staff_roster_sync`). Frontend prêt, non fusionné | `supabase/tests/staff_sync/pgtest_roster.py` (9 cas, PostgreSQL local) |
+| 2. Invitation coursier (`create_staff_invitation`, `accept_staff_invitation`) | **Appliquée en production** (`20270102045359 courier_invitation_accept`). Envoi de l'e-mail : non décidé | `supabase/tests/staff_sync/pgtest_invite.py` (14 cas, PostgreSQL local) |
+| 3. Transitions coursier (`assign_pickup_task`, `courier_*`) | **Appliquée en production** (`20270102045415 courier_pickup_transitions`) | `supabase/tests/pickup_acceptance/run_courier_local.py` |
+| 4. Branchement frontend coursier (RPC asynchrones) | **Fait sur la branche, non fusionné** : lecture serveur (RLS), temps réel, départ/arrivée/collecte/incident/affectation via RPC ; annulation et reprogrammation des ramassages serveur refusées tant qu'elles n'ont pas de RPC | `tests/unit/logisticsServerActions.test.ts`, `tests/unit/supabaseLogisticsActions.test.ts` |
+
+Vérifications en production après application (projet `waalxvtncxcpbyozhhhp`) : 32 migrations
+enregistrées ; les 9 fonctions présentes ; aucune exécution par `anon` ; `employees` = 0,
+`logistics_tasks` = 0, `invitations` = 0 (aucune donnée écrite).
+
+### Point ouvert : envoi de l'e-mail d'invitation
+
+- Le dépôt ne contient aucun service d'envoi d'e-mails pour les invitations. L'inscription passe par la
+  confirmation de Supabase Auth ; aucun fournisseur transactionnel n'est configuré.
+- `create_staff_invitation` reçoit seulement l'empreinte du jeton. Le lien complet doit donc être envoyé par
+  un canal choisi : fonction Edge avec la clé de service (`auth.admin.inviteUserByEmail` ou e-mail direct),
+  ou copie manuelle du lien par le gérant. **Décision requise avant d'inviter un coursier.**
+
+### Reste avant fusion
+
+- Test de bout en bout avec un vrai compte coursier et un vrai compte gérant sur une boutique réelle (non réalisé : aucun compte de test disponible dans l'environnement).
+- Migration `20270102300000_pickup_staff_actions` (reprogrammation et annulation par le personnel) : **écrite et testée localement, NON appliquée en production**. Tests : `supabase/tests/pickup_staff_actions/pgtest_pickup_staff.py`. Elle doit être appliquée après `20270102100000` (production) avant de fusionner le frontend.
+- Envoi de l'e-mail d'invitation (décision ouverte).
+
+### Ancienne prochaine étape (réalisée sur la branche)
+
+Brancher le frontend coursier (prérequis 4) : rendre `startLogisticsTask`, `markLogisticsTaskArrived`,
+`completePickupTask`, `failLogisticsTask` et `assignLogisticsTask` asynchrones pour les missions serveur.
+Tant que la production n'a ni personnel ni coursier liés, ce branchement ne change rien pour les utilisateurs
+actuels ; il doit néanmoins être fusionné seulement après le premier test de bout en bout sur une boutique réelle.

@@ -17,3 +17,10 @@ demande d'information puis acceptation ; refus définitif ; accès sans session 
 
 Limite : le schéma de substitution ne reproduit pas la RLS de production ni le
 trigger de notification réel (remplacé par une table de contrôle).
+
+## Transitions du coursier (`run_courier_local.py`)
+
+Applique les deux migrations (acceptation puis transitions) sur le schéma de substitution,
+avec `stub_courier.sql` (employés, coursiers liés, colonnes de mission). Vérifie : assignation
+(employé actif et de la même boutique seulement), départ, arrivée, collecte, incident,
+idempotence, motifs invalides, accès sans session et isolation entre coursiers.

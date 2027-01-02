@@ -996,6 +996,7 @@ export type Database = {
           "created_by": string | null;
           "created_at": string;
           "updated_at": string;
+          "arrived_at": string | null;
         };
         Insert: {
           "id"?: string;
@@ -1028,6 +1029,7 @@ export type Database = {
           "created_by"?: string | null;
           "created_at"?: string;
           "updated_at"?: string;
+          "arrived_at"?: string | null;
         };
         Update: {
           "id"?: string;
@@ -1060,6 +1062,7 @@ export type Database = {
           "created_by"?: string | null;
           "created_at"?: string;
           "updated_at"?: string;
+          "arrived_at"?: string | null;
         };
         Relationships: [
           {
@@ -1879,6 +1882,42 @@ export type Database = {
             referencedColumns: ["user_id"];
           }
         ];
+      };
+      "pickup_intakes": {
+        Row: {
+          id: string;
+          organization_id: string;
+          shop_id: string;
+          task_id: string;
+          collected_bags: number | null;
+          counted_bags: number;
+          anomaly_note: string | null;
+          received_by: string;
+          received_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          shop_id: string;
+          task_id: string;
+          collected_bags?: number | null;
+          counted_bags: number;
+          anomaly_note?: string | null;
+          received_by: string;
+          received_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          shop_id?: string;
+          task_id?: string;
+          collected_bags?: number | null;
+          counted_bags?: number;
+          anomaly_note?: string | null;
+          received_by?: string;
+          received_at?: string;
+        };
+        Relationships: [];
       };
       "pickup_requests": {
         Row: {
@@ -3611,6 +3650,12 @@ export type Database = {
         };
         Returns: Json;
       };
+      "accept_staff_invitation": {
+        Args: {
+          "p_token_hash": string;
+        };
+        Returns: Json;
+      };
       "admin_add_support_note": {
         Args: {
           "p_organization_id": string;
@@ -3788,6 +3833,15 @@ export type Database = {
         };
         Returns: Database["public"]["Tables"]["orders"]["Row"];
       };
+      "create_staff_invitation": {
+        Args: {
+          "p_shop_id": string;
+          "p_employee_id": string;
+          "p_email": string;
+          "p_token_hash": string;
+        };
+        Returns: string;
+      };
       "get_my_support_snapshot": {
         Args: {
           [_ in never]: never;
@@ -3904,6 +3958,24 @@ export type Database = {
         };
         Returns: Database["public"]["Tables"]["payments"]["Row"];
       };
+      "record_pickup_intake": {
+        Args: {
+          "p_task_id": string;
+          "p_counted_bags": number;
+          "p_anomaly_note": string | null;
+        };
+        Returns: {
+          id: string;
+          organization_id: string;
+          shop_id: string;
+          task_id: string;
+          collected_bags: number | null;
+          counted_bags: number;
+          anomaly_note: string | null;
+          received_by: string;
+          received_at: string;
+        };
+      };
       "refund_order_payment": {
         Args: {
           "p_payment_id": string;
@@ -3928,6 +4000,74 @@ export type Database = {
           "p_plan": string;
         };
         Returns: Json;
+      };
+      "sync_employee_roster": {
+        Args: {
+          "p_shop_id": string;
+          "p_local_id": string;
+          "p_full_name": string;
+          "p_phone"?: string | null;
+          "p_position"?: string | null;
+          "p_status"?: string;
+          "p_hired_on"?: string | null;
+          "p_notes"?: string | null;
+        };
+        Returns: string;
+      };
+      "assign_pickup_task": {
+        Args: {
+          "p_task_id": string;
+          "p_employee_id": string;
+        };
+        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
+      };
+      "courier_start_pickup": {
+        Args: {
+          "p_task_id": string;
+        };
+        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
+      };
+      "courier_mark_pickup_arrived": {
+        Args: {
+          "p_task_id": string;
+        };
+        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
+      };
+      "courier_complete_pickup": {
+        Args: {
+          "p_task_id": string;
+          "p_collected_bags"?: number | null;
+        };
+        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
+      };
+      "courier_fail_pickup": {
+        Args: {
+          "p_task_id": string;
+          "p_reason": string;
+          "p_notes"?: string | null;
+        };
+        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
+      };
+      "reschedule_pickup_task": {
+        Args: {
+          "p_task_id": string;
+          "p_address": string;
+          "p_address_details"?: string | null;
+          "p_scheduled_date": string;
+          "p_time_slot": string;
+          "p_estimated_bags"?: number | null;
+          "p_instructions"?: string | null;
+          "p_employee_id"?: string | null;
+        };
+        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
+      };
+      "cancel_pickup_task": {
+        Args: {
+          "p_task_id": string;
+          "p_reason": string;
+          "p_notes"?: string | null;
+        };
+        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
       };
       "accept_pickup_request": {
         Args: {
