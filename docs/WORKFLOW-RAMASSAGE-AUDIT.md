@@ -89,3 +89,25 @@ Comparaison entre `supabase_migrations.schema_migrations` (production, projet
   des politiques RLS de `logistics_tasks` n'a pas été relu en entier.
 - Aucun test bout en bout n'a été exécuté ; les parcours décrits sont ceux du code.
 - Aucune migration n'a été écrite ni appliquée.
+
+## 7. Phase 2 — état de la mise en œuvre (branche `arena/ed90111c-googlepress`)
+
+- Migration `supabase/migrations/20270101200000_pickup_acceptance_atomic.sql` :
+  **non appliquée en production**. Contenu : statut `needs_info` ;
+  `accept_pickup_request(p_request_id, p_staff_notes)` qui verrouille la demande,
+  contrôle la fiche client, la date et la capacité (8 missions par boutique/date/créneau,
+  sérialisée par verrou consultatif), crée la mission `logistics_tasks`, confirme la demande,
+  relie les deux et trace l'action ; `review_pickup_request` refuse désormais `confirmed`.
+- Testé sur PostgreSQL local (`supabase/tests/pickup_acceptance/`) : 16 cas. Un défaut
+  a été trouvé et corrigé pendant les tests (demande d'information non acceptable).
+- Écran pressing : « Confirmer » appelle `acceptShopPickupRequest`, puis reprend la mission
+  dans le magasin local **avec le même identifiant serveur**.
+
+### Reste ouvert
+
+- Les transitions du coursier (`en_route`, `arrivé`, `collecté`) restent dans le magasin local :
+  la ligne serveur reste `scheduled` tant que la synchronisation n'existe pas (phases 3-4).
+- Aucune vérification de zone : il n'existe pas de référentiel de zones validé.
+- « Proposer un autre créneau » n'est pas implémenté ; le statut `needs_info` n'a pas encore de bouton.
+- Le client local créé en cas de correspondance absente reste un doublon du client serveur
+  (comportement antérieur, non modifié).

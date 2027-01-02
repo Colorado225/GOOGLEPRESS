@@ -3929,6 +3929,13 @@ export type Database = {
         };
         Returns: Json;
       };
+      "accept_pickup_request": {
+        Args: {
+          "p_request_id": string;
+          "p_staff_notes"?: string | null;
+        };
+        Returns: Database["public"]["Tables"]["pickup_requests"]["Row"];
+      };
       "review_pickup_request": {
         Args: {
           "p_request_id": string;

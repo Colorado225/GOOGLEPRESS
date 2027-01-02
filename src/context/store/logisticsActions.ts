@@ -211,7 +211,7 @@ export const createLogisticsActions = (deps: LogisticsActionsDeps): LogisticsAct
     const destination = normalizeGeoPoint(data.destination);
     const now = nowISODateTime();
     const task: LogisticsTask = {
-      id: genId('log'),
+      id: data.id ?? genId('log'),
       kind: 'pickup',
       status: 'scheduled',
       customerId: customer.id,

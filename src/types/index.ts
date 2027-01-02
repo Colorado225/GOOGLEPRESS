@@ -190,6 +190,8 @@ export interface LogisticsTask {
 
 /** Saisie du formulaire de réservation d'un ramassage (client existant ou nouveau). */
 export interface PickupTaskFormData {
+  /** Identifiant imposé (mission créée côté serveur) ; sinon généré localement. */
+  id?: string;
   customerMode: 'existing' | 'new';
   customerId?: string;
   newCustomerName?: string;

@@ -5,6 +5,7 @@ import {
   listShopPickupRequests,
   pickupRequestGeoPoint,
   readPickupDeclaredItems,
+  acceptShopPickupRequest,
   reviewShopPickupRequest,
   type PickupRequestReviewStatus,
   type RemotePickupRequest,
@@ -113,59 +114,9 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
         status,
         staffNotes: staffNotes[request.id] ?? null,
       });
-      if (status === 'confirmed') {
-        // La confirmation programme la tournée du coursier à la date
-        // demandée. Le client CRM local est résolu par l'identifiant distant,
-        // puis par le numéro de téléphone de la demande ; à défaut, la fiche
-        // est créée depuis le contact transmis par le client (nom +
-        // téléphone lus sur la fiche liée côté serveur) — la tournée n'est
-        // jamais perdue faute de correspondance CRM.
-        const remoteCustomer = request.customer_id
-          ? customers.find((candidate) => candidate.remoteCustomerId === request.customer_id)
-          : undefined;
-        const phoneCustomer =
-          !remoteCustomer &&
-          (digitsOnly(request.contact_phone_e164) || digitsOnly(request.contact_phone_display))
-            ? customers.find(
-                (candidate) =>
-                  digitsOnly(candidate.phone) === digitsOnly(request.contact_phone_e164) ||
-                  digitsOnly(candidate.phone) === digitsOnly(request.contact_phone_display),
-              )
-            : undefined;
-        const localCustomer = remoteCustomer ?? phoneCustomer;
-        const created = localCustomer
-          ? createPickupTask({
-              customerMode: 'existing',
-              customerId: localCustomer.id,
-              address: request.address,
-              addressDetails: request.address_details ?? undefined,
-              scheduledDate: request.requested_date,
-              timeSlot: request.requested_time_slot,
-              estimatedBags: request.estimated_bags ?? undefined,
-              instructions: request.instructions ?? undefined,
-              // Le point GPS du client devient la destination de la tournée :
-              // l'itinéraire du coursier vise ce point, pas le texte libre.
-              destination: pickupRequestGeoPoint(request),
-            })
-          : createPickupTask({
-              customerMode: 'new',
-              newCustomerName: request.contact_name,
-              newCustomerPhone: request.contact_phone_display,
-              address: request.address,
-              addressDetails: request.address_details ?? undefined,
-              scheduledDate: request.requested_date,
-              timeSlot: request.requested_time_slot,
-              estimatedBags: request.estimated_bags ?? undefined,
-              instructions: request.instructions ?? undefined,
-              destination: pickupRequestGeoPoint(request),
-            });
-        if (!created.ok) {
-          showToast(created.error ?? 'Tournée de ramassage non créée.');
-        }
-      }
       showToast(
-        status === 'confirmed'
-          ? 'Demande confirmée : le client est prévenu dans son espace.'
+        status === 'needs_info'
+          ? 'Demande d’information transmise au client.'
           : 'Décision enregistrée et transmise au client.'
       );
       await load();
@@ -175,6 +126,75 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
         reviewError instanceof Error
           ? reviewError.message
           : 'La décision n’a pas pu être enregistrée.'
+      );
+      return false;
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  /**
+   * Confirmation : la mission est créée côté serveur dans la même opération
+   * (accept_pickup_request). Le miroir local reprend l'identifiant serveur ;
+   * si le miroir échoue, la mission serveur existe et on le signale.
+   */
+  const handleAccept = async (request: RemotePickupRequest): Promise<boolean> => {
+    if (busyId) return false;
+    setBusyId(request.id);
+    setError(null);
+    try {
+      const accepted = await acceptShopPickupRequest({
+        requestId: request.id,
+        staffNotes: staffNotes[request.id] ?? null,
+      });
+      const taskId = accepted.converted_task_id;
+      if (!taskId) throw new Error('La mission de ramassage n’a pas été créée.');
+
+      const remoteCustomer = request.customer_id
+        ? customers.find((candidate) => candidate.remoteCustomerId === request.customer_id)
+        : undefined;
+      const phoneCustomer =
+        !remoteCustomer &&
+        (digitsOnly(request.contact_phone_e164) || digitsOnly(request.contact_phone_display))
+          ? customers.find(
+              (candidate) =>
+                digitsOnly(candidate.phone) === digitsOnly(request.contact_phone_e164) ||
+                digitsOnly(candidate.phone) === digitsOnly(request.contact_phone_display)
+            )
+          : undefined;
+      const localCustomer = remoteCustomer ?? phoneCustomer;
+      const mirror = {
+        id: taskId,
+        address: request.address,
+        addressDetails: request.address_details ?? undefined,
+        scheduledDate: request.requested_date,
+        timeSlot: request.requested_time_slot,
+        estimatedBags: request.estimated_bags ?? undefined,
+        instructions: request.instructions ?? undefined,
+        destination: pickupRequestGeoPoint(request),
+      };
+      const created = localCustomer
+        ? createPickupTask({ ...mirror, customerMode: 'existing', customerId: localCustomer.id })
+        : createPickupTask({
+            ...mirror,
+            customerMode: 'new',
+            newCustomerName: request.contact_name,
+            newCustomerPhone: request.contact_phone_display,
+          });
+      if (!created.ok) {
+        showToast(
+          `Mission créée sur le serveur, mais non reprise localement : ${created.error ?? 'erreur inconnue'}`
+        );
+      } else {
+        showToast('Demande confirmée : le client est prévenu dans son espace.');
+      }
+      await load();
+      return true;
+    } catch (acceptError: unknown) {
+      setError(
+        acceptError instanceof Error
+          ? acceptError.message
+          : 'La demande n’a pas pu être confirmée.'
       );
       return false;
     } finally {
@@ -256,7 +276,7 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
     totalXof: number | null
   ) => {
     if (busyId || receiptBusyId) return;
-    const confirmed = await handleReview(request, 'confirmed');
+    const confirmed = await handleAccept(request);
     if (!confirmed) return;
     if (!request.customer_id) {
       setError('Demande confirmée. Reçu non envoyé : fiche client non rattachée.');
@@ -511,7 +531,7 @@ export const OnlinePickupRequestsPanel: React.FC = () => {
                 />
                 <button
                   type="button"
-                  onClick={() => void handleReview(request, 'confirmed')}
+                  onClick={() => void handleAccept(request)}
                   disabled={busyId === request.id}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-[12px] font-bold text-white transition hover:bg-emerald-700 disabled:opacity-50"
                 >
