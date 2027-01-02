@@ -77,6 +77,7 @@ sequenceDiagram
 | `courier_start_pickup` / `arrived` / `complete` / `fail` | oui | oui | oui | oui (si assigné) | non | non |
 | `reschedule_pickup_task` | oui | oui | oui | non | non | non |
 | `cancel_pickup_task` | oui | oui | oui | non | non | non |
+| `record_pickup_intake` (remise au pressing) | oui | oui | oui | non | oui | non |
 
 Toutes les RPC vérifient `auth.uid()` (refus `42501` sans session) et l'isolation par boutique
 (`private.has_shop_access`). Un propriétaire d'organisation a accès à toutes les boutiques de son
@@ -91,6 +92,7 @@ organisation ; aucune action n'est possible entre organisations.
 | `20270102210000_courier_invitation_accept` | invitations coursier | appliquée (`20270102045359`) |
 | `20270102100000_courier_pickup_transitions` | transitions coursier, `arrived_at` | appliquée (`20270102045415`) |
 | `20270102300000_pickup_staff_actions` | reprogrammation et annulation | **non appliquée** |
+| `20270102400000_pickup_intake` | réception et comptage au pressing (`pickup_intakes`) | **non appliquée** |
 
 Ordre de déploiement pour toute nouvelle migration : d'abord la base, ensuite le frontend.
 Le frontend coursier ne doit pas être fusionné avant que `20270102300000` soit appliquée
@@ -106,6 +108,7 @@ Pas de projet de préproduction disponible à ce jour : les tests se font en loc
    - `supabase/tests/staff_sync/pgtest_roster.py`, `pgtest_invite.py`
    - `supabase/tests/pickup_acceptance/run_local.py`, `run_courier_local.py`
    - `supabase/tests/pickup_staff_actions/pgtest_pickup_staff.py`
+   - `supabase/tests/pickup_intake/pgtest_pickup_intake.py`
 3. **Sauvegarde** : vérifier la sauvegarde du projet avant toute migration.
 4. **Application** d'une migration à la fois, dans l'ordre du tableau §5, avec vérification
    immédiate : registre `supabase_migrations.schema_migrations`, présence des fonctions,
@@ -120,7 +123,7 @@ Pas de projet de préproduction disponible à ce jour : les tests se font en loc
 
 - Pas de projet de préproduction : les tests de bout en bout avec comptes réels ne sont pas réalisés.
 - Invitations coursier : l'envoi de l'e-mail n'est pas décidé (fonction Edge ou copie manuelle du lien).
-- Remise physique au pressing (comptage, anomalies) : non implémentée.
+- Remise physique au pressing : **implémentée en base et testée localement** (`pickup_intakes`, `record_pickup_intake`, 9 cas). Pas encore branchée dans l'interface ; la commande n'est pas créée à partir de la réception.
 - Transition `confirmed → converted` côté serveur : non implémentée.
 - Retour du client sur une demande `needs_info` : non implémenté.
 - Temps réel : l'abonnement est écrit mais non vérifié contre la base réelle.
