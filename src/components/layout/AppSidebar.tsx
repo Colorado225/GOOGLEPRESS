@@ -25,7 +25,10 @@ import {
   RotateCcw,
   ChevronDown,
   WashingMachine,
+  VenetianMask,
 } from 'lucide-react';
+import { formatStaffRole, type StaffRole } from '../../lib/staffAccess';
+import { OWNER_PLAYABLE_ROLES } from '../../lib/roleAccess';
 import { formatTime } from '../../lib/dates';
 import { getAlertProducts } from '../../lib/inventory';
 import { formatFCFA } from '../../data/demoData';
@@ -116,6 +119,10 @@ export const AppSidebar: React.FC = () => {
     cashRegister,
     employees,
     workspace,
+    allowedScreens,
+    isOrganizationOwner,
+    ownerRoleView,
+    setOwnerRoleView,
     subscription,
     subscriptionSource,
     requestSettingsTab,
@@ -310,19 +317,32 @@ export const AppSidebar: React.FC = () => {
     },
   ];
 
-  const navById = useMemo(
-    () => new Map(navItems.map((item) => [item.key, item])),
-    [navItems]
+  // Écrans du rôle connecté uniquement : un coursier ne voit que sa
+  // tournée (et la messagerie), un gérant son pilotage, etc. Le
+  // propriétaire voit tout — ou la seule vue du rôle qu'il a choisi de
+  // jouer (voir le sélecteur en bas de barre).
+  const visibleNavItems = useMemo(
+    () => navItems.filter((item) => allowedScreens.includes(item.screen)),
+    [allowedScreens, navItems]
   );
-  // L'ordre mémorisé peut référencer une entrée retirée : on ne garde que ce
-  // qui existe réellement, puis on complète avec les nouveautés.
-  const orderedNavItems = mergeSidebarOrder(navOrder, [...DEFAULT_SIDEBAR_ORDER])
+  const visibleNavKeys = useMemo(
+    () => visibleNavItems.map((item) => item.key),
+    [visibleNavItems]
+  );
+
+  const navById = useMemo(
+    () => new Map(visibleNavItems.map((item) => [item.key, item])),
+    [visibleNavItems]
+  );
+  // L'ordre mémorisé peut référencer une entrée retirée ou masquée par le
+  // rôle : on ne garde que ce qui existe réellement, puis on complète.
+  const orderedNavItems = mergeSidebarOrder(navOrder, visibleNavKeys)
     .map((key) => navById.get(key))
     .filter((item): item is SidebarEntry => Boolean(item));
 
   const customOrder = isCustomSidebarOrder(
     orderedNavItems.map((item) => item.key),
-    [...DEFAULT_SIDEBAR_ORDER]
+    visibleNavKeys
   );
 
   const moveNavItem = (key: string, delta: number) => {
@@ -332,7 +352,7 @@ export const AppSidebar: React.FC = () => {
   };
 
   const resetNavOrder = () => {
-    commitNavOrder([...DEFAULT_SIDEBAR_ORDER], 'Ordre de la navigation réinitialisé.');
+    commitNavOrder(visibleNavKeys, 'Ordre de la navigation réinitialisé.');
   };
 
   const handleNavDragStart = (event: React.DragEvent<HTMLElement>, key: string) => {
@@ -739,15 +759,17 @@ export const AppSidebar: React.FC = () => {
         )}
 
         {/* Plan d'abonnement : placé juste avant le widget des raccourcis. */}
-        <SubscriptionPlanCard
-          subscription={subscription}
-          collapsed={collapsed}
-          onManage={() => {
-            requestSettingsTab('subscription');
-            setActiveScreen('settings');
-            setMobileMenuOpen(false);
-          }}
-        />
+        {allowedScreens.includes('settings') && (
+          <SubscriptionPlanCard
+            subscription={subscription}
+            collapsed={collapsed}
+            onManage={() => {
+              requestSettingsTab('subscription');
+              setActiveScreen('settings');
+              setMobileMenuOpen(false);
+            }}
+          />
+        )}
 
         {/* Keyboard shortcut quick trigger button */}
         <button
@@ -768,6 +790,44 @@ export const AppSidebar: React.FC = () => {
             </kbd>
           )}
         </button>
+
+        {/* Propriétaire : jouer le rôle d'un employé absent (caisse,
+            atelier, tournée…) depuis son interface complète. Le serveur
+            contrôle toujours les droits réels du compte propriétaire. */}
+        {(isOrganizationOwner || !isLiveWorkspace(workspace)) && !collapsed && (
+          <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-3">
+            <label
+              htmlFor="owner-role-view"
+              className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-zinc-400"
+            >
+              <VenetianMask className="h-3.5 w-3.5 text-blue-300" aria-hidden="true" />
+              Jouer le rôle de
+            </label>
+            <select
+              id="owner-role-view"
+              value={ownerRoleView}
+              onChange={(event) => setOwnerRoleView(event.target.value as StaffRole)}
+              className="mt-2 min-h-10 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 text-[13px] font-semibold text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              {OWNER_PLAYABLE_ROLES.map((role) => (
+                <option key={role} value={role}>
+                  {role === 'organization_owner'
+                    ? 'Propriétaire — vue complète'
+                    : formatStaffRole(role)}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1.5 text-[11px] leading-snug text-zinc-500">
+              {ownerRoleView === 'organization_owner'
+                ? isOrganizationOwner
+                  ? 'Tous les écrans restent accessibles, même sans employé embauché.'
+                  : 'Démonstration locale : essayez la vue d’un rôle sans données réelles.'
+                : isOrganizationOwner
+                  ? `Vous voyez l’interface ${formatStaffRole(ownerRoleView).toLowerCase()} ; vos droits serveur restent ceux du propriétaire.`
+                  : `Démonstration locale : vue ${formatStaffRole(ownerRoleView).toLowerCase()}.`}
+            </p>
+          </div>
+        )}
 
         {/* User profile identifier */}
         <div

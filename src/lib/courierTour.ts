@@ -7,8 +7,10 @@ import { hasDeliveryProof } from './deliveryProof';
  * récapitulatif en fin de journée.
  *
  * Fonctions pures pour que l'ordre des arrêts et les totaux se testent sans
- * navigateur. L'identité du coursier est locale (aucun lien entre le compte de
- * connexion et la fiche employé aujourd'hui) : on retient le dernier choix.
+ * navigateur. L'identité du coursier se résout ainsi : fiche employé liée au
+ * compte connecté (`memberships.employee_id`) d'abord, puis dernier choix
+ * mémorisé sur l'appareil (tournées partagées, propriétaire jouant le rôle),
+ * puis premier employé au poste livraison.
  */
 
 export const ACTIVE_COURIER_STORAGE_KEY = 'pressingpro_active_courier';
@@ -34,14 +36,19 @@ export const persistActiveCourierId = (employeeId: string): void => {
 };
 
 /**
- * Coursier par défaut : le choix mémorisé s'il est encore actif, sinon un
- * employé dont le poste mentionne la livraison, sinon le premier employé actif.
+ * Coursier par défaut : la fiche liée au compte s'il en existe une active,
+ * sinon le choix mémorisé s'il est encore actif, sinon un employé dont le
+ * poste mentionne la livraison, sinon le premier employé actif.
  */
 export const resolveActiveCourierId = (
   employees: readonly Employee[],
-  storedId?: string | null
+  storedId?: string | null,
+  linkedEmployeeId?: string | null
 ): string | null => {
   const active = employees.filter((employee) => employee.status === 'active');
+  if (linkedEmployeeId && active.some((employee) => employee.id === linkedEmployeeId)) {
+    return linkedEmployeeId;
+  }
   if (storedId && active.some((employee) => employee.id === storedId)) return storedId;
   const delivery = active.find((employee) =>
     employee.position.toLocaleLowerCase('fr').includes('livraison')

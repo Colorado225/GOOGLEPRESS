@@ -144,14 +144,14 @@ const ErpNotFound: React.FC<{ path: string; onGoHome: () => void }> = ({
         onClick={onGoHome}
         className="mt-6 inline-flex items-center justify-center rounded-xl bg-zinc-950 px-5 py-3 text-[13.5px] font-black text-white shadow-sm transition hover:bg-zinc-800 focus:outline-none focus:ring-4 focus:ring-zinc-900/20 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
       >
-        Retour au tableau de bord
+        Retour à l’accueil
       </button>
     </div>
   </section>
 );
 
 const MainLayout: React.FC = () => {
-  const { activeScreen, isSidebarCollapsed, isMobileMenuOpen, setMobileMenuOpen, showToast } = useApp();
+  const { activeScreen, isSidebarCollapsed, isMobileMenuOpen, setMobileMenuOpen, showToast, homeScreen } = useApp();
   const { unknownPath, goToScreen } = useErpRouteSync();
 
   // Fermer le tiroir de navigation mobile avec la touche Échap
@@ -226,7 +226,7 @@ const MainLayout: React.FC = () => {
               {unknownPath ? (
                 <ErpNotFound
                   path={unknownPath}
-                  onGoHome={() => goToScreen('dashboard')}
+                  onGoHome={() => goToScreen(homeScreen)}
                 />
               ) : (
                 <>

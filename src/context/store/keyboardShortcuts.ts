@@ -4,6 +4,8 @@ import type { NotifyFn, ScreenId } from './types';
 
 export interface KeyboardShortcutsDeps {
   setActiveScreen: (screen: ScreenId) => void;
+  /** Écrans autorisés pour le rôle du compte (voir `lib/roleAccess.ts`). */
+  canAccessScreen?: (screen: ScreenId) => boolean;
   toggleSidebar: () => void;
   toggleTheme: () => void;
   previewTicket: LaundryOrder | null;
@@ -24,6 +26,7 @@ export interface KeyboardShortcutsDeps {
  */
 export const useKeyboardShortcuts = ({
   setActiveScreen,
+  canAccessScreen,
   toggleSidebar,
   toggleTheme,
   previewTicket,
@@ -37,6 +40,18 @@ export const useKeyboardShortcuts = ({
   notify,
 }: KeyboardShortcutsDeps): void => {
   useEffect(() => {
+    // Un raccourci ne débouche jamais sur l'écran d'un autre rôle : le
+    // message le dit une fois, sans annoncer la destination refusée.
+    const goToScreen = (screen: ScreenId, label: string): boolean => {
+      if (canAccessScreen && !canAccessScreen(screen)) {
+        notify('Cet écran est réservé à un autre rôle.');
+        return false;
+      }
+      setActiveScreen(screen);
+      notify(label);
+      return true;
+    };
+
     const handleKeyDown = (e: KeyboardEvent) => {
       const activeEl = document.activeElement;
       const isInputFocused =
@@ -48,55 +63,52 @@ export const useKeyboardShortcuts = ({
       // Global F-keys & Alt combinations (always active)
       if (e.key === 'F1' || (e.altKey && e.key === '1')) {
         e.preventDefault();
-        setActiveScreen('dashboard');
-        notify('Tableau de bord (F1)');
+        goToScreen('dashboard', 'Tableau de bord (F1)');
         return;
       }
       if (e.key === 'F2' || (e.altKey && e.key === '2')) {
         e.preventDefault();
-        setActiveScreen('pos');
-        notify('Réception comptoir POS (F2)');
+        goToScreen('pos', 'Réception comptoir POS (F2)');
         return;
       }
       if (e.key === 'F3' || (e.altKey && e.key === '3')) {
         e.preventDefault();
-        setActiveScreen('workshop');
-        notify('Atelier de production (F3)');
+        goToScreen('workshop', 'Atelier de production (F3)');
         return;
       }
       if (e.key === 'F4' || (e.altKey && e.key === '4')) {
         e.preventDefault();
+        // Fermeture de caisse : pilotage (tableau de bord) ou comptoir (POS).
+        if (canAccessScreen && !canAccessScreen('dashboard') && !canAccessScreen('pos')) {
+          notify('La fermeture de caisse est réservée au comptoir et au pilotage.');
+          return;
+        }
         setClosingZModalOpen(true);
         return;
       }
       if (e.altKey && (e.key === '5' || e.key.toLowerCase() === 'u')) {
         e.preventDefault();
-        setActiveScreen('clients');
-        notify('Fichier clients (Alt+5)');
+        goToScreen('clients', 'Fichier clients (Alt+5)');
         return;
       }
       if (e.altKey && (e.key === '6' || e.key.toLowerCase() === 'o')) {
         e.preventDefault();
-        setActiveScreen('orders');
-        notify('Commandes récentes (Alt+6)');
+        goToScreen('orders', 'Commandes récentes (Alt+6)');
         return;
       }
       if (e.altKey && e.key === '7') {
         e.preventDefault();
-        setActiveScreen('employees');
-        notify('Personnel (Alt+7)');
+        goToScreen('employees', 'Personnel (Alt+7)');
         return;
       }
       if (e.altKey && e.key === '8') {
         e.preventDefault();
-        setActiveScreen('inventory');
-        notify('Stocks (Alt+8)');
+        goToScreen('inventory', 'Stocks (Alt+8)');
         return;
       }
       if (e.altKey && e.key === '9') {
         e.preventDefault();
-        setActiveScreen('expenses');
-        notify('Dépenses (Alt+9)');
+        goToScreen('expenses', 'Dépenses (Alt+9)');
         return;
       }
       if (e.altKey && (e.key.toLowerCase() === 's' || e.key.toLowerCase() === 'b')) {
@@ -127,14 +139,11 @@ export const useKeyboardShortcuts = ({
       // Single-key shortcuts when not typing in form fields
       if (!isInputFocused && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (e.key.toLowerCase() === 'd') {
-          setActiveScreen('dashboard');
-          notify('Tableau de bord [D]');
+          goToScreen('dashboard', 'Tableau de bord [D]');
         } else if (e.key.toLowerCase() === 'n' || e.key.toLowerCase() === 'r') {
-          setActiveScreen('pos');
-          notify('Réception [N]');
+          goToScreen('pos', 'Réception [N]');
         } else if (e.key.toLowerCase() === 'a' || e.key.toLowerCase() === 'w') {
-          setActiveScreen('workshop');
-          notify('Atelier [A]');
+          goToScreen('workshop', 'Atelier [A]');
         } else if (e.key.toLowerCase() === 'b') {
           toggleSidebar();
         } else if (e.key === '?') {
@@ -145,5 +154,19 @@ export const useKeyboardShortcuts = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [previewTicket, closingZModalOpen, newCustomerModalOpen, shortcutHelpOpen]);
+  }, [
+    previewTicket,
+    closingZModalOpen,
+    newCustomerModalOpen,
+    shortcutHelpOpen,
+    canAccessScreen,
+    notify,
+    setActiveScreen,
+    setClosingZModalOpen,
+    setNewCustomerModalOpen,
+    setPreviewTicket,
+    setShortcutHelpOpen,
+    toggleSidebar,
+    toggleTheme,
+  ]);
 };

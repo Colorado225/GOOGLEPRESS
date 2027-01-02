@@ -78,6 +78,35 @@ export const hasActiveStaffMembership = (
   memberships: readonly RemoteMembership[]
 ): boolean => getActiveStaffMemberships(memberships).length > 0;
 
+/**
+ * Rôles actifs d'un compte pour une organisation et une agence données.
+ *
+ * Un même compte peut cumuler plusieurs rattachements (par exemple
+ * propriétaire de l'organisation et coursier d'une de ses agences) : la
+ * portée du shell retient tous ceux de l'agence effective — rattachement à
+ * l'organisation (`shop_id` nul, typiquement le propriétaire) ou à cette
+ * agence — afin que l'interface ne perde aucun droit réel au profit du seul
+ * rattachement « principal ». La sélection de l'organisation elle-même
+ * reste faite par la garde d'accès.
+ */
+export const getStaffRolesForWorkspace = (
+  memberships: readonly RemoteMembership[],
+  organizationId: string | null,
+  shopId: string | null
+): StaffRole[] => {
+  if (!organizationId) return [];
+  const roles: StaffRole[] = [];
+  for (const membership of getActiveStaffMemberships(memberships)) {
+    if (membership.organization_id !== organizationId) continue;
+    const scopedToShop =
+      membership.shop_id === null || membership.shop_id === shopId;
+    if (!scopedToShop) continue;
+    const role = membership.role as StaffRole;
+    if (!roles.includes(role)) roles.push(role);
+  }
+  return roles;
+};
+
 export const formatStaffRole = (role: string): string => {
   switch (role) {
     case 'organization_owner':

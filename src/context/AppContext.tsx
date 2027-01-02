@@ -1,5 +1,5 @@
-import React, { createContext, useContext } from 'react';
-import type { AppContextType } from './store/types';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import type { AppContextType, ScreenId, SettingsTab, WorkshopTab } from './store/types';
 import { useWorkspaceData } from './store/workspace';
 import { useToast } from './store/toast';
 import { useTheme } from './store/theme';
@@ -23,7 +23,14 @@ import { createOrderActions } from './store/orderActions';
 import { createStorageActions } from './store/storageActions';
 import { createLogisticsActions } from './store/logisticsActions';
 import { useServerPickupTasks } from './store/logisticsSync';
-import { isLiveWorkspace } from '../lib/workspaceScope';
+import { isLiveWorkspace, scopeStorageKey } from '../lib/workspaceScope';
+import { isStaffRole, type StaffRole } from '../lib/staffAccess';
+import {
+  canAccessScreen as screenIsAllowed,
+  getWorkspaceStaffRoles,
+  resolveRoleAccess,
+} from '../lib/roleAccess';
+import { loadPersistedString, persistString } from '../lib/localPersistence';
 import { createOrderFlowActions } from './store/orderFlow';
 import { useKeyboardShortcuts } from './store/keyboardShortcuts';
 
@@ -38,6 +45,9 @@ export type {
 } from './store/types';
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
+
+/** Vue de rôle choisie par un propriétaire, mémorisée par organisation. */
+export const OWNER_ROLE_VIEW_STORAGE_KEY = 'pressingpro_owner_role_view';
 
 /**
  * Magasin applicatif de l'ERP.
@@ -65,21 +75,94 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const { theme, setTheme, toggleTheme } = useTheme();
   const {
     activeScreen,
-    setActiveScreen,
+    setActiveScreen: setActiveScreenRaw,
     isSidebarCollapsed,
     toggleSidebar,
     isMobileMenuOpen,
     setMobileMenuOpen,
     toggleMobileMenu,
     workshopTabRequest,
-    requestWorkshopTab,
+    requestWorkshopTab: requestWorkshopTabRaw,
     clearWorkshopTabRequest,
     activeWorkshopTab,
     setActiveWorkshopTab,
     settingsTabRequest,
-    requestSettingsTab,
+    requestSettingsTab: requestSettingsTabRaw,
     clearSettingsTabRequest,
   } = useNavigation({ notify });
+
+  // --- Accès par rôle -------------------------------------------------------
+  // Écrans proposés et écran d'arrivée selon les rôles actifs du compte
+  // (voir `lib/roleAccess.ts`). Le propriétaire garde tous les écrans et
+  // peut jouer un rôle absent depuis le sélecteur de la barre latérale ;
+  // cette vue est mémorisée par organisation sur cet appareil. Pour les
+  // autres comptes, la demande de vue est ignorée : seul le serveur (RLS,
+  // RPC) décide des droits réels, l'interface ne fait que ne pas proposer
+  // les écrans d'un autre métier.
+  const staffRoles = useMemo(() => getWorkspaceStaffRoles(workspace), [workspace]);
+  const isOrganizationOwner = staffRoles.includes('organization_owner');
+  // Le sélecteur de vue est réservé au propriétaire en espace réel ; en
+  // démonstration locale, il sert de bac à sable sans aucun droit serveur.
+  const canPlayOtherRoles = isOrganizationOwner || !liveWorkspace;
+  const ownerRoleViewStorageKey = scopeStorageKey(workspace, OWNER_ROLE_VIEW_STORAGE_KEY);
+  const [ownerRoleView, setOwnerRoleViewState] = useState<StaffRole>(() => {
+    const saved = loadPersistedString(ownerRoleViewStorageKey);
+    return saved && isStaffRole(saved) ? saved : 'organization_owner';
+  });
+  useEffect(() => {
+    if (canPlayOtherRoles) persistString(ownerRoleViewStorageKey, ownerRoleView);
+  }, [canPlayOtherRoles, ownerRoleView, ownerRoleViewStorageKey]);
+
+  const roleAccess = useMemo(
+    () => resolveRoleAccess(staffRoles, canPlayOtherRoles ? ownerRoleView : null),
+    [canPlayOtherRoles, ownerRoleView, staffRoles]
+  );
+  const { allowedScreens, homeScreen, roleView } = roleAccess;
+  const canAccessScreen = useCallback(
+    (screen: ScreenId) => screenIsAllowed(allowedScreens, screen),
+    [allowedScreens]
+  );
+  const setActiveScreen = useCallback(
+    (screen: ScreenId) => {
+      if (allowedScreens.includes(screen)) {
+        setActiveScreenRaw(screen);
+        return;
+      }
+      setActiveScreenRaw(homeScreen);
+      notify('Cet écran appartient à un autre rôle. Vous restez sur votre accueil.');
+    },
+    [allowedScreens, homeScreen, notify, setActiveScreenRaw]
+  );
+  const setOwnerRoleView = useCallback(
+    (role: StaffRole) => {
+      if (!canPlayOtherRoles) return;
+      setOwnerRoleViewState(role);
+      setActiveScreenRaw(resolveRoleAccess(staffRoles, role).homeScreen);
+    },
+    [canPlayOtherRoles, setActiveScreenRaw, staffRoles]
+  );
+  const requestWorkshopTab = useCallback(
+    (tab: WorkshopTab) => {
+      if (allowedScreens.includes('workshop')) {
+        requestWorkshopTabRaw(tab);
+        return;
+      }
+      setActiveScreenRaw(homeScreen);
+      notify('L’atelier est réservé aux rôles production, caisse, gérant et propriétaire.');
+    },
+    [allowedScreens, homeScreen, notify, requestWorkshopTabRaw, setActiveScreenRaw]
+  );
+  const requestSettingsTab = useCallback(
+    (tab: SettingsTab) => {
+      if (allowedScreens.includes('settings')) {
+        requestSettingsTabRaw(tab);
+        return;
+      }
+      setActiveScreenRaw(homeScreen);
+      notify('Les réglages sont réservés au gérant et au propriétaire.');
+    },
+    [allowedScreens, homeScreen, notify, requestSettingsTabRaw, setActiveScreenRaw]
+  );
 
   // --- 2. Abonnement et paramètres boutique --------------------------------
   const {
@@ -404,6 +487,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // --- 6. Raccourcis clavier globaux -----------------------------------------
   useKeyboardShortcuts({
     setActiveScreen,
+    canAccessScreen,
     toggleSidebar,
     toggleTheme,
     previewTicket,
@@ -423,6 +507,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     workspace,
     activeScreen,
     setActiveScreen,
+    staffRoles,
+    isOrganizationOwner,
+    roleView,
+    ownerRoleView,
+    setOwnerRoleView,
+    allowedScreens,
+    homeScreen,
+    canAccessScreen,
     orders,
     customers,
     cashRegister,

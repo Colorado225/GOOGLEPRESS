@@ -22,6 +22,7 @@ const membership = (
   shop_id: 'shop-1',
   role: 'cashier',
   status: 'active',
+  employee_id: null,
   ...overrides,
 });
 

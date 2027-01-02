@@ -35,6 +35,18 @@ export interface WorkspaceScope {
   userRoleLabel: string | null;
   /** Code de rôle serveur, utilisé pour marquer les sections synchronisables. */
   userRole?: StaffRole | null;
+  /**
+   * Tous les rôles actifs du compte pour cette agence (un compte peut en
+   * cumuler). Utilisé par l'interface pour proposer les écrans du rôle
+   * (`lib/roleAccess.ts`) ; absent en démonstration.
+   */
+  staffRoles?: StaffRole[];
+  /**
+   * Fiche employé liée au rattachement du compte, si elle existe. Elle
+   * permet à l'écran coursier de s'ouvrir directement sur la tournée de la
+   * personne connectée, sans choix manuel sur un appareil partagé.
+   */
+  userEmployeeId?: string | null;
 }
 
 /** Portée par défaut : démonstration locale, aucun rattachement. */
