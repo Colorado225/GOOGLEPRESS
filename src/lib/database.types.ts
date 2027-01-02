@@ -996,6 +996,7 @@ export type Database = {
           "created_by": string | null;
           "created_at": string;
           "updated_at": string;
+          "arrived_at": string | null;
         };
         Insert: {
           "id"?: string;
@@ -1028,6 +1029,7 @@ export type Database = {
           "created_by"?: string | null;
           "created_at"?: string;
           "updated_at"?: string;
+          "arrived_at"?: string | null;
         };
         Update: {
           "id"?: string;
@@ -1060,6 +1062,7 @@ export type Database = {
           "created_by"?: string | null;
           "created_at"?: string;
           "updated_at"?: string;
+          "arrived_at"?: string | null;
         };
         Relationships: [
           {
@@ -3941,6 +3944,40 @@ export type Database = {
           "p_notes"?: string | null;
         };
         Returns: string;
+      };
+      "assign_pickup_task": {
+        Args: {
+          "p_task_id": string;
+          "p_employee_id": string;
+        };
+        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
+      };
+      "courier_start_pickup": {
+        Args: {
+          "p_task_id": string;
+        };
+        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
+      };
+      "courier_mark_pickup_arrived": {
+        Args: {
+          "p_task_id": string;
+        };
+        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
+      };
+      "courier_complete_pickup": {
+        Args: {
+          "p_task_id": string;
+          "p_collected_bags"?: number | null;
+        };
+        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
+      };
+      "courier_fail_pickup": {
+        Args: {
+          "p_task_id": string;
+          "p_reason": string;
+          "p_notes"?: string | null;
+        };
+        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
       };
       "accept_pickup_request": {
         Args: {

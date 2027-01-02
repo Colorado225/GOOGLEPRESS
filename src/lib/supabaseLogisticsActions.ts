@@ -1,0 +1,138 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database, Tables } from './database.types';
+import { supabase } from './supabase';
+import type {
+  LogisticsIssueReason,
+  LogisticsTask,
+  LogisticsTaskKind,
+  LogisticsTaskStatus,
+  LogisticsTimeSlot,
+  PaymentMethod,
+} from '../types';
+
+type Client = SupabaseClient<Database>;
+type TaskRow = Tables<'logistics_tasks'>;
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Une mission est « serveur » si son identifiant est celui de logistics_tasks. */
+export const isServerLogisticsTaskId = (id: string): boolean => UUID_PATTERN.test(id);
+
+const STATUSES: readonly LogisticsTaskStatus[] = ['scheduled', 'en_route', 'completed', 'failed', 'cancelled'];
+const KINDS: readonly LogisticsTaskKind[] = ['pickup', 'delivery'];
+const ISSUE_REASONS: readonly LogisticsIssueReason[] = [
+  'customer_absent', 'customer_unreachable', 'address_issue', 'payment_unavailable', 'customer_request', 'other',
+];
+const PAYMENT_METHODS: readonly PaymentMethod[] = ['especes', 'wave', 'momo', 'om'];
+
+const requireClient = (client?: Client | null): Client => {
+  const resolved = client ?? supabase;
+  if (!resolved) throw new Error('Supabase n’est pas configuré dans cet environnement.');
+  return resolved;
+};
+
+/**
+ * Convertit une ligne serveur en mission locale. Les champs qui n'existent
+ * que sur l'appareil (code de remise, preuve, point GPS) sont conservés par
+ * mergeRemoteLogisticsTask, jamais écrasés.
+ */
+export function remoteRowToLogisticsTask(row: TaskRow): LogisticsTask {
+  if (!STATUSES.includes(row.status as LogisticsTaskStatus)) {
+    throw new Error(`Statut de tournée inconnu : ${row.status}`);
+  }
+  if (!KINDS.includes(row.kind as LogisticsTaskKind)) {
+    throw new Error(`Type de tournée inconnu : ${row.kind}`);
+  }
+  const issueReason = row.issue_reason && ISSUE_REASONS.includes(row.issue_reason as LogisticsIssueReason)
+    ? (row.issue_reason as LogisticsIssueReason)
+    : undefined;
+  const paymentMethod = row.collected_payment_method && PAYMENT_METHODS.includes(row.collected_payment_method as PaymentMethod)
+    ? (row.collected_payment_method as PaymentMethod)
+    : undefined;
+  return {
+    id: row.id,
+    kind: row.kind as LogisticsTaskKind,
+    status: row.status as LogisticsTaskStatus,
+    customerId: row.customer_id,
+    customerName: row.customer_name_snapshot,
+    customerPhone: row.customer_phone_snapshot,
+    address: row.address,
+    addressDetails: row.address_details ?? undefined,
+    scheduledDate: row.scheduled_date,
+    timeSlot: row.time_slot as LogisticsTimeSlot,
+    assignedEmployeeId: row.assigned_employee_id ?? undefined,
+    assignedEmployeeName: row.assigned_employee_name_snapshot ?? undefined,
+    orderId: row.order_id ?? undefined,
+    orderTicketNumber: row.order_ticket_label_snapshot ?? undefined,
+    fee: Number(row.fee_xof),
+    estimatedBags: row.estimated_bags ?? undefined,
+    collectedBags: row.collected_bags ?? undefined,
+    instructions: row.instructions ?? undefined,
+    issueReason,
+    issueNotes: row.issue_notes ?? undefined,
+    startedAt: row.started_at ?? undefined,
+    completedAt: row.completed_at ?? undefined,
+    arrivedAt: row.arrived_at ?? undefined,
+    collectedAmount: row.collected_amount_xof === null ? undefined : Number(row.collected_amount_xof),
+    collectedPaymentMethod: paymentMethod,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+/** Applique la version serveur tout en gardant les champs locaux (preuve, code, point GPS). */
+export function mergeRemoteLogisticsTask(local: LogisticsTask | undefined, remote: LogisticsTask): LogisticsTask {
+  if (!local) return remote;
+  return {
+    ...remote,
+    deliveryCode: local.deliveryCode,
+    proof: local.proof,
+    destination: local.destination,
+  };
+}
+
+const rpcTask = async (
+  client: Client,
+  name: keyof Database['public']['Functions'],
+  args: Record<string, unknown>
+): Promise<LogisticsTask> => {
+  const { data, error } = await (client.rpc as unknown as (
+    fn: string,
+    params: Record<string, unknown>
+  ) => Promise<{ data: TaskRow | null; error: { message: string } | null }>)(name as string, args);
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error('Le serveur n’a renvoyé aucune tournée.');
+  return remoteRowToLogisticsTask(data);
+};
+
+/** Affectation d'un coursier (personnel de la boutique). */
+export const assignPickupTaskRemote = (taskId: string, employeeId: string, client?: Client | null) =>
+  rpcTask(requireClient(client), 'assign_pickup_task', { p_task_id: taskId, p_employee_id: employeeId });
+
+/** Départ : programmée → en route. */
+export const courierStartPickupRemote = (taskId: string, client?: Client | null) =>
+  rpcTask(requireClient(client), 'courier_start_pickup', { p_task_id: taskId });
+
+/** Arrivée sur place (ne change pas le statut). */
+export const courierMarkPickupArrivedRemote = (taskId: string, client?: Client | null) =>
+  rpcTask(requireClient(client), 'courier_mark_pickup_arrived', { p_task_id: taskId });
+
+/** Collecte confirmée avec le nombre réel de sacs. */
+export const courierCompletePickupRemote = (taskId: string, collectedBags: number | undefined, client?: Client | null) =>
+  rpcTask(requireClient(client), 'courier_complete_pickup', {
+    p_task_id: taskId,
+    p_collected_bags: collectedBags ?? null,
+  });
+
+/** Incident : client absent, injoignable, etc. */
+export const courierFailPickupRemote = (
+  taskId: string,
+  reason: LogisticsIssueReason,
+  notes: string | undefined,
+  client?: Client | null
+) =>
+  rpcTask(requireClient(client), 'courier_fail_pickup', {
+    p_task_id: taskId,
+    p_reason: reason,
+    p_notes: notes?.trim() || null,
+  });
