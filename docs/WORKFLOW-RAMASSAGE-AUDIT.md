@@ -144,9 +144,14 @@ Comparaison entre `supabase_migrations.schema_migrations` (production, projet
 
 | Prérequis | État | Preuve |
 |---|---|---|
-| 1. Synchronisation du personnel (`sync_employee_roster`, identifiant serveur stable) | Code et tests faits, **migration `20270102200000` non appliquée** | `supabase/tests/staff_sync/pgtest_roster.py` (9 cas passés, PostgreSQL local) |
-| 2. Invitation coursier liée à la fiche (`create_staff_invitation`, `accept_staff_invitation`) | Migration `20270102210000` écrite, **non appliquée** | `supabase/tests/staff_sync/pgtest_invite.py` (14 cas passés, PostgreSQL local) |
-| 3. Branchement frontend coursier (RPC asynchrones) | **Non fait** : attend l'application en production des prérequis 1 et 2 | — |
+| 1. Synchronisation du personnel (`sync_employee_roster`) | **Appliquée en production** (`20270102045346 staff_roster_sync`). Frontend prêt, non fusionné | `supabase/tests/staff_sync/pgtest_roster.py` (9 cas, PostgreSQL local) |
+| 2. Invitation coursier (`create_staff_invitation`, `accept_staff_invitation`) | **Appliquée en production** (`20270102045359 courier_invitation_accept`). Envoi de l'e-mail : non décidé | `supabase/tests/staff_sync/pgtest_invite.py` (14 cas, PostgreSQL local) |
+| 3. Transitions coursier (`assign_pickup_task`, `courier_*`) | **Appliquée en production** (`20270102045415 courier_pickup_transitions`) | `supabase/tests/pickup_acceptance/run_courier_local.py` |
+| 4. Branchement frontend coursier (RPC asynchrones) | **Non fait** | — |
+
+Vérifications en production après application (projet `waalxvtncxcpbyozhhhp`) : 32 migrations
+enregistrées ; les 9 fonctions présentes ; aucune exécution par `anon` ; `employees` = 0,
+`logistics_tasks` = 0, `invitations` = 0 (aucune donnée écrite).
 
 ### Point ouvert : envoi de l'e-mail d'invitation
 
@@ -154,14 +159,11 @@ Comparaison entre `supabase_migrations.schema_migrations` (production, projet
   confirmation de Supabase Auth ; aucun fournisseur transactionnel n'est configuré.
 - `create_staff_invitation` reçoit seulement l'empreinte du jeton. Le lien complet doit donc être envoyé par
   un canal choisi : fonction Edge avec la clé de service (`auth.admin.inviteUserByEmail` ou e-mail direct),
-  ou copie manuelle du lien par le gérant. **Décision requise avant la phase frontend.**
+  ou copie manuelle du lien par le gérant. **Décision requise avant d'inviter un coursier.**
 
-### Ordre de déploiement recommandé
+### Prochaine étape
 
-1. Appliquer `20270102200000_employee_roster_sync` (production, après validation).
-2. Déployer la synchronisation du personnel (`bb46fef`) et vérifier qu'elle réussit sur une boutique réelle.
-3. Appliquer `20270102210000_courier_invitation_accept`, puis inviter un coursier.
-4. Appliquer `20270102100000_courier_pickup_transitions`.
-5. Brancher le frontend coursier (prérequis 3).
-
-Ne pas fusionner le frontend coursier avant l'étape 4.
+Brancher le frontend coursier (prérequis 4) : rendre `startLogisticsTask`, `markLogisticsTaskArrived`,
+`completePickupTask`, `failLogisticsTask` et `assignLogisticsTask` asynchrones pour les missions serveur.
+Tant que la production n'a ni personnel ni coursier liés, ce branchement ne change rien pour les utilisateurs
+actuels ; il doit néanmoins être fusionné seulement après le premier test de bout en bout sur une boutique réelle.

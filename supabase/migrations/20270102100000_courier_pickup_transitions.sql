@@ -8,7 +8,7 @@
 -- toute mission de sa boutique ; un coursier seulement sur les missions qui
 -- lui sont assignées (memberships.employee_id, via private.is_assigned_employee).
 --
--- NON APPLIQUÉE EN PRODUCTION : exige la validation explicite de l'exploitant.
+-- APPLIQUÉE EN PRODUCTION le 2027-01-02 : registre 20270102045415 courier_pickup_transitions.
 
 -- 1. Heure d'arrivée chez le client (jalon distinct du départ et de la collecte).
 alter table public.logistics_tasks add column if not exists arrived_at timestamptz;

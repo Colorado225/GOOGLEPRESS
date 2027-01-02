@@ -5,7 +5,7 @@
 -- Autorisation : propriétaire ou gérant de la boutique uniquement.
 -- Idempotente : rejouer le même identifiant local met à jour la même fiche.
 --
--- NON APPLIQUÉE EN PRODUCTION : exige la validation explicite de l'exploitant.
+-- APPLIQUÉE EN PRODUCTION le 2027-01-02 : registre 20270102045346 staff_roster_sync.
 
 create or replace function public.sync_employee_roster(
   p_shop_id uuid,

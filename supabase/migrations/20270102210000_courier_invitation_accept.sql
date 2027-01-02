@@ -8,7 +8,8 @@
 --     avec employee_id = la fiche, et marque l'invitation acceptée. Atomique.
 --
 -- Le jeton n'est jamais stocké : le client envoie son empreinte sha256 (même
--- modèle que les invitations client). NON APPLIQUÉE EN PRODUCTION.
+-- modèle que les invitations client). APPLIQUÉE EN PRODUCTION le 2027-01-02 :
+-- registre 20270102045359 courier_invitation_accept.
 
 alter table public.invitations add column if not exists employee_id uuid;
 
