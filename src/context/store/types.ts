@@ -46,6 +46,7 @@ import type {
   SubscriptionState,
 } from '../../lib/subscription';
 import type { AppTheme } from '../../lib/theme';
+import type { StaffRole } from '../../lib/staffAccess';
 
 /** Étapes du parcours guidé de réception comptoir. */
 export type OrderStep = 1 | 2 | 3 | 4;
@@ -113,6 +114,21 @@ export interface AppContextType {
   workspace: WorkspaceScope;
   activeScreen: ScreenId;
   setActiveScreen: (screen: ScreenId) => void;
+  /**
+   * Accès par rôle (frontière d'interface, voir `lib/roleAccess.ts`) :
+   * écrans proposés au compte connecté et écran d'arrivée. Un propriétaire
+   * a accès à tout et peut jouer un autre rôle depuis son interface.
+   */
+  staffRoles: StaffRole[];
+  isOrganizationOwner: boolean;
+  /** Vue effective : rôle joué par le propriétaire, sinon rôle principal. */
+  roleView: StaffRole;
+  /** Rôle demandé par le propriétaire (vue complète si `organization_owner`). */
+  ownerRoleView: StaffRole;
+  setOwnerRoleView: (role: StaffRole) => void;
+  allowedScreens: ScreenId[];
+  homeScreen: ScreenId;
+  canAccessScreen: (screen: ScreenId) => boolean;
   orders: LaundryOrder[];
   customers: Customer[];
   cashRegister: CashRegisterData;

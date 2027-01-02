@@ -36,7 +36,7 @@ export type RemoteShop = Pick<
 
 export type RemoteMembership = Pick<
   Tables<'memberships'>,
-  'id' | 'organization_id' | 'shop_id' | 'role' | 'status'
+  'id' | 'organization_id' | 'shop_id' | 'role' | 'status' | 'employee_id'
 >;
 
 export interface RemoteOrderTrackingSnapshot {
@@ -158,7 +158,7 @@ export async function listCurrentMemberships(
   const resolved = requireSupabaseClient(client);
   const { data, error } = await resolved
     .from('memberships')
-    .select('id, organization_id, shop_id, role, status')
+    .select('id, organization_id, shop_id, role, status, employee_id')
     .eq('user_id', userId)
     .order('created_at', { ascending: true });
 

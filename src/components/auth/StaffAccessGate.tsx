@@ -15,6 +15,7 @@ import {
   formatStaffRole,
   getActiveStaffMemberships,
   getStaffAccessEnvironment,
+  getStaffRolesForWorkspace,
   resolveStaffAccessMode,
   type StaffRole,
 } from '../../lib/staffAccess';
@@ -228,6 +229,29 @@ export const StaffAccessGate: React.FC<StaffAccessGateProps> = ({ children }) =>
           : (session.user.email?.split('@')[0] ?? null);
       }
 
+      // Tous les rôles actifs du compte pour cette agence : un propriétaire
+      // aussi coursier, ou un gérant aussi caissier, ne doit pas perdre ses
+      // autres écrans derrière le seul rattachement principal. La fiche
+      // employé liée (rôles d'exécution d'abord) ouvre l'écran coursier sur
+      // la bonne personne sur un appareil partagé.
+      const staffRoles = getStaffRolesForWorkspace(
+        activeMemberships,
+        primary.organization_id,
+        shopId
+      );
+      const linkedMembership =
+        activeMemberships.find(
+          (membership) =>
+            membership.organization_id === primary.organization_id &&
+            Boolean(membership.employee_id) &&
+            (membership.role === 'courier' || membership.role === 'workshop')
+        ) ??
+        activeMemberships.find(
+          (membership) =>
+            membership.organization_id === primary.organization_id && Boolean(membership.employee_id)
+        ) ??
+        primary;
+
       setWorkspaceScope({
         mode: 'live',
         organizationId: primary.organization_id,
@@ -237,6 +261,8 @@ export const StaffAccessGate: React.FC<StaffAccessGateProps> = ({ children }) =>
         userName,
         userRoleLabel: formatStaffRole(primary.role),
         userRole: primary.role as StaffRole,
+        staffRoles,
+        userEmployeeId: linkedMembership.employee_id ?? null,
       });
     } catch (membershipError) {
       setMemberships([]);

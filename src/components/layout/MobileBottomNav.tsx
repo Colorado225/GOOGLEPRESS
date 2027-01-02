@@ -31,6 +31,7 @@ export const MobileBottomNav: React.FC = () => {
     setMobileMenuOpen,
     orders,
     logisticsTasks,
+    allowedScreens,
   } = useApp();
 
   const logisticsActionCount = logisticsTasks.filter(isLogisticsTaskActionable).length;
@@ -43,13 +44,7 @@ export const MobileBottomNav: React.FC = () => {
   ).length;
   const workshopActionCount = storageActionCount + logisticsActionCount;
 
-  const isMoreActive =
-    isMobileMenuOpen ||
-    ['orders', 'clients', 'messages', 'employees', 'inventory', 'expenses', 'settings'].includes(
-      activeScreen
-    );
-
-  const items: BottomNavItem[] = [
+  const bottomItems: BottomNavItem[] = [
     { id: 'dashboard', label: 'Accueil', icon: LayoutDashboard },
     { id: 'pos', label: 'Caisse', icon: PlusCircle },
     {
@@ -64,8 +59,24 @@ export const MobileBottomNav: React.FC = () => {
       icon: Truck,
       badge: logisticsActionCount > 0 ? logisticsActionCount : undefined,
     },
-    { id: 'more', label: 'Plus', icon: Menu },
   ];
+  // Rôle connecté uniquement : un coursier ne garde que sa tournée (+ Plus
+  // pour la messagerie), un gérant ne voit pas Caisse/Tournée en exécution.
+  const visibleBottomItems = bottomItems.filter((item) =>
+    allowedScreens.includes(item.id as ScreenId)
+  );
+  const bottomScreenIds = new Set(visibleBottomItems.map((item) => item.id));
+  const hasDrawerOnlyScreen = allowedScreens.some((screen) => !bottomScreenIds.has(screen));
+  const items: BottomNavItem[] = hasDrawerOnlyScreen
+    ? [...visibleBottomItems, { id: 'more', label: 'Plus', icon: Menu }]
+    : visibleBottomItems;
+
+  const isMoreActive =
+    isMobileMenuOpen ||
+    (activeScreen !== 'dashboard' &&
+      activeScreen !== 'pos' &&
+      activeScreen !== 'workshop' &&
+      activeScreen !== 'courier');
 
   const handleTap = (id: ScreenId | 'more') => {
     if (id === 'more') {
@@ -81,7 +92,10 @@ export const MobileBottomNav: React.FC = () => {
       aria-label="Navigation mobile"
       className="md:hidden fixed bottom-0 left-0 right-0 z-40 glass-bar border-t border-zinc-200/90 dark:border-zinc-800 pb-safe"
     >
-      <div className="grid grid-cols-5 h-[56px] items-stretch">
+      <div
+        className="grid h-[56px] items-stretch"
+        style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
+      >
         {items.map((item) => {
           const Icon = item.icon;
           const active = item.id === 'more' ? isMoreActive : activeScreen === item.id && !isMobileMenuOpen;

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   formatStaffRole,
   getActiveStaffMemberships,
+  getStaffRolesForWorkspace,
   hasActiveStaffMembership,
   resolvePlatformAdminAccessMode,
   resolveStaffAccessMode,
@@ -16,6 +17,7 @@ const membership = (
   shop_id: 'shop-1',
   role: 'cashier',
   status: 'active',
+  employee_id: null,
   ...overrides,
 });
 
@@ -94,6 +96,23 @@ describe('staffAccess', () => {
     ]);
     expect(hasActiveStaffMembership(memberships)).toBe(true);
     expect(hasActiveStaffMembership([])).toBe(false);
+  });
+
+  it('retient tous les rôles actifs du compte pour l’agence courante', () => {
+    const memberships = [
+      membership({ id: 'owner', role: 'organization_owner', shop_id: null }),
+      membership({ id: 'courier', role: 'courier', employee_id: 'emp-1' }),
+      membership({ id: 'other-shop', role: 'cashier', shop_id: 'shop-2' }),
+      membership({ id: 'other-org', role: 'courier', organization_id: 'org-2', shop_id: 'shop-9' }),
+      membership({ id: 'disabled', role: 'workshop', status: 'disabled' }),
+    ];
+
+    expect(getStaffRolesForWorkspace(memberships, 'org-1', 'shop-1')).toEqual([
+      'organization_owner',
+      'courier',
+    ]);
+    expect(getStaffRolesForWorkspace(memberships, 'org-2', 'shop-9')).toEqual(['courier']);
+    expect(getStaffRolesForWorkspace(memberships, null, 'shop-1')).toEqual([]);
   });
 
   it('affiche les rôles du personnel en français', () => {

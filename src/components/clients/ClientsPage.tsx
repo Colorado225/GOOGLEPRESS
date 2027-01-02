@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useWorkspaceScope } from '../../context/WorkspaceScopeContext';
+import { getWorkspaceStaffRoles } from '../../lib/roleAccess';
 import { formatFCFA } from '../../data/demoData';
 import { downloadCsv } from '../../lib/csv';
 import { formatLongDateTime, parseStoredDateTime } from '../../lib/dates';
@@ -83,9 +84,16 @@ export const ClientsPage: React.FC = () => {
   const [invitationCustomer, setInvitationCustomer] = useState<Customer | null>(null);
 
   const isLiveScope = workspaceScope.mode === 'live';
-  const canManageRequests = isLiveScope && canManageCustomerLinkRequests(workspaceScope.userRole);
-  const scopedShopId =
-    workspaceScope.userRole === 'shop_manager' ? workspaceScope.shopId : null;
+  // Rôles cumulés du compte : un gérant aussi caissier garde la gestion des
+  // demandes de liaison, sans dépendre du seul rattachement principal.
+  const staffRoles = getWorkspaceStaffRoles(workspaceScope);
+  const requestManagerRole = staffRoles.includes('organization_owner')
+    ? 'organization_owner'
+    : staffRoles.includes('shop_manager')
+      ? 'shop_manager'
+      : null;
+  const canManageRequests = isLiveScope && canManageCustomerLinkRequests(requestManagerRole);
+  const scopedShopId = requestManagerRole === 'shop_manager' ? workspaceScope.shopId : null;
 
   const refreshLinkRequests = useCallback(async () => {
     if (!canManageRequests) {
@@ -128,7 +136,7 @@ export const ClientsPage: React.FC = () => {
   useEffect(() => {
     if (!canManageRequests) return;
     const filter =
-      workspaceScope.userRole === 'shop_manager' && workspaceScope.shopId
+      requestManagerRole === 'shop_manager' && workspaceScope.shopId
         ? `shop_id=eq.${workspaceScope.shopId}`
         : workspaceScope.organizationId
           ? `organization_id=eq.${workspaceScope.organizationId}`
@@ -144,7 +152,7 @@ export const ClientsPage: React.FC = () => {
     refreshLinkRequests,
     workspaceScope.organizationId,
     workspaceScope.shopId,
-    workspaceScope.userRole,
+    requestManagerRole,
   ]);
 
   // Index des commandes prêtes non retirées par client (relance proactive).

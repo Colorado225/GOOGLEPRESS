@@ -11,7 +11,7 @@ import { getWorkspaceLabel, isLiveWorkspace } from '../../lib/workspaceScope';
 import { Reveal } from '../common/Reveal';
 
 export const DashboardPage: React.FC = () => {
-  const { setActiveScreen, workspace, orders } = useApp();
+  const { setActiveScreen, workspace, orders, canAccessScreen } = useApp();
   const workspaceLabel = getWorkspaceLabel(workspace);
   const isEmptyWorkspace = isLiveWorkspace(workspace) && orders.length === 0;
 
@@ -33,6 +33,7 @@ export const DashboardPage: React.FC = () => {
                 Créez votre première commande pour démarrer.
               </p>
             </div>
+            {canAccessScreen('pos') && (
             <button
               type="button"
               onClick={() => setActiveScreen('pos')}
@@ -41,6 +42,7 @@ export const DashboardPage: React.FC = () => {
               <Plus className="h-4 w-4" aria-hidden="true" />
               Première commande
             </button>
+            )}
           </section>
         </Reveal>
       )}

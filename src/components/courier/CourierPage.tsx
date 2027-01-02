@@ -41,9 +41,11 @@ import type { LogisticsTask } from '../../types';
  * Objectif : une main, dehors, parfois sous le soleil. Gros boutons, une seule
  * colonne, l'ordre réel des arrêts, et rien qui demande de réfléchir.
  *
- * L'identité du coursier est un choix local : les comptes de connexion ne sont
- * pas encore reliés aux fiches employés. Le dernier choix est mémorisé sur
- * l'appareil, et le sélecteur reste visible pour les tournées partagées.
+ * L'identité du coursier vient d'abord du rattachement du compte connecté
+ * (`memberships.employee_id`) : un coursier rattaché à sa fiche voit
+ * directement sa tournée, sans sélecteur. Sur un appareil partagé — ou pour
+ * un propriétaire qui joue le rôle de coursier — le choix reste possible
+ * et mémorisé sur l'appareil.
  */
 
 const primaryButton =
@@ -61,13 +63,30 @@ export const CourierPage: React.FC = () => {
     logisticsTasks,
     orders,
     shopSettings,
+    workspace,
+    isOrganizationOwner,
     startLogisticsTask,
     markLogisticsTaskArrived,
     showToast,
   } = useApp();
 
+  // Fiche employé liée au compte connecté (rattachement coursier), si la
+  // synchronisation du personnel l'a déjà chargée sur cet appareil.
+  const linkedCourierId = useMemo(() => {
+    const linkedId = workspace.userEmployeeId;
+    if (!linkedId) return null;
+    return (
+      employees.find(
+        (employee) => employee.id === linkedId || employee.remoteId === linkedId
+      )?.id ?? null
+    );
+  }, [employees, workspace.userEmployeeId]);
+  // Un coursier rattaché à sa fiche ne change pas de tournée sur l'écran :
+  // les arrêts des collègues ne sont pas les siens.
+  const lockedToLinkedCourier = Boolean(linkedCourierId && !isOrganizationOwner);
+
   const [courierId, setCourierId] = useState<string | null>(() =>
-    resolveActiveCourierId(employees, readStoredActiveCourierId())
+    resolveActiveCourierId(employees, readStoredActiveCourierId(), linkedCourierId)
   );
   const [actionRequest, setActionRequest] = useState<LogisticsActionRequest | null>(null);
   const [destinationTask, setDestinationTask] = useState<LogisticsTask | null>(null);
@@ -77,7 +96,9 @@ export const CourierPage: React.FC = () => {
   // Personnel « Livraison » d’abord : le coursier se trouve en tête de liste.
   const activeEmployees = useMemo(() => sortCourierCandidates(employees), [employees]);
   // Le coursier mémorisé peut avoir été désactivé depuis le dernier passage.
-  const resolvedCourierId = resolveActiveCourierId(employees, courierId);
+  const resolvedCourierId = lockedToLinkedCourier
+    ? linkedCourierId
+    : resolveActiveCourierId(employees, courierId, linkedCourierId);
   const courier = activeEmployees.find((employee) => employee.id === resolvedCourierId);
 
   const stops = useMemo(
@@ -127,7 +148,7 @@ export const CourierPage: React.FC = () => {
             </p>
           </div>
 
-          {activeEmployees.length > 1 ? (
+          {activeEmployees.length > 1 && !lockedToLinkedCourier ? (
             <label className="flex items-center gap-1.5 text-[12px] font-semibold text-zinc-600 dark:text-zinc-400">
               <UserRound className="h-4 w-4" aria-hidden="true" />
               <span className="sr-only">Coursier</span>
@@ -253,7 +274,11 @@ export const CourierPage: React.FC = () => {
             Aucun employé actif
           </p>
           <p className="mt-1 text-[12.5px] text-zinc-500 dark:text-zinc-400">
-            Ajoutez un coursier dans Personnel, puis assignez-lui des tournées.
+            {isOrganizationOwner
+              ? 'Vous jouez le rôle de coursier : ajoutez-vous comme employé (poste Livraison) dans Équipe, assignez-vous les missions depuis Atelier → Tournées, puis revenez ici.'
+              : workspace.userEmployeeId
+                ? 'Votre compte n’est pas encore relié à une fiche employé active. Demandez au propriétaire ou au gérant de compléter votre rattachement.'
+                : 'Ajoutez un coursier dans Personnel, puis assignez-lui des tournées.'}
           </p>
         </div>
       ) : stops.length === 0 ? (

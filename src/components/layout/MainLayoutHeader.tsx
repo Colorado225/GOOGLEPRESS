@@ -34,6 +34,8 @@ export const MainLayoutHeader: React.FC = () => {
     showToast,
     workspace,
     shopSettings,
+    homeScreen,
+    canAccessScreen,
   } = useApp();
 
   const brandName = resolveShopDisplayName(shopSettings, workspace);
@@ -273,7 +275,7 @@ export const MainLayoutHeader: React.FC = () => {
           {/* Marque compacte sur mobile */}
           <button
             type="button"
-            onClick={() => setActiveScreen('dashboard')}
+            onClick={() => setActiveScreen(homeScreen)}
             className="flex md:hidden items-center gap-2 min-w-0 focus:outline-none"
           >
             {shopSettings.logoDataUrl ? (
@@ -299,7 +301,7 @@ export const MainLayoutHeader: React.FC = () => {
           {isSidebarCollapsed && (
             <button
               type="button"
-              onClick={() => setActiveScreen('dashboard')}
+              onClick={() => setActiveScreen(homeScreen)}
               className="hidden md:flex items-center gap-2 pr-2 border-r border-zinc-200 dark:border-zinc-700"
             >
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-[10px] font-bold text-white dark:bg-blue-400 dark:text-zinc-950 font-display">
@@ -315,7 +317,7 @@ export const MainLayoutHeader: React.FC = () => {
           <div className="hidden md:flex min-w-0 items-center gap-1.5 text-[13px] text-zinc-500 dark:text-zinc-400">
             <button
               type="button"
-              onClick={() => setActiveScreen('dashboard')}
+              onClick={() => setActiveScreen(homeScreen)}
               className="hover:text-zinc-950 dark:hover:text-zinc-50 transition-colors whitespace-nowrap truncate max-w-[180px]"
               title={brandName}
             >
@@ -385,7 +387,7 @@ export const MainLayoutHeader: React.FC = () => {
           </button>
 
           {/* Action principale bureau */}
-          {activeScreen !== 'pos' && (
+          {activeScreen !== 'pos' && canAccessScreen('pos') && (
             <button
               type="button"
               onClick={() => setActiveScreen('pos')}

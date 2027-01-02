@@ -37,6 +37,7 @@ export const LogisticsPanel: React.FC = () => {
     employees,
     shopSettings,
     setActiveScreen,
+    canAccessScreen,
     focusedLogisticsTaskId,
     setFocusedLogisticsTaskId,
   } = useApp();
@@ -261,6 +262,7 @@ export const LogisticsPanel: React.FC = () => {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {canAccessScreen('courier') && (
           <button
             type="button"
             onClick={() => setActiveScreen('courier')}
@@ -269,6 +271,7 @@ export const LogisticsPanel: React.FC = () => {
             <Truck className="h-4 w-4" aria-hidden="true" />
             Ma tournée
           </button>
+          )}
           {newPickupButton}
         </div>
       </div>

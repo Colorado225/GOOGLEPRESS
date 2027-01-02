@@ -148,6 +148,10 @@ et publication `supabase_realtime` en place.
 - Une branche d'aperçu Supabase a été créée pour les tests, mais le connecteur ne permet pas
   encore d'y exécuter des requêtes ; les tests de bout en bout avec comptes réels restent à
   réaliser sur une boutique de test en production.
+- Interfaces par rôle : l'accueil et les écrans proposés suivent le rôle du compte
+  (coursier → tournée seule, gérant → pilotage, caisse, atelier) ; le propriétaire garde
+  tous les écrans et peut jouer un rôle absent depuis « Jouer le rôle de » dans la barre
+  latérale. Voir `docs/INTERFACES-ROLES.md`.
 - Invitations coursier : l'envoi de l'e-mail n'est pas décidé (fonction Edge ou copie manuelle du lien).
 - Remise physique au pressing : **implémentée en base et testée localement** (`pickup_intakes`, `pickup_intake_lines`, `record_pickup_intake`, `record_pickup_intake_lines`). Interface : `PickupIntakeModal` ouvert depuis `LogisticsTaskCard` sur les collectes serveur uniquement : comptage des sacs puis comparaison « Déclaration du client » / « Contrôle du pressing » article par article, avec correction de quantité, changement de traitement, ajout d'un article et notes d'écart. La réception est relue au chargement (`fetchPickupIntakeDetailRemote`) ; les données saisies sont conservées en cas d'erreur. La commande définitive et le ticket officiel sont créés par `create_order_from_pickup_intake` (migration `20270102500000`, appliquée en production) ; le bouton local « Compter & créer la commande » ne reste actif que pour les missions locales.
 - Transition `confirmed → converted` côté serveur : implémentée dans `20270102500000` (appliquée en production). Voir `docs/WORKFLOW-RAMASSAGE-JONCTION.md`.

@@ -64,6 +64,21 @@ describe('courierTour — coursier actif', () => {
     expect(resolveActiveCourierId(employees, 'emp-2')).toBe('emp-2');
   });
 
+  it('préfère la fiche liée au compte au choix mémorisé sur l’appareil partagé', () => {
+    const employees = [
+      employee({ id: 'ancien-choix', fullName: 'Ancien Coursier', position: 'Livraison' }),
+      employee({ id: 'lie', fullName: 'Moi', position: 'Lavage' }),
+    ];
+    // Appareil partagé : le dernier choix est un collègue, mais le compte
+    // connecté est rattaché à sa propre fiche employé.
+    expect(resolveActiveCourierId(employees, 'ancien-choix', 'lie')).toBe('lie');
+    // Sans fiche active liée, le choix mémorisé reprend la main.
+    expect(resolveActiveCourierId(employees, 'ancien-choix', 'employe-supprime')).toBe(
+      'ancien-choix'
+    );
+    expect(resolveActiveCourierId(employees, null, 'lie')).toBe('lie');
+  });
+
   it('préfère un poste « Livraison », sinon le premier actif', () => {
     const employees = [
       employee({ id: 'atelier', fullName: 'Awa Atelier', position: 'Lavage' }),
