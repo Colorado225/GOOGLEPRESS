@@ -123,7 +123,7 @@ Pas de projet de préproduction disponible à ce jour : les tests se font en loc
 
 - Pas de projet de préproduction : les tests de bout en bout avec comptes réels ne sont pas réalisés.
 - Invitations coursier : l'envoi de l'e-mail n'est pas décidé (fonction Edge ou copie manuelle du lien).
-- Remise physique au pressing : **implémentée en base et testée localement** (`pickup_intakes`, `record_pickup_intake`, 9 cas). Interface : bouton « Réceptionner au pressing » sur les collectes serveur uniquement (`LogisticsTaskCard`). La réception ne relit pas encore `pickup_intakes` au chargement : après rechargement, le bouton réapparaît, et un second comptage identique est accepté sans effet, un comptage différent est refusé. La commande n'est pas créée à partir de la réception ; le bouton « Compter & créer la commande » existant reste local.
+- Remise physique au pressing : **implémentée en base et testée localement** (`pickup_intakes`, `record_pickup_intake`, 9 cas). Interface : bouton « Réceptionner au pressing » sur les collectes serveur uniquement (`LogisticsTaskCard`). La réception est relue au chargement (`fetchPickupIntakeRemote`) ; si la lecture échoue, le bouton reste disponible et le serveur refuse un comptage incohérent. Cette relecture ne fonctionne en production qu'une fois la migration `20270102400000` appliquée. La commande n'est pas créée à partir de la réception ; le bouton « Compter & créer la commande » existant reste local.
 - Transition `confirmed → converted` côté serveur : non implémentée.
 - Retour du client sur une demande `needs_info` : non implémenté.
 - Temps réel : l'abonnement est écrit mais non vérifié contre la base réelle.

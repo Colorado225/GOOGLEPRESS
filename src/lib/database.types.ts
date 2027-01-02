@@ -1883,6 +1883,42 @@ export type Database = {
           }
         ];
       };
+      "pickup_intakes": {
+        Row: {
+          id: string;
+          organization_id: string;
+          shop_id: string;
+          task_id: string;
+          collected_bags: number | null;
+          counted_bags: number;
+          anomaly_note: string | null;
+          received_by: string;
+          received_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          shop_id: string;
+          task_id: string;
+          collected_bags?: number | null;
+          counted_bags: number;
+          anomaly_note?: string | null;
+          received_by: string;
+          received_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          shop_id?: string;
+          task_id?: string;
+          collected_bags?: number | null;
+          counted_bags?: number;
+          anomaly_note?: string | null;
+          received_by?: string;
+          received_at?: string;
+        };
+        Relationships: [];
+      };
       "pickup_requests": {
         Row: {
           "id": string;

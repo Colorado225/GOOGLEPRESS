@@ -4,6 +4,7 @@ import {
   courierFailPickupRemote,
   courierMarkPickupArrivedRemote,
   courierStartPickupRemote,
+  fetchPickupIntakeRemote,
   isServerLogisticsTaskId,
   listRemotePickupTasks,
   recordPickupIntakeRemote,
@@ -242,5 +243,37 @@ describe('réception au pressing (record_pickup_intake)', () => {
   it('remonte le message serveur en cas de refus (écart sans note, autre comptage)', async () => {
     const { client } = clientWith({ data: null, error: { message: 'Écart entre sacs collectés et comptés : précisez l’anomalie' } });
     await expect(recordPickupIntakeRemote(ID, 2, undefined, client)).rejects.toThrow('précisez l’anomalie');
+  });
+});
+
+describe('relecture de la réception (pickup_intakes)', () => {
+  const fromClient = (result: { data: unknown; error: { message: string } | null }) => {
+    const maybeSingle = vi.fn().mockResolvedValue(result);
+    const eq = vi.fn(() => ({ maybeSingle }));
+    const select = vi.fn(() => ({ eq }));
+    const from = vi.fn(() => ({ select }));
+    return { client: { from } as unknown as Parameters<typeof fetchPickupIntakeRemote>[1], from, select, eq };
+  };
+
+  it('renvoie null quand la mission n’a pas encore de réception', async () => {
+    const { client, from, eq } = fromClient({ data: null, error: null });
+    expect(await fetchPickupIntakeRemote(ID, client)).toBeNull();
+    expect(from).toHaveBeenCalledWith('pickup_intakes');
+    expect(eq).toHaveBeenCalledWith('task_id', ID);
+  });
+
+  it('convertit la ligne en camelCase', async () => {
+    const { client } = fromClient({
+      data: { id: 'i1', task_id: ID, collected_bags: 3, counted_bags: 2, anomaly_note: 'Un sac mouillé', received_at: 'T' },
+      error: null,
+    });
+    expect(await fetchPickupIntakeRemote(ID, client)).toEqual({
+      id: 'i1', taskId: ID, collectedBags: 3, countedBags: 2, anomalyNote: 'Un sac mouillé', receivedAt: 'T',
+    });
+  });
+
+  it('remonte l’erreur de lecture au lieu de la masquer', async () => {
+    const { client } = fromClient({ data: null, error: { message: 'permission denied' } });
+    await expect(fetchPickupIntakeRemote(ID, client)).rejects.toThrow('permission denied');
   });
 });

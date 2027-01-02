@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  fetchPickupIntakeRemote,
   isServerLogisticsTaskId,
   recordPickupIntakeRemote,
   type PickupIntakeRecord,
@@ -141,6 +142,21 @@ export const LogisticsTaskCard: React.FC<LogisticsTaskCardProps> = ({ task, onEd
 
   const isPickup = task.kind === 'pickup';
   const intakeAvailable = isPickup && task.status === 'completed' && isServerLogisticsTaskId(task.id);
+
+  // Relecture de la réception existante. Une erreur de lecture ne bloque rien :
+  // le bouton reste disponible, et le serveur refuse un comptage incohérent.
+  useEffect(() => {
+    if (!intakeAvailable) return;
+    let cancelled = false;
+    fetchPickupIntakeRemote(task.id)
+      .then((record) => {
+        if (!cancelled && record) setIntakeDone(record);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [intakeAvailable, task.id]);
   const pickupAwaitingConversion =
     isPickup && task.status === 'completed' && !task.orderId;
   const deliveryReady = !isPickup && order?.status === 'ready';

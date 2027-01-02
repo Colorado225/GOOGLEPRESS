@@ -134,6 +134,32 @@ export interface PickupIntakeRecord {
 }
 
 /**
+ * Relit la réception d'une mission (ou null). La RLS limite la lecture au
+ * personnel de la boutique ; l'appelant doit ignorer une erreur réseau sans
+ * supposer qu'il n'y a pas de réception.
+ */
+export const fetchPickupIntakeRemote = async (
+  taskId: string,
+  client?: Client | null
+): Promise<PickupIntakeRecord | null> => {
+  const { data, error } = await requireClient(client)
+    .from('pickup_intakes')
+    .select('id, task_id, collected_bags, counted_bags, anomaly_note, received_at')
+    .eq('task_id', taskId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  return {
+    id: data.id,
+    taskId: data.task_id,
+    collectedBags: data.collected_bags,
+    countedBags: data.counted_bags,
+    anomalyNote: data.anomaly_note,
+    receivedAt: data.received_at,
+  };
+};
+
+/**
  * Réception physique au pressing : comptage du linge collecté. Distincte de la
  * collecte. Le serveur refuse un écart sans note et un second comptage différent.
  */
