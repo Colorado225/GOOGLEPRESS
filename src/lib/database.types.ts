@@ -3922,6 +3922,24 @@ export type Database = {
         };
         Returns: Database["public"]["Tables"]["payments"]["Row"];
       };
+      "record_pickup_intake": {
+        Args: {
+          "p_task_id": string;
+          "p_counted_bags": number;
+          "p_anomaly_note": string | null;
+        };
+        Returns: {
+          id: string;
+          organization_id: string;
+          shop_id: string;
+          task_id: string;
+          collected_bags: number | null;
+          counted_bags: number;
+          anomaly_note: string | null;
+          received_by: string;
+          received_at: string;
+        };
+      };
       "refund_order_payment": {
         Args: {
           "p_payment_id": string;

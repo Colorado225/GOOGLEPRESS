@@ -6,6 +6,7 @@ import {
   courierStartPickupRemote,
   isServerLogisticsTaskId,
   listRemotePickupTasks,
+  recordPickupIntakeRemote,
   mergeRemoteLogisticsTask,
   remoteRowToLogisticsTask,
 } from '../../src/lib/supabaseLogisticsActions';
@@ -195,5 +196,51 @@ describe('mergeServerPickupTasks', () => {
     expect(isServerPickupTask(server)).toBe(true);
     expect(isServerPickupTask(localOnly)).toBe(false);
     expect(isServerPickupTask({ ...server, kind: 'delivery' })).toBe(false);
+  });
+});
+
+describe('réception au pressing (record_pickup_intake)', () => {
+  const intakeRow = (over: Record<string, unknown> = {}) => ({
+    id: 'intake-1',
+    organization_id: 'org',
+    shop_id: 'shop',
+    task_id: ID,
+    collected_bags: 3,
+    counted_bags: 3,
+    anomaly_note: null,
+    received_by: 'user',
+    received_at: '2027-01-02T08:00:00Z',
+    ...over,
+  });
+
+  it('envoie le comptage et renvoie la réception en camelCase', async () => {
+    const { client, rpc } = clientWith({ data: intakeRow(), error: null });
+    const record = await recordPickupIntakeRemote(ID, 3, undefined, client);
+    expect(rpc).toHaveBeenCalledWith('record_pickup_intake', {
+      p_task_id: ID,
+      p_counted_bags: 3,
+      p_anomaly_note: null,
+    });
+    expect(record).toEqual({
+      id: 'intake-1',
+      taskId: ID,
+      collectedBags: 3,
+      countedBags: 3,
+      anomalyNote: null,
+      receivedAt: '2027-01-02T08:00:00Z',
+    });
+  });
+
+  it('transmet la note d’anomalie après nettoyage, ou null si vide', async () => {
+    const { client, rpc } = clientWith({ data: intakeRow({ counted_bags: 2, anomaly_note: 'Un sac mouillé' }), error: null });
+    await recordPickupIntakeRemote(ID, 2, '  Un sac mouillé  ', client);
+    expect(rpc).toHaveBeenLastCalledWith('record_pickup_intake', expect.objectContaining({ p_anomaly_note: 'Un sac mouillé' }));
+    await recordPickupIntakeRemote(ID, 3, '   ', client);
+    expect(rpc).toHaveBeenLastCalledWith('record_pickup_intake', expect.objectContaining({ p_anomaly_note: null }));
+  });
+
+  it('remonte le message serveur en cas de refus (écart sans note, autre comptage)', async () => {
+    const { client } = clientWith({ data: null, error: { message: 'Écart entre sacs collectés et comptés : précisez l’anomalie' } });
+    await expect(recordPickupIntakeRemote(ID, 2, undefined, client)).rejects.toThrow('précisez l’anomalie');
   });
 });

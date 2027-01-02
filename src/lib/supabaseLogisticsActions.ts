@@ -124,6 +124,42 @@ export const courierCompletePickupRemote = (taskId: string, collectedBags: numbe
     p_collected_bags: collectedBags ?? null,
   });
 
+export interface PickupIntakeRecord {
+  id: string;
+  taskId: string;
+  collectedBags: number | null;
+  countedBags: number;
+  anomalyNote: string | null;
+  receivedAt: string;
+}
+
+/**
+ * Réception physique au pressing : comptage du linge collecté. Distincte de la
+ * collecte. Le serveur refuse un écart sans note et un second comptage différent.
+ */
+export const recordPickupIntakeRemote = async (
+  taskId: string,
+  countedBags: number,
+  anomalyNote: string | undefined,
+  client?: Client | null
+): Promise<PickupIntakeRecord> => {
+  const { data, error } = await requireClient(client).rpc('record_pickup_intake', {
+    p_task_id: taskId,
+    p_counted_bags: countedBags,
+    p_anomaly_note: anomalyNote?.trim() ? anomalyNote.trim() : null,
+  });
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error('Le serveur n’a renvoyé aucune réception.');
+  return {
+    id: data.id,
+    taskId: data.task_id,
+    collectedBags: data.collected_bags,
+    countedBags: data.counted_bags,
+    anomalyNote: data.anomaly_note,
+    receivedAt: data.received_at,
+  };
+};
+
 /** Incident : client absent, injoignable, etc. */
 export const courierFailPickupRemote = (
   taskId: string,

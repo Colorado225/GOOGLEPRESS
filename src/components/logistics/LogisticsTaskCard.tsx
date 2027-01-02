@@ -1,5 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import {
+  isServerLogisticsTaskId,
+  recordPickupIntakeRemote,
+  type PickupIntakeRecord,
+} from '../../lib/supabaseLogisticsActions';
+import {
   AlertTriangle,
   CalendarClock,
   Eye,
@@ -96,6 +101,34 @@ export const LogisticsTaskCard: React.FC<LogisticsTaskCardProps> = ({ task, onEd
   } = useApp();
 
   const [proofOpen, setProofOpen] = useState(false);
+  const [intakeOpen, setIntakeOpen] = useState(false);
+  const [intakeBags, setIntakeBags] = useState('');
+  const [intakeNote, setIntakeNote] = useState('');
+  const [intakeBusy, setIntakeBusy] = useState(false);
+  const [intakeDone, setIntakeDone] = useState<PickupIntakeRecord | null>(null);
+
+  const handleIntake = async () => {
+    const counted = Number(intakeBags);
+    if (intakeBags.trim() === '' || !Number.isInteger(counted) || counted < 0 || counted > 999) {
+      showToast('Indiquez un nombre de sacs comptés valide.');
+      return;
+    }
+    setIntakeBusy(true);
+    try {
+      const record = await recordPickupIntakeRemote(task.id, counted, intakeNote);
+      setIntakeDone(record);
+      setIntakeOpen(false);
+      showToast(`Réception enregistrée : ${record.countedBags} sac(s).`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Réception impossible.');
+    } finally {
+      setIntakeBusy(false);
+    }
+  };
+
+  const collectedBagsCount = task.collectedBags ?? null;
+  const intakeMismatch =
+    intakeBags.trim() !== '' && collectedBagsCount !== null && Number(intakeBags) !== collectedBagsCount;
   const [destinationOpen, setDestinationOpen] = useState(false);
   const order = useMemo(
     () => (task.orderId ? orders.find((o) => o.id === task.orderId) : undefined),
@@ -107,6 +140,7 @@ export const LogisticsTaskCard: React.FC<LogisticsTaskCardProps> = ({ task, onEd
     !courierCandidates.some((employee) => employee.id === task.assignedEmployeeId);
 
   const isPickup = task.kind === 'pickup';
+  const intakeAvailable = isPickup && task.status === 'completed' && isServerLogisticsTaskId(task.id);
   const pickupAwaitingConversion =
     isPickup && task.status === 'completed' && !task.orderId;
   const deliveryReady = !isPickup && order?.status === 'ready';
@@ -510,6 +544,53 @@ export const LogisticsTaskCard: React.FC<LogisticsTaskCardProps> = ({ task, onEd
               <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
               Compter &amp; créer la commande
             </button>
+          )}
+
+          {intakeAvailable && !intakeDone && (
+            <button type="button" onClick={() => setIntakeOpen((open) => !open)} className={successButton}>
+              <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
+              Réceptionner au pressing
+            </button>
+          )}
+
+          {intakeAvailable && intakeDone && (
+            <p className="w-full rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-[12px] text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+              Réceptionné au pressing : {intakeDone.countedBags} sac(s) comptés
+              {intakeDone.anomalyNote ? ` · anomalie : ${intakeDone.anomalyNote}` : ''}
+            </p>
+          )}
+
+          {intakeAvailable && intakeOpen && !intakeDone && (
+            <div className="w-full space-y-2 rounded-lg border border-zinc-200 bg-zinc-50 p-2.5 dark:border-zinc-700 dark:bg-zinc-800/60">
+              <label className="block text-[12px] font-semibold text-zinc-700 dark:text-zinc-300">
+                Sacs comptés au pressing
+                {collectedBagsCount !== null ? ` (collectés : ${collectedBagsCount})` : ''}
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={999}
+                  value={intakeBags}
+                  onChange={(event) => setIntakeBags(event.target.value)}
+                  className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-2 text-[12.5px] text-zinc-800 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200"
+                />
+              </label>
+              {intakeMismatch && (
+                <label className="block text-[12px] font-semibold text-zinc-700 dark:text-zinc-300">
+                  Anomalie (obligatoire en cas d’écart)
+                  <input
+                    type="text"
+                    maxLength={1000}
+                    value={intakeNote}
+                    onChange={(event) => setIntakeNote(event.target.value)}
+                    className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-2 text-[12.5px] text-zinc-800 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200"
+                  />
+                </label>
+              )}
+              <button type="button" onClick={handleIntake} disabled={intakeBusy} className={successButton}>
+                {intakeBusy ? 'Enregistrement…' : 'Confirmer la réception'}
+              </button>
+            </div>
           )}
 
           {!isPickup && task.status === 'completed' && (
