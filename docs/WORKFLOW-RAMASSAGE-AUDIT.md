@@ -1,0 +1,113 @@
+# Audit phase 0 — chaîne ramassage → réception → devis → commande → restitution
+
+Date de l'audit : 2027-01-01. Base : `main` à `8d3a99b`. Audit en lecture seule :
+aucune migration appliquée, aucune donnée modifiée.
+
+## 1. Migrations : état réel
+
+Comparaison entre `supabase_migrations.schema_migrations` (production, projet
+`waalxvtncxcpbyozhhhp`) et `supabase/migrations/` du dépôt.
+
+- Production : 28 migrations enregistrées, dernière `pickup_push_notifications`
+  (20270101191913), jusqu'à `pickup_declaration_photos`, `pickup_with_garments`,
+  `pickup_location_gps`, `customer_link_*`, `customer_services_and_pos_bridge`.
+- Le guide `docs/CLIENT-LINK-DEPLOYMENT.md` indique que `pickup_with_garments`
+  (`20261030200000`) n'est **pas** appliquée. **L'historique de production dit
+  qu'elle l'est** (`20270101124938 pickup_with_garments`). Le guide est à corriger.
+- Les versions de production ne sont pas celles du dépôt (horodatage de
+  l'application, pas de création). Le nom suffit à réconcilier, mais une
+  nouvelle migration doit être écrite avec un horodatage postérieur à
+  `20270101191913`.
+- Migrations présentes en production sans fichier du même nom dans le dépôt
+  (à vérifier avant toute nouvelle migration) : `customer_link_agency_scope`,
+  `customer_link_snapshot_crm_sync`.
+
+## 2. Tables existantes
+
+| Table | Rôle actuel | Écarts avec le cahier des charges |
+|---|---|---|
+| `pickup_requests` | Demande client. Statuts `pending`, `confirmed`, `converted`, `cancelled`, `rejected`. Colonnes GPS, `declared_items` (jsonb), `declared_order_id`, `converted_task_id`. | Pas de statut `needs_info` ni de créneau proposé. `converted_task_id` existe mais n'est jamais renseigné par la validation. |
+| `logistics_tasks` | Missions `pickup`/`delivery`. Statuts `scheduled`, `en_route`, `completed`, `failed`, `cancelled`. `collected_bags`, `collected_amount_xof`, `issue_reason`. | Pas d'état « arrivé », « collecté » ni « remis au pressing ». La collecte et la réception physique sont confondues. |
+| `employees` | Fiche employé (`organization_id`, `shop_id`, `status`). | Pas de `user_id`, mais le lien compte ↔ employé existe dans `memberships.employee_id` (rôle `courier`). La RLS de `logistics_tasks` (`is_assigned_employee`) restreint déjà le coursier à ses missions. **Correction de la version précédente de cet audit.** La clé composite `(organization_id, shop_id, assigned_employee_id)` empêche d'assigner une mission à un employé d'une autre boutique. |
+| `orders`, `order_events` | Commande, événements de statut. | Pas de lignes de production par vêtement (à auditer en phase 7). |
+| `notification_outbox` | File d'envoi avec `event_key`, `aggregate_type/id`, `recipient_user_id`, canaux demandés. | Bon socle pour l'idempotence. Pas de table `notification_deliveries` côté production à confirmer. |
+| `pickup_intakes`, `service_quotes`, `order_line_operations`, `delivery_requests` | **N'existent pas.** | À créer. |
+
+## 3. RPC et signatures réelles
+
+- `public.create_my_pickup_declaration` : création client sans prix (production).
+- `public.review_pickup_request(p_request_id uuid, p_target_status text, p_staff_notes text)` :
+  décision `confirmed` / `rejected` / `cancelled`, réservée à `organization_owner`,
+  `shop_manager`, `cashier`. **Ne crée aucune mission de ramassage.**
+  Une demande peut donc être « confirmée » sans tournée : écart majeur avec le
+  principe 4 du cahier des charges.
+- `public.create_my_pickup_with_order` : ancienne voie (commande + demande),
+  remplacée côté frontend par `create_my_pickup_declaration`.
+- `public.mark_order_delivered(p_order_id uuid)` : existe ; à étendre avec preuve
+  et solde (phase 9).
+- `public.transition_order_status`, `public.record_order_payment`,
+  `private.create_order_internal` : moteur de commande existant, à réutiliser.
+
+## 4. Frontend
+
+- `src/components/logistics/OnlinePickupRequestsPanel.tsx` : boîte de réception
+  des demandes. **Confirmer appelle `review_pickup_request` puis
+  `createPickupTask` (magasin local, `genId('log')`)**. La mission de
+  ramassage n'est donc **pas écrite dans `logistics_tasks`** : elle vit dans le
+  magasin local (snapshot de l'espace de travail). Le serveur ne lit
+  `logistics_tasks` que pour le suivi des commandes (`supabaseOrders.ts`).
+  C'est la double source de vérité interdite par le cahier des charges, et le
+  vrai point bloquant de la phase 2.
+- `src/components/customer/CustomerPickupPanel.tsx` : formulaire client.
+- `src/lib/pickupRequestTotals.ts`, `src/lib/pickupReceipt.ts` : calculs d'affichage.
+- `src/lib/deliveryRoute.ts`, `src/lib/deliveryProof.ts`, `src/lib/courierTour.ts` :
+  tournée et preuve côté coursier.
+- `src/components/courier/CourierPage.tsx` : écran coursier (identité non
+  vérifiée côté serveur, voir §2 `employees`).
+
+## 5. Conséquences pour la suite
+
+1. **Décision d'architecture requise avant la phase 2** : la mission de
+   ramassage doit-elle être créée dans `logistics_tasks` (serveur, source de
+   vérité) et le magasin local ne garder qu'un miroir ? Une RPC
+   `accept_pickup_request` qui crée la ligne serveur ne peut pas être branchée
+   tant que le pressing crée sa mission en local : il y aurait deux missions.
+   Cette décision touche le coursier (`/tournée`, qui lit le magasin local) et
+   la synchronisation des snapshots.
+2. **Phase 3 : largement déjà en place** (lien `memberships.employee_id`, RLS,
+   FK composite). Reste à décider si un employé sans compte peut recevoir une
+   mission (aujourd'hui oui) et à tester `/tournée` sur un compte coursier.
+3. Dans `review_pickup_request`, `confirmed` n'est pas contrôlé côté serveur :
+   n'importe quel appelant de la RPC peut confirmer sans mission. À corriger
+   avec la phase 2.
+3. Phase 4 : ajouter les états de mission et la table `pickup_intakes`.
+4. Le guide de déploiement doit être corrigé (§1) avant toute nouvelle migration.
+
+## 6. Limites de cet audit
+
+- Le détail des tables `order_line_operations`, `notification_deliveries` et
+  des politiques RLS de `logistics_tasks` n'a pas été relu en entier.
+- Aucun test bout en bout n'a été exécuté ; les parcours décrits sont ceux du code.
+- Aucune migration n'a été écrite ni appliquée.
+
+## 7. Phase 2 — état de la mise en œuvre (branche `arena/ed90111c-googlepress`)
+
+- Migration `supabase/migrations/20270101200000_pickup_acceptance_atomic.sql` :
+  **non appliquée en production**. Contenu : statut `needs_info` ;
+  `accept_pickup_request(p_request_id, p_staff_notes)` qui verrouille la demande,
+  contrôle la fiche client, la date et la capacité (8 missions par boutique/date/créneau,
+  sérialisée par verrou consultatif), crée la mission `logistics_tasks`, confirme la demande,
+  relie les deux et trace l'action ; `review_pickup_request` refuse désormais `confirmed`.
+- Testé sur PostgreSQL local (`supabase/tests/pickup_acceptance/`) : 16 cas. Un défaut
+  a été trouvé et corrigé pendant les tests (demande d'information non acceptable).
+- Écran pressing : « Confirmer » appelle `acceptShopPickupRequest`, puis reprend la mission
+  dans le magasin local **avec le même identifiant serveur**.
+
+### Reste ouvert
+
+- Les transitions du coursier (`en_route`, `arrivé`, `collecté`) restent dans le magasin local :
+  la ligne serveur reste `scheduled` tant que la synchronisation n'existe pas (phases 3-4).
+- Aucune vérification de zone : il n'existe pas de référentiel de zones validé.
+- « Proposer un autre créneau » n'est pas implémenté ; le statut `needs_info` n'a pas encore de bouton.
+- Le client local créé en cas de correspondance absente reste un doublon du client serveur
+  (comportement antérieur, non modifié).

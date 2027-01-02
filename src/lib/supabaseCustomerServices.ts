@@ -341,7 +341,28 @@ export async function cancelMyPickupRequest(
   return normalized;
 }
 
-export type PickupRequestReviewStatus = 'confirmed' | 'rejected' | 'cancelled';
+export type PickupRequestReviewStatus = 'needs_info' | 'rejected' | 'cancelled';
+
+/**
+ * Confirmation atomique : la demande passe à « confirmed » et la mission de
+ * ramassage est créée dans la même transaction (RPC accept_pickup_request).
+ * `converted_task_id` désigne la mission serveur.
+ */
+export async function acceptShopPickupRequest(
+  input: { requestId: string; staffNotes?: string | null },
+  client?: Client | null
+): Promise<RemotePickupRequest> {
+  const resolved = requireSupabaseClient(client);
+  const { data, error } = await resolved.rpc('accept_pickup_request', {
+    p_request_id: input.requestId,
+    p_staff_notes: input.staffNotes?.trim() || null,
+  });
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error('La confirmation n’a renvoyé aucun résultat.');
+  const normalized = normalizePickupRequest(data);
+  if (!normalized) throw new Error('La demande renvoyée par Supabase est invalide.');
+  return normalized;
+}
 
 /** Confirmation/refus comptoir d'une demande de ramassage en ligne. */
 export async function reviewShopPickupRequest(
