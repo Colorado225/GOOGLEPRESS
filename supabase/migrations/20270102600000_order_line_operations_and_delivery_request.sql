@@ -20,8 +20,8 @@
 --      `record_order_payment` et `mark_order_delivered`, avec preuve de remise
 --      enregistrée, sans doubler les encaissements.
 --
--- APPLIQUER EN BASE AVANT le déploiement du frontend correspondant, après
--- sauvegarde et validation explicite de l'exploitant.
+-- Appliquée en production sur waalxvtncxcpbyozhhhp avant le déploiement du
+-- frontend correspondant, après sauvegarde et validation explicite.
 
 -- ---------------------------------------------------------------------------
 -- 1. Circuit configurable par prestation du catalogue

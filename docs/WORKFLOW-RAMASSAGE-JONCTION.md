@@ -5,12 +5,12 @@ Cette note décrit l'implémentation de la jonction recommandée dans
 Elle s'appuie sur les migrations déjà appliquées (`20270101200000` à
 `20270102400000`) sans les réécrire.
 
-## Migration à appliquer
+## Migration appliquée
 
 `supabase/migrations/20270102500000_pickup_intake_article_control.sql`
-— **non appliquée en production** : à déployer en base avant le frontend qui
-appelle les nouvelles RPC, après sauvegarde et validation explicite de
-l'exploitant.
+— **appliquée en production** sur `waalxvtncxcpbyozhhhp` (registre
+`supabase_migrations.schema_migrations`, 35 migrations au total) avant le
+déploiement du frontend qui appelle les nouvelles RPC.
 
 ### Objets ajoutés
 

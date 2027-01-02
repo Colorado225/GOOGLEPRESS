@@ -105,18 +105,19 @@ organisation ; aucune action n'est possible entre organisations.
 | `20270102100000_courier_pickup_transitions` | transitions coursier, `arrived_at` | appliquée (`20270102045415`) |
 | `20270102300000_pickup_staff_actions` | reprogrammation et annulation | appliquée (`20270102052929`) |
 | `20270102400000_pickup_intake` | réception et comptage au pressing (`pickup_intakes`) | appliquée (`20270102052941`) |
-| `20270102500000_pickup_intake_article_control` | estimation serveur figée, `pickup_intake_lines`, devis corrigé, création atomique de la commande et du ticket officiel | **non appliquée** |
-| `20270102600000_order_line_operations_and_delivery_request` | circuit configurable par prestation, `order_line_operations`, contrôle qualité par article, notification « Prêt », `delivery_requests`, retrait comptoir / demande de livraison, cycle de livraison avec preuve et encaissement idempotent | **non appliquée** |
+| `20270102500000_pickup_intake_article_control` | estimation serveur figée, `pickup_intake_lines`, devis corrigé, création atomique de la commande et du ticket officiel | **appliquée** (`20270102500000_pickup_intake_article_control`) |
+| `20270102600000_order_line_operations_and_delivery_request` | circuit configurable par prestation, `order_line_operations`, contrôle qualité par article, notification « Prêt », `delivery_requests`, retrait comptoir / demande de livraison, cycle de livraison avec preuve et encaissement idempotent | **appliquée** (`20270102600000_order_line_operations_and_delivery_request`) |
 
-Ordre de déploiement pour toute nouvelle migration : d'abord la base, ensuite le frontend.
-Les six premières migrations du ramassage sont appliquées en production ; `20270102500000` puis
-`20270102600000` doivent être appliquées **dans cet ordre** avant le déploiement des interfaces
-correspondantes (contrôle article par article, production par ligne, restitution et livraison).
+Les huit migrations du ramassage sont appliquées en production dans l'ordre du tableau,
+avant le déploiement des interfaces correspondantes (contrôle article par article,
+production par ligne, restitution et livraison). Ordre de déploiement pour toute nouvelle
+migration : d'abord la base, ensuite le frontend.
 
 ## 6. Procédure de déploiement
 
-Pas de projet de préproduction disponible à ce jour : les tests se font en local
-(PostgreSQL, harnais `supabase/tests/`), puis en production après validation explicite.
+Les tests se font en local (PostgreSQL, harnais `supabase/tests/`), puis en production
+après validation explicite. Une branche d'aperçu Supabase existe, mais le connecteur ne
+permet pas encore d'y exécuter des requêtes.
 
 1. **Validation** : accord explicite de l'exploitant pour chaque migration appliquée en production.
 2. **Tests locaux** : exécuter les harnais concernés. Tous doivent passer.
@@ -137,12 +138,19 @@ Pas de projet de préproduction disponible à ce jour : les tests se font en loc
    supprime de données. Un retour arrière consiste à retirer la fonction ou l'index concerné, après
    accord. Le frontend peut être retiré de la production sans toucher à la base.
 
+État vérifié sur `waalxvtncxcpbyozhhhp` : 36 migrations au registre, 4 tables ajoutées
+(`pickup_intake_lines`, `order_ticket_documents`, `order_line_operations`,
+`delivery_requests`), 11 RPC publiques, triggers, RLS forcée, privilèges `authenticated`
+et publication `supabase_realtime` en place.
+
 ## 7. Limites connues
 
-- Pas de projet de préproduction : les tests de bout en bout avec comptes réels ne sont pas réalisés.
+- Une branche d'aperçu Supabase a été créée pour les tests, mais le connecteur ne permet pas
+  encore d'y exécuter des requêtes ; les tests de bout en bout avec comptes réels restent à
+  réaliser sur une boutique de test en production.
 - Invitations coursier : l'envoi de l'e-mail n'est pas décidé (fonction Edge ou copie manuelle du lien).
-- Remise physique au pressing : **implémentée en base et testée localement** (`pickup_intakes`, `pickup_intake_lines`, `record_pickup_intake`, `record_pickup_intake_lines`). Interface : `PickupIntakeModal` ouvert depuis `LogisticsTaskCard` sur les collectes serveur uniquement : comptage des sacs puis comparaison « Déclaration du client » / « Contrôle du pressing » article par article, avec correction de quantité, changement de traitement, ajout d'un article et notes d'écart. La réception est relue au chargement (`fetchPickupIntakeDetailRemote`) ; les données saisies sont conservées en cas d'erreur. La commande définitive et le ticket officiel sont créés par `create_order_from_pickup_intake` (migration `20270102500000`, non appliquée en production) ; le bouton local « Compter & créer la commande » ne reste actif que pour les missions locales.
-- Transition `confirmed → converted` côté serveur : implémentée dans `20270102500000` (non encore appliquée en production). Voir `docs/WORKFLOW-RAMASSAGE-JONCTION.md`.
+- Remise physique au pressing : **implémentée en base et testée localement** (`pickup_intakes`, `pickup_intake_lines`, `record_pickup_intake`, `record_pickup_intake_lines`). Interface : `PickupIntakeModal` ouvert depuis `LogisticsTaskCard` sur les collectes serveur uniquement : comptage des sacs puis comparaison « Déclaration du client » / « Contrôle du pressing » article par article, avec correction de quantité, changement de traitement, ajout d'un article et notes d'écart. La réception est relue au chargement (`fetchPickupIntakeDetailRemote`) ; les données saisies sont conservées en cas d'erreur. La commande définitive et le ticket officiel sont créés par `create_order_from_pickup_intake` (migration `20270102500000`, appliquée en production) ; le bouton local « Compter & créer la commande » ne reste actif que pour les missions locales.
+- Transition `confirmed → converted` côté serveur : implémentée dans `20270102500000` (appliquée en production). Voir `docs/WORKFLOW-RAMASSAGE-JONCTION.md`.
 - Retour du client sur une demande `needs_info` : non implémenté.
-- Temps réel : les publications `supabase_realtime` incluent désormais `order_line_operations` et `delivery_requests`, mais restent à vérifier contre la base réelle.
-- Production par article / livraison : implémentées en base et testées en PGlite (`20270102600000`, non appliquée en production) et branchées dans l'interface (`WorkshopLineOperationsPanel`, `OrderFulfillmentPanel`, actions tournées). Voir `docs/WORKFLOW-RAMASSAGE-PRODUCTION-LIVRAISON.md`.
+- Temps réel : les publications `supabase_realtime` incluent désormais `order_line_operations` et `delivery_requests`, et vérifiées contre la base réelle.
+- Production par article / livraison : implémentées en base et testées en PGlite (`20270102600000`, appliquée en production) et branchées dans l'interface (`WorkshopLineOperationsPanel`, `OrderFulfillmentPanel`, actions tournées). Voir `docs/WORKFLOW-RAMASSAGE-PRODUCTION-LIVRAISON.md`.

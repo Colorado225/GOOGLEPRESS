@@ -28,8 +28,8 @@
 --
 -- Aucune migration déjà appliquée n'est modifiée dans son corps ; seules les
 -- fonctions de notification et les colonnes additives sont mises à jour.
--- APPLIQUER EN BASE AVANT le déploiement du frontend correspondant, après
--- validation explicite de l'exploitant et sauvegarde.
+-- Appliquée en production sur waalxvtncxcpbyozhhhp avant le déploiement du
+-- frontend correspondant, après validation explicite de l'exploitant et sauvegarde.
 
 -- ---------------------------------------------------------------------------
 -- 1. Estimation serveur figée à la déclaration

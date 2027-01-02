@@ -2,7 +2,9 @@
 
 Document de référence des étapes 6 et 7 de la chaîne de ramassage. La migration
 `supabase/migrations/20270102600000_order_line_operations_and_delivery_request.sql` est
-**validée localement (PGlite) mais non appliquée en production**. Les jonctions amont
+**appliquée en production** sur `waalxvtncxcpbyozhhhp` (registre
+`supabase_migrations.schema_migrations`, 36 migrations au total) après validation
+locale en PGlite (181 assertions). Les jonctions amont
 (déclaration → collecte → réception article par article → devis corrigé → commande et reçu
 officiel) sont décrites dans `docs/WORKFLOW-RAMASSAGE-JONCTION.md`.
 
@@ -95,7 +97,7 @@ entre boutiques et entre clients.
 `npm run lint`, `npm run build` et `npm run test:unit` passent (hors 4 échecs préexistants
 de `tests/unit/subscriptionCard.test.ts`).
 
-## 6. Tests à réaliser avec comptes réels (production, après application des migrations)
+## 6. Tests à réaliser avec comptes réels (production)
 
 À exécuter sur une boutique de test avec un vrai compte gérant, un vrai compte coursier et
 un vrai compte client, avant d'ouvrir la chaîne à tous les pressings :
