@@ -31,6 +31,7 @@ export interface EmployeesStore {
   addEmployee: (data: EmployeeFormData) => ActionResult & { employee?: Employee };
   updateEmployee: (id: string, data: EmployeeFormData) => boolean;
   setEmployeeStatus: (id: string, status: EmployeeStatus) => void;
+  markEmployeeRemote: (id: string, remoteId: string, syncedFor: string) => void;
   upsertAttendance: (
     employeeId: string,
     date: string,
@@ -90,6 +91,13 @@ export const useEmployeesStore = ({
     return found;
   };
 
+  // Enregistre l'identifiant serveur d'une fiche (sans toucher à ses données).
+  const markEmployeeRemote = (id: string, remoteId: string, syncedFor: string) => {
+    setEmployees((prev) =>
+      prev.map((e) => (e.id === id ? { ...e, remoteId, remoteSyncedFor: syncedFor } : e))
+    );
+  };
+
   const setEmployeeStatus = (id: string, status: EmployeeStatus) => {
     const employee = employees.find((e) => e.id === id);
     setEmployees((prev) =>
@@ -145,6 +153,7 @@ export const useEmployeesStore = ({
     addEmployee,
     updateEmployee,
     setEmployeeStatus,
+    markEmployeeRemote,
     upsertAttendance,
     removeAttendance,
   };

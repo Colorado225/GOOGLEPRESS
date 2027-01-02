@@ -304,6 +304,7 @@ export interface AppContextType {
   addEmployee: (data: EmployeeFormData) => ActionResult & { employee?: Employee };
   updateEmployee: (id: string, data: EmployeeFormData) => boolean;
   setEmployeeStatus: (id: string, status: EmployeeStatus) => void;
+  markEmployeeRemote: (id: string, remoteId: string, syncedFor: string) => void;
   upsertAttendance: (
     employeeId: string,
     date: string,

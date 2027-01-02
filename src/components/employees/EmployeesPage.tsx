@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { ConfirmModal } from '../common/ModalShell';
 import { PageHeader, LocalDataNotice, EmptyState, ResetFiltersButton, KpiCard } from '../common/ModuleCommon';
@@ -9,6 +9,8 @@ import { EmployeeFormModal } from './EmployeeFormModal';
 import { EmployeeDetailPanel } from './EmployeeDetailPanel';
 import { AttendanceSection } from './AttendanceSection';
 import { EMPLOYEE_POSITIONS, Employee, EmployeeStatus } from '../../types';
+import { isLiveWorkspace } from '../../lib/workspaceScope';
+import { needsRosterSync, rosterFingerprint, syncEmployeeRoster } from '../../lib/supabaseEmployees';
 import { todayISO } from '../../lib/dates';
 import { getInitials, normalizeText } from '../../lib/utils';
 import { getEmployeeAssignedOrders, isOrderFinished } from '../../lib/reports';
@@ -28,7 +30,36 @@ type SortKey = 'name-asc' | 'name-desc' | 'activity' | 'hired';
 export const EmployeesPage: React.FC = () => {
   const {
     employees, attendanceRecords, orders, setActiveScreen, setEmployeeStatus,
+    workspace, markEmployeeRemote, showToast,
   } = useApp();
+  const rosterSyncBusy = useRef(false);
+
+  // Synchronisation du personnel : une fiche à la fois, à chaque changement
+  // (enregistrement, statut). Une fiche en échec n'est pas réessayée en boucle :
+  // elle le sera au prochain changement ou à la prochaine ouverture de la page.
+  useEffect(() => {
+    if (!isLiveWorkspace(workspace) || !workspace.shopId) return;
+    if (rosterSyncBusy.current) return;
+    const pending = employees.find(needsRosterSync);
+    if (!pending) return;
+    const shopId = workspace.shopId;
+    const version = rosterFingerprint(pending);
+    rosterSyncBusy.current = true;
+    syncEmployeeRoster(shopId, pending)
+      .then((remoteId) => {
+        markEmployeeRemote(pending.id, remoteId, version);
+      })
+      .catch((error: unknown) => {
+        showToast(
+          `${pending.fullName} est enregistré sur cet appareil mais non synchronisé : ${
+            error instanceof Error ? error.message : 'erreur inconnue'
+          }`
+        );
+      })
+      .finally(() => {
+        rosterSyncBusy.current = false;
+      });
+  }, [employees, workspace, markEmployeeRemote, showToast]);
 
   const [tab, setTab] = useState<TabId>('list');
   const [searchTerm, setSearchTerm] = useState('');

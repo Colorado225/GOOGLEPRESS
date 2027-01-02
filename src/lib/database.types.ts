@@ -3929,6 +3929,19 @@ export type Database = {
         };
         Returns: Json;
       };
+      "sync_employee_roster": {
+        Args: {
+          "p_shop_id": string;
+          "p_local_id": string;
+          "p_full_name": string;
+          "p_phone"?: string | null;
+          "p_position"?: string | null;
+          "p_status"?: string;
+          "p_hired_on"?: string | null;
+          "p_notes"?: string | null;
+        };
+        Returns: string;
+      };
       "accept_pickup_request": {
         Args: {
           "p_request_id": string;

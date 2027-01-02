@@ -100,6 +100,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addEmployee,
     updateEmployee,
     setEmployeeStatus,
+    markEmployeeRemote,
     upsertAttendance,
     removeAttendance,
   } = useEmployeesStore({ storageKey, seedList, effectivePlanId, notify });
@@ -550,6 +551,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addEmployee,
     updateEmployee,
     setEmployeeStatus,
+    markEmployeeRemote,
     upsertAttendance,
     removeAttendance,
     products,

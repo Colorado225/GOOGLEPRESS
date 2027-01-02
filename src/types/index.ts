@@ -841,6 +841,10 @@ export interface Employee {
   notes?: string;
   createdAt?: string; // ISO datetime
   updatedAt?: string; // ISO datetime
+  /** Identifiant serveur (employees.id) une fois la fiche synchronisée. */
+  remoteId?: string;
+  /** Version (updatedAt) effectivement envoyée au serveur. */
+  remoteSyncedFor?: string;
 }
 
 /** Une présence est unique par couple (employé, date). 'unrecorded' = absence d'enregistrement. */
