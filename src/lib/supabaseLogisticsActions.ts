@@ -136,3 +136,24 @@ export const courierFailPickupRemote = (
     p_reason: reason,
     p_notes: notes?.trim() || null,
   });
+
+/**
+ * Missions de ramassage visibles par la session (RLS) : le personnel voit
+ * toute la boutique, le coursier seulement ses missions assignées.
+ * Une ligne inconnue lève une erreur : on n'affiche jamais une mission tronquée.
+ */
+export async function listRemotePickupTasks(
+  shopId: string,
+  client?: Client | null
+): Promise<LogisticsTask[]> {
+  const resolved = requireClient(client);
+  const { data, error } = await resolved
+    .from('logistics_tasks')
+    .select('*')
+    .eq('shop_id', shopId)
+    .eq('kind', 'pickup')
+    .order('scheduled_date', { ascending: true })
+    .limit(500);
+  if (error) throw new Error(error.message);
+  return (data ?? []).map(remoteRowToLogisticsTask);
+}

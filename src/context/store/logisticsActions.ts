@@ -1,4 +1,13 @@
 import type { Dispatch, SetStateAction } from 'react';
+import { isServerPickupTask } from '../../lib/logisticsServerSync';
+import {
+  assignPickupTaskRemote,
+  courierCompletePickupRemote,
+  courierFailPickupRemote,
+  courierMarkPickupArrivedRemote,
+  courierStartPickupRemote,
+  mergeRemoteLogisticsTask,
+} from '../../lib/supabaseLogisticsActions';
 import type {
   ActionResult,
   CashRegisterData,
@@ -82,18 +91,18 @@ export interface LogisticsActionsDeps {
 export interface LogisticsActions {
   createPickupTask: (data: PickupTaskFormData) => ActionResult & { task?: LogisticsTask };
   updateLogisticsTask: (taskId: string, data: LogisticsTaskScheduleFormData) => ActionResult;
-  assignLogisticsTask: (taskId: string, employeeId: string) => ActionResult;
-  startLogisticsTask: (taskId: string) => ActionResult;
-  completePickupTask: (taskId: string, collectedBags?: number) => ActionResult;
+  assignLogisticsTask: (taskId: string, employeeId: string) => ActionResult | Promise<ActionResult>;
+  startLogisticsTask: (taskId: string) => ActionResult | Promise<ActionResult>;
+  completePickupTask: (taskId: string, collectedBags?: number) => ActionResult | Promise<ActionResult>;
   completeDeliveryTask: (
     taskId: string,
     paymentMethod: PaymentMethod,
     proof?: DeliveryProofDraft | null
   ) => ActionResult;
-  markLogisticsTaskArrived: (taskId: string) => ActionResult;
+  markLogisticsTaskArrived: (taskId: string) => ActionResult | Promise<ActionResult>;
   setLogisticsTaskDestination: (taskId: string, point: GeoPoint | null) => ActionResult;
   recordCourierPosition: (taskId: string, point: GeoPoint) => ActionResult;
-  failLogisticsTask: (taskId: string, reason: LogisticsIssueReason, notes?: string) => ActionResult;
+  failLogisticsTask: (taskId: string, reason: LogisticsIssueReason, notes?: string) => ActionResult | Promise<ActionResult>;
   cancelLogisticsTask: (taskId: string, reason: LogisticsIssueReason, notes?: string) => ActionResult;
   startOrderFromPickupTask: (taskId: string) => boolean;
   cancelPendingPickupConversion: () => void;
@@ -157,6 +166,28 @@ export const createLogisticsActions = (deps: LogisticsActionsDeps): LogisticsAct
       return { error: `${employee.fullName} n’est pas actif et ne peut pas recevoir cette tournée.` };
     }
     return { employee };
+  };
+
+  /**
+   * Exécute une transition sur le serveur (RPC), puis reflète la ligne renvoyée.
+   * Aucun succès local sans confirmation : en cas d'erreur, rien n'est modifié.
+   */
+  const runRemotePickupAction = async (
+    run: () => Promise<LogisticsTask>,
+    message: (task: LogisticsTask) => string
+  ): Promise<ActionResult> => {
+    try {
+      const remote = await run();
+      setLogisticsTasks((prev) =>
+        prev.some((t) => t.id === remote.id)
+          ? prev.map((t) => (t.id === remote.id ? mergeRemoteLogisticsTask(t, remote) : t))
+          : [remote, ...prev]
+      );
+      notify(message(remote));
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : 'Action impossible pour le moment.' };
+    }
   };
 
   const patchLogisticsTask = (taskId: string, patch: Partial<LogisticsTask>) => {
@@ -242,6 +273,9 @@ export const createLogisticsActions = (deps: LogisticsActionsDeps): LogisticsAct
   ): ActionResult => {
     const task = logisticsTasks.find((t) => t.id === taskId);
     if (!task) return { ok: false, error: 'Cette tournée est introuvable.' };
+    if (isServerPickupTask(task)) {
+      return { ok: false, error: 'La reprogrammation d’une tournée serveur n’est pas encore disponible.' };
+    }
     if (task.status === 'completed' || task.status === 'en_route') {
       return { ok: false, error: 'Une tournée en route ou terminée ne peut plus être modifiée.' };
     }
@@ -298,9 +332,18 @@ export const createLogisticsActions = (deps: LogisticsActionsDeps): LogisticsAct
     return { ok: true };
   };
 
-  const assignLogisticsTask = (taskId: string, employeeId: string): ActionResult => {
+  const assignLogisticsTask = (taskId: string, employeeId: string): ActionResult | Promise<ActionResult> => {
     const task = logisticsTasks.find((t) => t.id === taskId);
     if (!task) return { ok: false, error: 'Cette tournée est introuvable.' };
+    if (isServerPickupTask(task)) {
+      if (!employeeId) {
+        return { ok: false, error: 'Le retrait d’un coursier n’est pas encore disponible pour une tournée serveur.' };
+      }
+      return runRemotePickupAction(
+        () => assignPickupTaskRemote(task.id, employeeId),
+        (t) => `✓ Tournée assignée à ${t.assignedEmployeeName ?? 'le coursier'}.`
+      );
+    }
     if (task.status === 'completed' || task.status === 'cancelled') {
       return { ok: false, error: 'Cette tournée ne peut plus être assignée.' };
     }
@@ -314,9 +357,15 @@ export const createLogisticsActions = (deps: LogisticsActionsDeps): LogisticsAct
     return { ok: true };
   };
 
-  const startLogisticsTask = (taskId: string): ActionResult => {
+  const startLogisticsTask = (taskId: string): ActionResult | Promise<ActionResult> => {
     const task = logisticsTasks.find((t) => t.id === taskId);
     if (!task) return { ok: false, error: 'Cette tournée est introuvable.' };
+    if (isServerPickupTask(task)) {
+      return runRemotePickupAction(
+        () => courierStartPickupRemote(task.id),
+        (t) => `🚚 ${t.assignedEmployeeName ?? 'Le coursier'} est en route pour ${t.customerName}.`
+      );
+    }
     if (task.status !== 'scheduled') {
       return { ok: false, error: 'Seule une tournée programmée peut démarrer.' };
     }
@@ -347,9 +396,15 @@ export const createLogisticsActions = (deps: LogisticsActionsDeps): LogisticsAct
     return { ok: true };
   };
 
-  const completePickupTask = (taskId: string, collectedBags?: number): ActionResult => {
+  const completePickupTask = (taskId: string, collectedBags?: number): ActionResult | Promise<ActionResult> => {
     const task = logisticsTasks.find((t) => t.id === taskId);
     if (!task || task.kind !== 'pickup') return { ok: false, error: 'Ce ramassage est introuvable.' };
+    if (isServerPickupTask(task)) {
+      return runRemotePickupAction(
+        () => courierCompletePickupRemote(task.id, sanitizeBags(collectedBags)),
+        () => '✓ Linge collecté. Créez la commande après le comptage à la boutique.'
+      );
+    }
     if (task.status !== 'en_route') {
       return { ok: false, error: 'Démarrez d’abord la tournée avant de confirmer la collecte.' };
     }
@@ -367,9 +422,15 @@ export const createLogisticsActions = (deps: LogisticsActionsDeps): LogisticsAct
    * n'est pas encore constatée. Il ne change pas le statut de la tournée — la
    * livraison reste « en route » jusqu'à la confirmation, avec une preuve.
    */
-  const markLogisticsTaskArrived = (taskId: string): ActionResult => {
+  const markLogisticsTaskArrived = (taskId: string): ActionResult | Promise<ActionResult> => {
     const task = logisticsTasks.find((t) => t.id === taskId);
     if (!task) return { ok: false, error: 'Cette tournée est introuvable.' };
+    if (isServerPickupTask(task)) {
+      return runRemotePickupAction(
+        () => courierMarkPickupArrivedRemote(task.id),
+        (t) => `📍 Arrivée enregistrée chez ${t.customerName}.`
+      );
+    }
     if (task.status !== 'en_route') {
       return { ok: false, error: 'Démarrez d’abord la tournée avant de signaler l’arrivée.' };
     }
@@ -517,9 +578,15 @@ export const createLogisticsActions = (deps: LogisticsActionsDeps): LogisticsAct
     taskId: string,
     reason: LogisticsIssueReason,
     notes?: string
-  ): ActionResult => {
+  ): ActionResult | Promise<ActionResult> => {
     const task = logisticsTasks.find((t) => t.id === taskId);
     if (!task) return { ok: false, error: 'Cette tournée est introuvable.' };
+    if (isServerPickupTask(task)) {
+      return runRemotePickupAction(
+        () => courierFailPickupRemote(task.id, reason, notes),
+        () => 'Tournée en échec : elle reste visible dans « À traiter » pour reprogrammation.'
+      );
+    }
     if (task.status !== 'en_route') {
       return { ok: false, error: 'Seule une tournée en route peut être marquée en échec.' };
     }
@@ -540,6 +607,9 @@ export const createLogisticsActions = (deps: LogisticsActionsDeps): LogisticsAct
   ): ActionResult => {
     const task = logisticsTasks.find((t) => t.id === taskId);
     if (!task) return { ok: false, error: 'Cette tournée est introuvable.' };
+    if (isServerPickupTask(task)) {
+      return { ok: false, error: 'L’annulation d’une tournée serveur n’est pas encore disponible.' };
+    }
     if (task.status !== 'scheduled' && task.status !== 'failed') {
       return { ok: false, error: 'Seule une tournée programmée ou en échec peut être annulée.' };
     }

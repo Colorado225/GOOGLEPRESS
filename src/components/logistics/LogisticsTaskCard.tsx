@@ -112,18 +112,18 @@ export const LogisticsTaskCard: React.FC<LogisticsTaskCardProps> = ({ task, onEd
   const deliveryReady = !isPickup && order?.status === 'ready';
   const canShowStart = task.status === 'scheduled' && (isPickup || deliveryReady);
 
-  const handleAssign = (employeeId: string) => {
-    const result = assignLogisticsTask(task.id, employeeId);
+  const handleAssign = async (employeeId: string) => {
+    const result = await assignLogisticsTask(task.id, employeeId);
     if (!result.ok) showToast(result.error);
   };
 
-  const handleStart = () => {
-    const result = startLogisticsTask(task.id);
+  const handleStart = async () => {
+    const result = await startLogisticsTask(task.id);
     if (!result.ok) showToast(result.error);
   };
 
-  const handleArrived = () => {
-    const result = markLogisticsTaskArrived(task.id);
+  const handleArrived = async () => {
+    const result = await markLogisticsTaskArrived(task.id);
     if (!result.ok) showToast(result.error);
   };
 

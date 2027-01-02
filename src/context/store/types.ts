@@ -215,22 +215,22 @@ export interface AppContextType {
   logisticsTasks: LogisticsTask[];
   createPickupTask: (data: PickupTaskFormData) => ActionResult & { task?: LogisticsTask };
   updateLogisticsTask: (taskId: string, data: LogisticsTaskScheduleFormData) => ActionResult;
-  assignLogisticsTask: (taskId: string, employeeId: string) => ActionResult;
-  startLogisticsTask: (taskId: string) => ActionResult;
-  completePickupTask: (taskId: string, collectedBags?: number) => ActionResult;
+  assignLogisticsTask: (taskId: string, employeeId: string) => ActionResult | Promise<ActionResult>;
+  startLogisticsTask: (taskId: string) => ActionResult | Promise<ActionResult>;
+  completePickupTask: (taskId: string, collectedBags?: number) => ActionResult | Promise<ActionResult>;
   completeDeliveryTask: (
     taskId: string,
     paymentMethod: PaymentMethod,
     proof?: DeliveryProofDraft | null
   ) => ActionResult;
   /** Jalon « arrivé chez le client », entre le départ et la confirmation. */
-  markLogisticsTaskArrived: (taskId: string) => ActionResult;
+  markLogisticsTaskArrived: (taskId: string) => ActionResult | Promise<ActionResult>;
   /** Point de livraison choisi sur la carte (null = point retiré). */
   setLogisticsTaskDestination: (taskId: string, point: GeoPoint | null) => ActionResult;
   /** Dernière position connue par tournée (jamais inventée). */
   courierPositions: CourierPositions;
   recordCourierPosition: (taskId: string, point: GeoPoint) => ActionResult;
-  failLogisticsTask: (taskId: string, reason: LogisticsIssueReason, notes?: string) => ActionResult;
+  failLogisticsTask: (taskId: string, reason: LogisticsIssueReason, notes?: string) => ActionResult | Promise<ActionResult>;
   cancelLogisticsTask: (taskId: string, reason: LogisticsIssueReason, notes?: string) => ActionResult;
   startOrderFromPickupTask: (taskId: string) => boolean;
   cancelPendingPickupConversion: () => void;

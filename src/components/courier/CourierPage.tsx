@@ -95,13 +95,13 @@ export const CourierPage: React.FC = () => {
     persistActiveCourierId(employeeId);
   };
 
-  const handleStart = (task: LogisticsTask) => {
-    const result = startLogisticsTask(task.id);
+  const handleStart = async (task: LogisticsTask) => {
+    const result = await startLogisticsTask(task.id);
     if (!result.ok) showToast(result.error);
   };
 
-  const handleArrived = (task: LogisticsTask) => {
-    const result = markLogisticsTaskArrived(task.id);
+  const handleArrived = async (task: LogisticsTask) => {
+    const result = await markLogisticsTaskArrived(task.id);
     if (!result.ok) showToast(result.error);
   };
 

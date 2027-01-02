@@ -15,7 +15,7 @@ import {
 } from '../../lib/storage';
 import { DeliveryProofFields } from './DeliveryProofFields';
 import type { DeliveryProofDraft } from '../../lib/deliveryProof';
-import type { LogisticsIssueReason, LogisticsTask, PaymentMethod } from '../../types';
+import type { ActionResult, LogisticsIssueReason, LogisticsTask, PaymentMethod } from '../../types';
 
 export type LogisticsActionRequest =
   | { type: 'complete_pickup'; task: LogisticsTask }
@@ -88,7 +88,7 @@ export const LogisticsActionModal: React.FC<LogisticsActionModalProps> = ({ acti
       <XCircle className="w-5 h-5 text-red-400" aria-hidden="true" />
     );
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
 
@@ -105,15 +105,18 @@ export const LogisticsActionModal: React.FC<LogisticsActionModalProps> = ({ acti
     }
 
     setIsSubmitting(true);
-    const result =
-      action.type === 'complete_pickup'
+    let result: ActionResult;
+    try {
+      result = await (action.type === 'complete_pickup'
         ? completePickupTask(task.id, collectedBags.trim() ? Number(collectedBags) : undefined)
         : action.type === 'complete_delivery'
           ? completeDeliveryTask(task.id, paymentMethod, proofDraft)
           : action.type === 'fail'
             ? failLogisticsTask(task.id, reason, notes || undefined)
-            : cancelLogisticsTask(task.id, reason, notes || undefined);
-    setIsSubmitting(false);
+            : cancelLogisticsTask(task.id, reason, notes || undefined));
+    } finally {
+      setIsSubmitting(false);
+    }
 
     if (!result.ok) {
       setError(result.error);

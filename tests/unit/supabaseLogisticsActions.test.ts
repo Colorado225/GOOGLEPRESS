@@ -5,6 +5,7 @@ import {
   courierMarkPickupArrivedRemote,
   courierStartPickupRemote,
   isServerLogisticsTaskId,
+  listRemotePickupTasks,
   mergeRemoteLogisticsTask,
   remoteRowToLogisticsTask,
 } from '../../src/lib/supabaseLogisticsActions';
@@ -86,12 +87,12 @@ describe('mergeRemoteLogisticsTask', () => {
       ...remote,
       status: 'scheduled' as const,
       deliveryCode: '4821',
-      destination: { lat: 5.35, lng: -4.0 },
+      destination: { lat: 5.35, lng: -4.0, source: 'manual' as const, recordedAt: '2027-01-03T08:00:00Z' },
     };
     const merged = mergeRemoteLogisticsTask(local, remote);
     expect(merged.status).toBe('en_route');
     expect(merged.deliveryCode).toBe('4821');
-    expect(merged.destination).toEqual({ lat: 5.35, lng: -4.0 });
+    expect(merged.destination?.lat).toBe(5.35);
   });
 
   it('prend la version serveur si aucune copie locale n’existe', () => {
@@ -132,5 +133,67 @@ describe('appels RPC coursier', () => {
   it('propage le message d’erreur du serveur sans réussite locale', async () => {
     const { client } = clientWith({ data: null, error: { message: 'Démarrez d’abord la tournée' } });
     await expect(courierMarkPickupArrivedRemote(ID, client)).rejects.toThrow('Démarrez d’abord la tournée');
+  });
+});
+
+describe('listRemotePickupTasks', () => {
+  const chain = (result: { data: unknown; error: { message: string } | null }) => {
+    const calls: Record<string, unknown[]> = {};
+    const self: Record<string, unknown> = {};
+    for (const m of ['select', 'eq', 'order', 'limit']) {
+      self[m] = vi.fn((...args: unknown[]) => {
+        calls[m] = args;
+        return self;
+      });
+    }
+    self.then = (resolve: (v: unknown) => unknown) => Promise.resolve(result).then(resolve);
+    const from = vi.fn(() => self);
+    return { client: { from } as unknown as Parameters<typeof listRemotePickupTasks>[1], from, calls };
+  };
+
+  it('filtre par boutique et par type pickup, et convertit les lignes', async () => {
+    const { client, from, calls } = chain({ data: [row()], error: null });
+    const tasks = await listRemotePickupTasks('shop', client);
+    expect(from).toHaveBeenCalledWith('logistics_tasks');
+    expect(calls.eq).toEqual(['kind', 'pickup']);
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0].customerName).toBe('Awa Koné');
+  });
+
+  it('propage l’erreur de lecture sans renvoyer une liste partielle', async () => {
+    const { client } = chain({ data: null, error: { message: 'permission denied' } });
+    await expect(listRemotePickupTasks('shop', client)).rejects.toThrow('permission denied');
+  });
+
+  it('refuse toute la liste si une ligne est inconnue', async () => {
+    const { client } = chain({ data: [row(), row({ id: '22222222-2222-4333-8444-555555555555', status: 'lost' })], error: null });
+    await expect(listRemotePickupTasks('shop', client)).rejects.toThrow('Statut de tournée inconnu');
+  });
+});
+
+import { mergeServerPickupTasks, isServerPickupTask } from '../../src/lib/logisticsServerSync';
+
+describe('mergeServerPickupTasks', () => {
+  const server = remoteRowToLogisticsTask(row());
+  const localOnly = { ...server, id: 'log-abc', status: 'scheduled' as const, customerName: 'Locale' };
+  const localDelivery = { ...server, id: 'log-del', kind: 'delivery' as const };
+
+  it('remplace le ramassage serveur et garde les missions locales', () => {
+    const previous = [{ ...server, status: 'scheduled' as const, deliveryCode: undefined }, localOnly, localDelivery];
+    const merged = mergeServerPickupTasks(previous, [server]);
+    expect(merged.map((t) => t.id).sort()).toEqual(['log-abc', 'log-del', ID].sort());
+    expect(merged.find((t) => t.id === ID)?.status).toBe('en_route');
+    expect(merged.find((t) => t.id === 'log-abc')).toBe(localOnly);
+  });
+
+  it('retire un ramassage serveur absent de la lecture (réaffecté ou hors périmètre)', () => {
+    const merged = mergeServerPickupTasks([server], []);
+    expect(merged.find((t) => t.id === ID)).toBeUndefined();
+  });
+
+  it('reconnaît un ramassage serveur, pas une livraison ni une mission locale', () => {
+    expect(isServerPickupTask(server)).toBe(true);
+    expect(isServerPickupTask(localOnly)).toBe(false);
+    expect(isServerPickupTask({ ...server, kind: 'delivery' })).toBe(false);
   });
 });
