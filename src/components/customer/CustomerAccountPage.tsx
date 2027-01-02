@@ -125,6 +125,8 @@ import {
 } from '../auth/AuthShell';
 import type { LogisticsTaskStatus, LogisticsTimeSlot, OrderStatus } from '../../types';
 import { CustomerPickupPanel } from './CustomerPickupPanel';
+import { PickupQuoteAndReceiptPanel } from './PickupQuoteAndReceiptPanel';
+import { OrderFulfillmentPanel } from './OrderFulfillmentPanel';
 import {
   CustomerMessagesPanel,
   type CustomerOrderFocus,
@@ -1781,6 +1783,8 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
 
               return (
               <>
+              <PickupQuoteAndReceiptPanel />
+              <OrderFulfillmentPanel orders={orders} onUpdated={() => loadAccount(false)} />
               <div className={`grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)] ${selectedOrder ? 'pb-24 xl:pb-0' : ''}`}>
                 <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">

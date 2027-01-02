@@ -153,13 +153,50 @@ describe('listRemotePickupTasks', () => {
     return { client: { from } as unknown as Parameters<typeof listRemotePickupTasks>[1], from, calls };
   };
 
-  it('filtre par boutique et par type pickup, et convertit les lignes', async () => {
+  it('filtre par boutique (ramassages et livraisons) et convertit les lignes', async () => {
     const { client, from, calls } = chain({ data: [row()], error: null });
     const tasks = await listRemotePickupTasks('shop', client);
     expect(from).toHaveBeenCalledWith('logistics_tasks');
-    expect(calls.eq).toEqual(['kind', 'pickup']);
+    expect(calls.eq).toEqual(['shop_id', 'shop']);
     expect(tasks).toHaveLength(1);
     expect(tasks[0].customerName).toBe('Awa Koné');
+  });
+
+  it('joint la preuve de remise serveur des livraisons terminées', async () => {
+    const calls: Record<string, unknown[]> = {};
+    const proofSelf: Record<string, unknown> = {};
+    for (const m of ['select', 'eq', 'order', 'limit', 'in']) {
+      proofSelf[m] = vi.fn((...args: unknown[]) => {
+        calls[m] = args;
+        return proofSelf;
+      });
+    }
+    proofSelf.then = (resolve: (v: unknown) => unknown) => Promise.resolve({
+      data: [{
+        task_id: ID,
+        proof_recipient_name: 'Awa Koné',
+        proof_code: '4821',
+        proof_notes: 'Remise en main propre',
+        proof_recorded_at: '2027-01-05T14:10:00Z',
+      }],
+      error: null,
+    }).then(resolve);
+    const from = vi.fn((table: string) => {
+      if (table === 'delivery_requests') return proofSelf;
+      const self: Record<string, unknown> = {};
+      for (const m of ['select', 'eq', 'order', 'limit', 'in']) {
+        self[m] = vi.fn(() => self);
+      }
+      self.then = (resolve: (v: unknown) => unknown) => Promise.resolve({
+        data: [row({ kind: 'delivery', status: 'completed', completed_at: '2027-01-05T14:10:00Z' })],
+        error: null,
+      }).then(resolve);
+      return self;
+    });
+    const tasks = await listRemotePickupTasks('shop', { from } as unknown as Parameters<typeof listRemotePickupTasks>[1]);
+    expect(calls.in?.[0]).toBe('task_id');
+    expect(tasks[0].proof?.receiverName).toBe('Awa Koné');
+    expect(tasks[0].proof?.codeEntered).toBe('4821');
   });
 
   it('propage l’erreur de lecture sans renvoyer une liste partielle', async () => {

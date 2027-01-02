@@ -724,6 +724,101 @@ export type Database = {
           }
         ];
       };
+      "delivery_requests": {
+        Row: {
+          "id": string;
+          "organization_id": string;
+          "shop_id": string;
+          "customer_id": string;
+          "order_id": string;
+          "task_id": string | null;
+          "requested_address": string;
+          "requested_address_details": string | null;
+          "requested_date": string;
+          "requested_time_slot": string;
+          "status": string;
+          "note": string | null;
+          "proof_recipient_name": string | null;
+          "proof_code": string | null;
+          "proof_notes": string | null;
+          "proof_recorded_at": string | null;
+          "created_by": string | null;
+          "created_at": string;
+          "updated_at": string;
+        };
+        Insert: {
+          "id"?: string;
+          "organization_id": string;
+          "shop_id": string;
+          "customer_id": string;
+          "order_id": string;
+          "task_id"?: string | null;
+          "requested_address": string;
+          "requested_address_details"?: string | null;
+          "requested_date": string;
+          "requested_time_slot": string;
+          "status"?: string;
+          "note"?: string | null;
+          "proof_recipient_name"?: string | null;
+          "proof_code"?: string | null;
+          "proof_notes"?: string | null;
+          "proof_recorded_at"?: string | null;
+          "created_by"?: string | null;
+          "created_at"?: string;
+          "updated_at"?: string;
+        };
+        Update: {
+          "id"?: string;
+          "organization_id"?: string;
+          "shop_id"?: string;
+          "customer_id"?: string;
+          "order_id"?: string;
+          "task_id"?: string | null;
+          "requested_address"?: string;
+          "requested_address_details"?: string | null;
+          "requested_date"?: string;
+          "requested_time_slot"?: string;
+          "status"?: string;
+          "note"?: string | null;
+          "proof_recipient_name"?: string | null;
+          "proof_code"?: string | null;
+          "proof_notes"?: string | null;
+          "proof_recorded_at"?: string | null;
+          "created_by"?: string | null;
+          "created_at"?: string;
+          "updated_at"?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "delivery_requests_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "delivery_requests_organization_id_shop_id_customer_id_orde_fkey";
+            columns: ["organization_id","shop_id","customer_id","order_id"];
+            isOneToOne: false;
+            referencedRelation: "orders";
+            referencedColumns: ["organization_id","shop_id","customer_id","id"];
+          },
+          {
+            foreignKeyName: "delivery_requests_organization_id_shop_id_customer_id_task_fkey";
+            columns: ["organization_id","shop_id","customer_id","task_id"];
+            isOneToOne: false;
+            referencedRelation: "logistics_tasks";
+            referencedColumns: ["organization_id","shop_id","customer_id","id"];
+          },
+          {
+            foreignKeyName: "delivery_requests_organization_id_shop_id_fkey";
+            columns: ["organization_id","shop_id"];
+            isOneToOne: false;
+            referencedRelation: "shops";
+            referencedColumns: ["organization_id","id"];
+          }
+        ];
+      };
       "employees": {
         Row: {
           "id": string;
@@ -911,6 +1006,7 @@ export type Database = {
           "accepted_at": string | null;
           "revoked_at": string | null;
           "created_at": string;
+          "employee_id": string | null;
         };
         Insert: {
           "id"?: string;
@@ -925,6 +1021,7 @@ export type Database = {
           "accepted_at"?: string | null;
           "revoked_at"?: string | null;
           "created_at"?: string;
+          "employee_id"?: string | null;
         };
         Update: {
           "id"?: string;
@@ -939,8 +1036,16 @@ export type Database = {
           "accepted_at"?: string | null;
           "revoked_at"?: string | null;
           "created_at"?: string;
+          "employee_id"?: string | null;
         };
         Relationships: [
+          {
+            foreignKeyName: "invitations_employee_fk";
+            columns: ["organization_id","shop_id","employee_id"];
+            isOneToOne: false;
+            referencedRelation: "employees";
+            referencedColumns: ["organization_id","shop_id","id"];
+          },
           {
             foreignKeyName: "invitations_invited_by_fkey";
             columns: ["invited_by"];
@@ -1554,6 +1659,125 @@ export type Database = {
           }
         ];
       };
+      "order_line_operations": {
+        Row: {
+          "id": string;
+          "organization_id": string;
+          "shop_id": string;
+          "order_id": string;
+          "line_index": number;
+          "operation": string;
+          "step_order": number;
+          "status": string;
+          "completed_by": string | null;
+          "completed_at": string | null;
+        };
+        Insert: {
+          "id"?: string;
+          "organization_id": string;
+          "shop_id": string;
+          "order_id": string;
+          "line_index": number;
+          "operation": string;
+          "step_order": number;
+          "status"?: string;
+          "completed_by"?: string | null;
+          "completed_at"?: string | null;
+        };
+        Update: {
+          "id"?: string;
+          "organization_id"?: string;
+          "shop_id"?: string;
+          "order_id"?: string;
+          "line_index"?: number;
+          "operation"?: string;
+          "step_order"?: number;
+          "status"?: string;
+          "completed_by"?: string | null;
+          "completed_at"?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "order_line_operations_completed_by_fkey";
+            columns: ["completed_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "order_line_operations_order_id_fkey";
+            columns: ["order_id"];
+            isOneToOne: false;
+            referencedRelation: "orders";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_line_operations_organization_id_shop_id_fkey";
+            columns: ["organization_id","shop_id"];
+            isOneToOne: false;
+            referencedRelation: "shops";
+            referencedColumns: ["organization_id","id"];
+          },
+          {
+            foreignKeyName: "order_line_operations_organization_id_shop_id_order_id_fkey";
+            columns: ["organization_id","shop_id","order_id"];
+            isOneToOne: false;
+            referencedRelation: "orders";
+            referencedColumns: ["organization_id","shop_id","id"];
+          }
+        ];
+      };
+      "order_ticket_documents": {
+        Row: {
+          "id": string;
+          "organization_id": string;
+          "shop_id": string;
+          "customer_id": string;
+          "order_id": string;
+          "ticket_label": string;
+          "total_xof": number;
+          "lines_count": number;
+          "issued_at": string;
+        };
+        Insert: {
+          "id"?: string;
+          "organization_id": string;
+          "shop_id": string;
+          "customer_id": string;
+          "order_id": string;
+          "ticket_label": string;
+          "total_xof": number;
+          "lines_count": number;
+          "issued_at"?: string;
+        };
+        Update: {
+          "id"?: string;
+          "organization_id"?: string;
+          "shop_id"?: string;
+          "customer_id"?: string;
+          "order_id"?: string;
+          "ticket_label"?: string;
+          "total_xof"?: number;
+          "lines_count"?: number;
+          "issued_at"?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "order_ticket_documents_organization_id_shop_id_customer_id_fkey";
+            columns: ["organization_id","shop_id","customer_id","order_id"];
+            isOneToOne: false;
+            referencedRelation: "orders";
+            referencedColumns: ["organization_id","shop_id","customer_id","id"];
+          },
+          {
+            foreignKeyName: "order_ticket_documents_organization_id_shop_id_fkey";
+            columns: ["organization_id","shop_id"];
+            isOneToOne: false;
+            referencedRelation: "shops";
+            referencedColumns: ["organization_id","id"];
+          }
+        ];
+      };
       "orders": {
         Row: {
           "id": string;
@@ -1883,41 +2107,185 @@ export type Database = {
           }
         ];
       };
-      "pickup_intakes": {
+      "pickup_intake_lines": {
         Row: {
-          id: string;
-          organization_id: string;
-          shop_id: string;
-          task_id: string;
-          collected_bags: number | null;
-          counted_bags: number;
-          anomaly_note: string | null;
-          received_by: string;
-          received_at: string;
+          "id": string;
+          "organization_id": string;
+          "shop_id": string;
+          "intake_id": string;
+          "line_index": number;
+          "declared_catalog_item_id": string | null;
+          "catalog_item_id": string;
+          "declared_name": string | null;
+          "name": string;
+          "declared_service_label": string | null;
+          "service_label": string;
+          "declared_quantity": number | null;
+          "received_quantity": number;
+          "unit_price_xof": number | null;
+          "subtotal_xof": number | null;
+          "price_certain": boolean;
+          "discrepancy_type": string;
+          "note": string | null;
+          "created_at": string;
         };
         Insert: {
-          id?: string;
-          organization_id: string;
-          shop_id: string;
-          task_id: string;
-          collected_bags?: number | null;
-          counted_bags: number;
-          anomaly_note?: string | null;
-          received_by: string;
-          received_at?: string;
+          "id"?: string;
+          "organization_id": string;
+          "shop_id": string;
+          "intake_id": string;
+          "line_index": number;
+          "declared_catalog_item_id"?: string | null;
+          "catalog_item_id": string;
+          "declared_name"?: string | null;
+          "name": string;
+          "declared_service_label"?: string | null;
+          "service_label": string;
+          "declared_quantity"?: number | null;
+          "received_quantity": number;
+          "unit_price_xof"?: number | null;
+          "subtotal_xof"?: number | null;
+          "price_certain"?: boolean;
+          "discrepancy_type"?: string;
+          "note"?: string | null;
+          "created_at"?: string;
         };
         Update: {
-          id?: string;
-          organization_id?: string;
-          shop_id?: string;
-          task_id?: string;
-          collected_bags?: number | null;
-          counted_bags?: number;
-          anomaly_note?: string | null;
-          received_by?: string;
-          received_at?: string;
+          "id"?: string;
+          "organization_id"?: string;
+          "shop_id"?: string;
+          "intake_id"?: string;
+          "line_index"?: number;
+          "declared_catalog_item_id"?: string | null;
+          "catalog_item_id"?: string;
+          "declared_name"?: string | null;
+          "name"?: string;
+          "declared_service_label"?: string | null;
+          "service_label"?: string;
+          "declared_quantity"?: number | null;
+          "received_quantity"?: number;
+          "unit_price_xof"?: number | null;
+          "subtotal_xof"?: number | null;
+          "price_certain"?: boolean;
+          "discrepancy_type"?: string;
+          "note"?: string | null;
+          "created_at"?: string;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: "pickup_intake_lines_catalog_item_id_fkey";
+            columns: ["catalog_item_id"];
+            isOneToOne: false;
+            referencedRelation: "service_catalog_items";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "pickup_intake_lines_intake_id_fkey";
+            columns: ["intake_id"];
+            isOneToOne: false;
+            referencedRelation: "pickup_intakes";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "pickup_intake_lines_organization_id_shop_id_fkey";
+            columns: ["organization_id","shop_id"];
+            isOneToOne: false;
+            referencedRelation: "shops";
+            referencedColumns: ["organization_id","id"];
+          }
+        ];
+      };
+      "pickup_intakes": {
+        Row: {
+          "id": string;
+          "organization_id": string;
+          "shop_id": string;
+          "task_id": string;
+          "collected_bags": number | null;
+          "counted_bags": number;
+          "anomaly_note": string | null;
+          "received_by": string;
+          "received_at": string;
+          "status": string;
+          "declared_items_snapshot": Json | null;
+          "quote_lines": Json | null;
+          "quote_total_xof": number | null;
+          "quote_approved_by": string | null;
+          "quote_approved_at": string | null;
+          "order_id": string | null;
+          "converted_at": string | null;
+          "updated_at": string;
+        };
+        Insert: {
+          "id"?: string;
+          "organization_id": string;
+          "shop_id": string;
+          "task_id": string;
+          "collected_bags"?: number | null;
+          "counted_bags": number;
+          "anomaly_note"?: string | null;
+          "received_by": string;
+          "received_at"?: string;
+          "status"?: string;
+          "declared_items_snapshot"?: Json | null;
+          "quote_lines"?: Json | null;
+          "quote_total_xof"?: number | null;
+          "quote_approved_by"?: string | null;
+          "quote_approved_at"?: string | null;
+          "order_id"?: string | null;
+          "converted_at"?: string | null;
+          "updated_at"?: string;
+        };
+        Update: {
+          "id"?: string;
+          "organization_id"?: string;
+          "shop_id"?: string;
+          "task_id"?: string;
+          "collected_bags"?: number | null;
+          "counted_bags"?: number;
+          "anomaly_note"?: string | null;
+          "received_by"?: string;
+          "received_at"?: string;
+          "status"?: string;
+          "declared_items_snapshot"?: Json | null;
+          "quote_lines"?: Json | null;
+          "quote_total_xof"?: number | null;
+          "quote_approved_by"?: string | null;
+          "quote_approved_at"?: string | null;
+          "order_id"?: string | null;
+          "converted_at"?: string | null;
+          "updated_at"?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "pickup_intakes_order_fk";
+            columns: ["organization_id","shop_id","order_id"];
+            isOneToOne: false;
+            referencedRelation: "orders";
+            referencedColumns: ["organization_id","shop_id","id"];
+          },
+          {
+            foreignKeyName: "pickup_intakes_organization_id_shop_id_fkey";
+            columns: ["organization_id","shop_id"];
+            isOneToOne: false;
+            referencedRelation: "shops";
+            referencedColumns: ["organization_id","id"];
+          },
+          {
+            foreignKeyName: "pickup_intakes_quote_approved_by_fkey";
+            columns: ["quote_approved_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "pickup_intakes_task_id_fkey";
+            columns: ["task_id"];
+            isOneToOne: true;
+            referencedRelation: "logistics_tasks";
+            referencedColumns: ["id"];
+          }
+        ];
       };
       "pickup_requests": {
         Row: {
@@ -1951,6 +2319,9 @@ export type Database = {
           "declared_total_xof": number | null;
           "declared_ticket_label": string | null;
           "declared_lines_count": number | null;
+          "declared_items": Json | null;
+          "declared_estimate": Json | null;
+          "converted_order_id": string | null;
         };
         Insert: {
           "id"?: string;
@@ -1983,6 +2354,9 @@ export type Database = {
           "declared_total_xof"?: number | null;
           "declared_ticket_label"?: string | null;
           "declared_lines_count"?: number | null;
+          "declared_items"?: Json | null;
+          "declared_estimate"?: Json | null;
+          "converted_order_id"?: string | null;
         };
         Update: {
           "id"?: string;
@@ -2015,8 +2389,18 @@ export type Database = {
           "declared_total_xof"?: number | null;
           "declared_ticket_label"?: string | null;
           "declared_lines_count"?: number | null;
+          "declared_items"?: Json | null;
+          "declared_estimate"?: Json | null;
+          "converted_order_id"?: string | null;
         };
         Relationships: [
+          {
+            foreignKeyName: "pickup_requests_converted_order_fk";
+            columns: ["organization_id","shop_id","customer_id","converted_order_id"];
+            isOneToOne: false;
+            referencedRelation: "orders";
+            referencedColumns: ["organization_id","shop_id","customer_id","id"];
+          },
           {
             foreignKeyName: "pickup_requests_declared_order_id_fkey";
             columns: ["declared_order_id"];
@@ -3150,6 +3534,7 @@ export type Database = {
           "sort_order": number;
           "created_at": string;
           "updated_at": string;
+          "operations": Json | null;
         };
         Insert: {
           "id"?: string;
@@ -3169,6 +3554,7 @@ export type Database = {
           "sort_order"?: number;
           "created_at"?: string;
           "updated_at"?: string;
+          "operations"?: Json | null;
         };
         Update: {
           "id"?: string;
@@ -3188,6 +3574,7 @@ export type Database = {
           "sort_order"?: number;
           "created_at"?: string;
           "updated_at"?: string;
+          "operations"?: Json | null;
         };
         Relationships: [
           {
@@ -3650,6 +4037,13 @@ export type Database = {
         };
         Returns: Json;
       };
+      "accept_pickup_request": {
+        Args: {
+          "p_request_id": string;
+          "p_staff_notes"?: string | null;
+        };
+        Returns: Database["public"]["Tables"]["pickup_requests"]["Row"];
+      };
       "accept_staff_invitation": {
         Args: {
           "p_token_hash": string;
@@ -3707,6 +4101,27 @@ export type Database = {
         };
         Returns: Json;
       };
+      "approve_pickup_quote": {
+        Args: {
+          "p_intake_id": string;
+          "p_accept": boolean;
+        };
+        Returns: Database["public"]["Tables"]["pickup_intakes"]["Row"];
+      };
+      "assign_delivery_task": {
+        Args: {
+          "p_task_id": string;
+          "p_employee_id": string;
+        };
+        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
+      };
+      "assign_pickup_task": {
+        Args: {
+          "p_task_id": string;
+          "p_employee_id": string;
+        };
+        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
+      };
       "cancel_customer_link_request": {
         Args: {
           "p_request_id": string;
@@ -3718,6 +4133,73 @@ export type Database = {
           "p_request_id": string;
         };
         Returns: Database["public"]["Tables"]["pickup_requests"]["Row"];
+      };
+      "cancel_pickup_task": {
+        Args: {
+          "p_task_id": string;
+          "p_reason": string;
+          "p_notes"?: string | null;
+        };
+        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
+      };
+      "choose_counter_pickup": {
+        Args: {
+          "p_order_id": string;
+        };
+        Returns: Database["public"]["Tables"]["orders"]["Row"];
+      };
+      "complete_order_delivery": {
+        Args: {
+          "p_task_id": string;
+          "p_payment_method": string;
+          "p_external_reference"?: string | null;
+          "p_recipient_name"?: string | null;
+          "p_delivery_code"?: string | null;
+          "p_proof_notes"?: string | null;
+        };
+        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
+      };
+      "complete_order_line_operation": {
+        Args: {
+          "p_order_id": string;
+          "p_line_index": number;
+          "p_operation": string;
+        };
+        Returns: Database["public"]["Tables"]["order_line_operations"]["Row"];
+      };
+      "configure_catalog_operations": {
+        Args: {
+          "p_catalog_item_id": string;
+          "p_operations": Json;
+        };
+        Returns: Database["public"]["Tables"]["service_catalog_items"]["Row"];
+      };
+      "courier_complete_pickup": {
+        Args: {
+          "p_task_id": string;
+          "p_collected_bags"?: number | null;
+        };
+        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
+      };
+      "courier_fail_pickup": {
+        Args: {
+          "p_task_id": string;
+          "p_reason": string;
+          "p_notes"?: string | null;
+        };
+        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
+      };
+      "courier_mark_pickup_arrived": {
+        Args: {
+          "p_task_id": string;
+        };
+        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
+      };
+      "courier_start_pickup": {
+        Args: {
+          "p_task_id": string;
+        };
+        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
       };
       "create_customer_link_invitation": {
         Args: {
@@ -3764,6 +4246,26 @@ export type Database = {
           "p_seed_catalog"?: boolean | null;
         };
         Returns: Json;
+      };
+      "create_my_pickup_declaration": {
+        Args: {
+          "p_shop_id": string;
+          "p_customer_id": string;
+          "p_items": Json;
+          "p_address": string;
+          "p_address_details"?: string | null;
+          "p_requested_date"?: string | null;
+          "p_requested_time_slot"?: string | null;
+          "p_estimated_bags"?: number | null;
+          "p_instructions"?: string | null;
+          "p_idempotency_key"?: string | null;
+          "p_location_latitude"?: number | null;
+          "p_location_longitude"?: number | null;
+          "p_location_accuracy_m"?: number | null;
+          "p_location_source"?: string | null;
+          "p_location_recorded_at"?: string | null;
+        };
+        Returns: Database["public"]["Tables"]["pickup_requests"]["Row"];
       };
       "create_my_pickup_request": {
         Args: {
@@ -3833,6 +4335,12 @@ export type Database = {
         };
         Returns: Database["public"]["Tables"]["orders"]["Row"];
       };
+      "create_order_from_pickup_intake": {
+        Args: {
+          "p_intake_id": string;
+        };
+        Returns: Database["public"]["Tables"]["orders"]["Row"];
+      };
       "create_staff_invitation": {
         Args: {
           "p_shop_id": string;
@@ -3841,6 +4349,14 @@ export type Database = {
           "p_token_hash": string;
         };
         Returns: string;
+      };
+      "fail_order_delivery": {
+        Args: {
+          "p_task_id": string;
+          "p_reason": string;
+          "p_notes"?: string | null;
+        };
+        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
       };
       "get_my_support_snapshot": {
         Args: {
@@ -3946,6 +4462,12 @@ export type Database = {
         };
         Returns: Database["public"]["Tables"]["orders"]["Row"];
       };
+      "notify_pickup_request_push": {
+        Args: {
+          [_ in never]: never;
+        };
+        Returns: string;
+      };
       "record_order_payment": {
         Args: {
           "p_order_id": string;
@@ -3962,19 +4484,16 @@ export type Database = {
         Args: {
           "p_task_id": string;
           "p_counted_bags": number;
-          "p_anomaly_note": string | null;
+          "p_anomaly_note"?: string | null;
         };
-        Returns: {
-          id: string;
-          organization_id: string;
-          shop_id: string;
-          task_id: string;
-          collected_bags: number | null;
-          counted_bags: number;
-          anomaly_note: string | null;
-          received_by: string;
-          received_at: string;
+        Returns: Database["public"]["Tables"]["pickup_intakes"]["Row"];
+      };
+      "record_pickup_intake_lines": {
+        Args: {
+          "p_intake_id": string;
+          "p_lines": Json;
         };
+        Returns: Database["public"]["Tables"]["pickup_intakes"]["Row"];
       };
       "refund_order_payment": {
         Args: {
@@ -3994,6 +4513,17 @@ export type Database = {
         };
         Returns: Json;
       };
+      "request_order_delivery": {
+        Args: {
+          "p_order_id": string;
+          "p_address": string;
+          "p_address_details"?: string | null;
+          "p_date"?: string | null;
+          "p_time_slot"?: string | null;
+          "p_note"?: string | null;
+        };
+        Returns: Database["public"]["Tables"]["delivery_requests"]["Row"];
+      };
       "request_subscription_plan": {
         Args: {
           "p_shop_id": string;
@@ -4001,80 +4531,18 @@ export type Database = {
         };
         Returns: Json;
       };
-      "sync_employee_roster": {
-        Args: {
-          "p_shop_id": string;
-          "p_local_id": string;
-          "p_full_name": string;
-          "p_phone"?: string | null;
-          "p_position"?: string | null;
-          "p_status"?: string;
-          "p_hired_on"?: string | null;
-          "p_notes"?: string | null;
-        };
-        Returns: string;
-      };
-      "assign_pickup_task": {
-        Args: {
-          "p_task_id": string;
-          "p_employee_id": string;
-        };
-        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
-      };
-      "courier_start_pickup": {
-        Args: {
-          "p_task_id": string;
-        };
-        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
-      };
-      "courier_mark_pickup_arrived": {
-        Args: {
-          "p_task_id": string;
-        };
-        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
-      };
-      "courier_complete_pickup": {
-        Args: {
-          "p_task_id": string;
-          "p_collected_bags"?: number | null;
-        };
-        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
-      };
-      "courier_fail_pickup": {
-        Args: {
-          "p_task_id": string;
-          "p_reason": string;
-          "p_notes"?: string | null;
-        };
-        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
-      };
       "reschedule_pickup_task": {
         Args: {
           "p_task_id": string;
           "p_address": string;
-          "p_address_details"?: string | null;
+          "p_address_details": string;
           "p_scheduled_date": string;
           "p_time_slot": string;
-          "p_estimated_bags"?: number | null;
-          "p_instructions"?: string | null;
+          "p_estimated_bags": number;
+          "p_instructions": string;
           "p_employee_id"?: string | null;
         };
         Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
-      };
-      "cancel_pickup_task": {
-        Args: {
-          "p_task_id": string;
-          "p_reason": string;
-          "p_notes"?: string | null;
-        };
-        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
-      };
-      "accept_pickup_request": {
-        Args: {
-          "p_request_id": string;
-          "p_staff_notes"?: string | null;
-        };
-        Returns: Database["public"]["Tables"]["pickup_requests"]["Row"];
       };
       "review_pickup_request": {
         Args: {
@@ -4110,11 +4578,37 @@ export type Database = {
         };
         Returns: Json;
       };
+      "set_service_catalog_images": {
+        Args: {
+          "p_shop_id": string;
+          "p_images": Json;
+        };
+        Returns: number;
+      };
+      "start_order_delivery": {
+        Args: {
+          "p_task_id": string;
+        };
+        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
+      };
       "submit_customer_link_request": {
         Args: {
           "p_public_slug": string;
         };
         Returns: Json;
+      };
+      "sync_employee_roster": {
+        Args: {
+          "p_shop_id": string;
+          "p_local_id": string;
+          "p_full_name": string;
+          "p_phone"?: string | null;
+          "p_position"?: string | null;
+          "p_status"?: string | null;
+          "p_hired_on"?: string | null;
+          "p_notes"?: string | null;
+        };
+        Returns: string;
       };
       "sync_service_catalog": {
         Args: {

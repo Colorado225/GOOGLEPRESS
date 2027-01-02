@@ -70,6 +70,7 @@ import { supabase } from '../../lib/supabase';
 import { normalizeText } from '../../lib/utils';
 import type { LogisticsTaskStatus, LogisticsTimeSlot, OrderStatus } from '../../types';
 import { PlanLockPanel, usePlanFeature } from '../subscription/PlanLockPanel';
+import { WorkshopLineOperationsPanel } from './WorkshopLineOperationsPanel';
 
 const ORDER_BADGE_VARIANTS: Record<OrderStatus, BadgeVariant> = {
   received: 'secondary',
@@ -175,6 +176,8 @@ const RemoteOrderTrackingPanelInner: React.FC = () => {
   const [note, setNote] = useState('');
   const [visibility, setVisibility] = useState<OrderEventVisibility>('customer');
   const [transitionTarget, setTransitionTarget] = useState<OrderStatus | null>(null);
+  const [selectedHasLineOperations, setSelectedHasLineOperations] = useState(false);
+  const handleHasLineOperations = useCallback((value: boolean) => setSelectedHasLineOperations(value), []);
   const loadSequenceRef = useRef(0);
 
   useEffect(() => {
@@ -361,6 +364,15 @@ const RemoteOrderTrackingPanelInner: React.FC = () => {
   const selectedCanTransition = selectedOrder
     ? canMembershipTransitionOrder(memberships, selectedOrder)
     : false;
+
+  const handleLineOperationsUpdated = useCallback(async () => {
+    await loadSnapshot(false);
+    setEventsRefreshKey((key) => key + 1);
+  }, [loadSnapshot]);
+
+  useEffect(() => {
+    setSelectedHasLineOperations(false);
+  }, [selectedOrderId]);
 
   const handleTransition = async (targetStatus: OrderStatus) => {
     if (!selectedOrder || transitionTarget) return;
@@ -811,6 +823,11 @@ const RemoteOrderTrackingPanelInner: React.FC = () => {
                   Lecture seule pour cette session : aucun rôle propriétaire, responsable,
                   caisse ou atelier actif ne couvre cette agence.
                 </p>
+              ) : selectedHasLineOperations ? (
+                <p className="mt-2 rounded-lg bg-blue-50 px-3 py-2.5 text-[12.5px] font-semibold text-blue-900 dark:bg-blue-950/50 dark:text-blue-200">
+                  Suivi par article actif : les transitions globales sont désactivées. Validez
+                  chaque opération et le contrôle qualité dans la section « Production par article ».
+                </p>
               ) : selectedOrder.status === 'delivered' ? (
                 <p className="mt-2 rounded-lg bg-emerald-50 px-3 py-2.5 text-[12.5px] font-semibold text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">
                   Commande déjà remise : la production est verrouillée.
@@ -905,6 +922,22 @@ const RemoteOrderTrackingPanelInner: React.FC = () => {
               )}
             </div>
           </article>
+
+          <WorkshopLineOperationsPanel
+            order={selectedOrder}
+            canOperate={selectedCanTransition}
+            onUpdated={handleLineOperationsUpdated}
+            onMessage={(text) => {
+              setMessage(text);
+              setError(null);
+              showToast(`✓ ${text}`);
+            }}
+            onError={(text) => {
+              setError(text);
+              showToast(text);
+            }}
+            onHasOperations={handleHasLineOperations}
+          />
 
           <article className="rounded-xl border border-zinc-200 bg-white p-4 shadow-2xs dark:border-zinc-700 dark:bg-zinc-900">
             <h3 className="flex items-center gap-2 text-[14px] font-black text-zinc-950 dark:text-zinc-50">

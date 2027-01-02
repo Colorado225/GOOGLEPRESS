@@ -200,11 +200,12 @@ export const courierFailPickupRemote = (
   });
 
 /**
- * Missions de ramassage visibles par la session (RLS) : le personnel voit
- * toute la boutique, le coursier seulement ses missions assignées.
- * Une ligne inconnue lève une erreur : on n'affiche jamais une mission tronquée.
+ * Missions de ramassage et de livraison visibles par la session (RLS) :
+ * le personnel voit toute la boutique, le coursier seulement ses missions
+ * assignées. Une ligne inconnue lève une erreur : on n'affiche jamais une
+ * mission tronquée.
  */
-export async function listRemotePickupTasks(
+export async function listRemoteLogisticsTasks(
   shopId: string,
   client?: Client | null
 ): Promise<LogisticsTask[]> {
@@ -213,12 +214,90 @@ export async function listRemotePickupTasks(
     .from('logistics_tasks')
     .select('*')
     .eq('shop_id', shopId)
-    .eq('kind', 'pickup')
     .order('scheduled_date', { ascending: true })
     .limit(500);
   if (error) throw new Error(error.message);
-  return (data ?? []).map(remoteRowToLogisticsTask);
+  const tasks = (data ?? []).map(remoteRowToLogisticsTask);
+  const deliveredTaskIds = tasks
+    .filter((task) => task.kind === 'delivery' && task.status === 'completed')
+    .map((task) => task.id);
+  if (deliveredTaskIds.length === 0) return tasks;
+
+  // Preuve de remise enregistrée côté serveur (delivery_requests), affichée
+  // dans la fiche de preuve sans jamais être reconstruite localement.
+  const { data: proofs, error: proofError } = await resolved
+    .from('delivery_requests')
+    .select('task_id, proof_recipient_name, proof_code, proof_notes, proof_recorded_at')
+    .in('task_id', deliveredTaskIds);
+  if (proofError) throw new Error(proofError.message);
+  const byTask = new Map(
+    (proofs ?? []).map((proof) => [proof.task_id as string, proof])
+  );
+  return tasks.map((task) => {
+    const proof = byTask.get(task.id);
+    if (!proof?.proof_recorded_at) return task;
+    return {
+      ...task,
+      proof: {
+        receiverName: proof.proof_recipient_name ?? undefined,
+        codeEntered: proof.proof_code ?? undefined,
+        note: proof.proof_notes ?? undefined,
+        capturedAt: proof.proof_recorded_at,
+      },
+    };
+  });
 }
+
+export const listRemotePickupTasks = listRemoteLogisticsTasks;
+
+/** Affectation d'un coursier à une mission de livraison programmée. */
+export const assignDeliveryTaskRemote = (
+  taskId: string,
+  employeeId: string,
+  client?: Client | null
+) =>
+  rpcTask(requireClient(client), 'assign_delivery_task', {
+    p_task_id: taskId,
+    p_employee_id: employeeId,
+  });
+
+/** Départ de la livraison (programmée → en route). */
+export const startOrderDeliveryRemote = (taskId: string, client?: Client | null) =>
+  rpcTask(requireClient(client), 'start_order_delivery', { p_task_id: taskId });
+
+/** Incident de livraison : la commande reste prête au pressing. */
+export const failOrderDeliveryRemote = (
+  taskId: string,
+  reason: LogisticsIssueReason,
+  notes: string | undefined,
+  client?: Client | null
+) =>
+  rpcTask(requireClient(client), 'fail_order_delivery', {
+    p_task_id: taskId,
+    p_reason: reason,
+    p_notes: notes?.trim() || null,
+  });
+
+/** Remise à domicile avec preuve et encaissement idempotent du solde. */
+export const completeOrderDeliveryRemote = (
+  input: {
+    taskId: string;
+    paymentMethod: PaymentMethod;
+    externalReference?: string;
+    recipientName: string;
+    deliveryCode: string;
+    proofNotes?: string;
+  },
+  client?: Client | null
+) =>
+  rpcTask(requireClient(client), 'complete_order_delivery', {
+    p_task_id: input.taskId,
+    p_payment_method: input.paymentMethod,
+    p_external_reference: input.externalReference?.trim() || null,
+    p_recipient_name: input.recipientName,
+    p_delivery_code: input.deliveryCode,
+    p_proof_notes: input.proofNotes?.trim() || null,
+  });
 
 export interface RemotePickupScheduleInput {
   address: string;

@@ -48,13 +48,18 @@ try {
     as $$ select nullif(current_setting('test.user_id', true), '')::uuid $$;
     grant usage on schema auth to anon, authenticated, service_role;
     grant execute on function auth.uid() to anon, authenticated, service_role;
+    create schema if not exists extensions;
+    create schema if not exists vault;
+    create table if not exists vault.decrypted_secrets (name text, decrypted_secret text);
   `);
 
   const migrationFiles = (await readdir(migrationsDir))
     .filter((file) => file.endsWith('.sql'))
     .sort();
   for (const file of migrationFiles) {
-    await db.exec(await readFile(join(migrationsDir, file), 'utf8'));
+    const sql = (await readFile(join(migrationsDir, file), 'utf8'))
+      .replace(/create extension if not exists pg_net with schema extensions;/g, '-- pg_net simulé');
+    await db.exec(sql);
   }
 
   const enumRows = (
