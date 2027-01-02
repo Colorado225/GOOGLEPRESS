@@ -1,10 +1,12 @@
+import os
+HERE = os.path.dirname(os.path.abspath(__file__))
 import psycopg2, json, datetime, uuid
 from psycopg2.extras import DictCursor
 c = psycopg2.connect(host="/tmp/pgdata", dbname="postgres", user="postgres"); c.autocommit = True
 cur = c.cursor(cursor_factory=DictCursor)
 cur.execute("drop schema if exists public cascade; create schema public; grant usage on schema public to public;")
-cur.execute(open('/tmp/stub.sql').read())
-cur.execute(open('/tmp/stub_courier.sql').read())
+cur.execute(open(os.path.join(HERE, 'stub_base.sql')).read())
+cur.execute(open(os.path.join(HERE, 'stub_courier.sql')).read())
 cur.execute(open('/home/user/GOOGLEPRESS/supabase/migrations/20270101200000_pickup_acceptance_atomic.sql').read())
 cur.execute(open('/home/user/GOOGLEPRESS/supabase/migrations/20270102100000_courier_pickup_transitions.sql').read())
 print("MIGRATIONS APPLIED LOCALLY")
