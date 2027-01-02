@@ -111,3 +111,31 @@ Comparaison entre `supabase_migrations.schema_migrations` (production, projet
 - « Proposer un autre créneau » n'est pas implémenté ; le statut `needs_info` n'a pas encore de bouton.
 - Le client local créé en cas de correspondance absente reste un doublon du client serveur
   (comportement antérieur, non modifié).
+
+## 8. Phases 3-4 — transitions du coursier (branche `arena/3df364bf-googlepress`)
+
+- Migration `supabase/migrations/20270102100000_courier_pickup_transitions.sql` : **non appliquée**.
+  Ajoute `logistics_tasks.arrived_at` et les RPC `assign_pickup_task`, `courier_start_pickup`,
+  `courier_mark_pickup_arrived`, `courier_complete_pickup`, `courier_fail_pickup`.
+  Chaque RPC verrouille la mission, vérifie l'autorisation (personnel de la boutique, ou coursier
+  assigné via `memberships.employee_id`), contrôle la transition, et trace dans `audit_log`.
+- Testé sur PostgreSQL local : `supabase/tests/pickup_acceptance/run_courier_local.py`.
+  Tous les cas attendus passent (voir les résultats de la session).
+
+### Blocage constaté : aucun personnel côté serveur
+
+- Production au 2027-01-02 : `employees` = 0 ligne, `memberships` avec rôle `courier` = 0,
+  `logistics_tasks` = 0.
+- Le frontend n'écrit jamais dans `employees` (le personnel vit dans le magasin local).
+- Conséquence : `assign_pickup_task` refuserait tout coursier, et les RPC de départ, de collecte et
+  d'incident seraient inutilisables. **Brancher le frontend maintenant casserait les actions
+  coursier actuelles.** Le frontend n'a donc pas été modifié.
+
+### Prérequis avant de brancher le frontend
+
+1. Synchronisation du personnel local vers `employees` (identifiants serveur stables, pas seulement
+   locaux), avec statut actif/inactif.
+2. Création ou invitation des comptes coursiers, liés à leur fiche via `memberships.employee_id`.
+3. Ensuite seulement : rendre `startLogisticsTask`, `markLogisticsTaskArrived`, `completePickupTask`,
+   `failLogisticsTask` et `assignLogisticsTask` asynchrones pour les missions serveur
+   (identifiant uuid), et conserver le magasin local pour les missions créées à la main.
