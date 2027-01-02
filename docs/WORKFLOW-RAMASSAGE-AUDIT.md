@@ -147,7 +147,7 @@ Comparaison entre `supabase_migrations.schema_migrations` (production, projet
 | 1. Synchronisation du personnel (`sync_employee_roster`) | **Appliquée en production** (`20270102045346 staff_roster_sync`). Frontend prêt, non fusionné | `supabase/tests/staff_sync/pgtest_roster.py` (9 cas, PostgreSQL local) |
 | 2. Invitation coursier (`create_staff_invitation`, `accept_staff_invitation`) | **Appliquée en production** (`20270102045359 courier_invitation_accept`). Envoi de l'e-mail : non décidé | `supabase/tests/staff_sync/pgtest_invite.py` (14 cas, PostgreSQL local) |
 | 3. Transitions coursier (`assign_pickup_task`, `courier_*`) | **Appliquée en production** (`20270102045415 courier_pickup_transitions`) | `supabase/tests/pickup_acceptance/run_courier_local.py` |
-| 4. Branchement frontend coursier (RPC asynchrones) | **Non fait** | — |
+| 4. Branchement frontend coursier (RPC asynchrones) | **Fait sur la branche, non fusionné** : lecture serveur (RLS), temps réel, départ/arrivée/collecte/incident/affectation via RPC ; annulation et reprogrammation des ramassages serveur refusées tant qu'elles n'ont pas de RPC | `tests/unit/logisticsServerActions.test.ts`, `tests/unit/supabaseLogisticsActions.test.ts` |
 
 Vérifications en production après application (projet `waalxvtncxcpbyozhhhp`) : 32 migrations
 enregistrées ; les 9 fonctions présentes ; aucune exécution par `anon` ; `employees` = 0,
@@ -161,7 +161,13 @@ enregistrées ; les 9 fonctions présentes ; aucune exécution par `anon` ; `emp
   un canal choisi : fonction Edge avec la clé de service (`auth.admin.inviteUserByEmail` ou e-mail direct),
   ou copie manuelle du lien par le gérant. **Décision requise avant d'inviter un coursier.**
 
-### Prochaine étape
+### Reste avant fusion
+
+- Test de bout en bout avec un vrai compte coursier et un vrai compte gérant sur une boutique réelle (non réalisé : aucun compte de test disponible dans l'environnement).
+- Annulation et reprogrammation d'un ramassage serveur : RPC à écrire.
+- Envoi de l'e-mail d'invitation (décision ouverte).
+
+### Ancienne prochaine étape (réalisée sur la branche)
 
 Brancher le frontend coursier (prérequis 4) : rendre `startLogisticsTask`, `markLogisticsTaskArrived`,
 `completePickupTask`, `failLogisticsTask` et `assignLogisticsTask` asynchrones pour les missions serveur.
