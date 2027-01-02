@@ -3979,6 +3979,27 @@ export type Database = {
         };
         Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
       };
+      "reschedule_pickup_task": {
+        Args: {
+          "p_task_id": string;
+          "p_address": string;
+          "p_address_details"?: string | null;
+          "p_scheduled_date": string;
+          "p_time_slot": string;
+          "p_estimated_bags"?: number | null;
+          "p_instructions"?: string | null;
+          "p_employee_id"?: string | null;
+        };
+        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
+      };
+      "cancel_pickup_task": {
+        Args: {
+          "p_task_id": string;
+          "p_reason": string;
+          "p_notes"?: string | null;
+        };
+        Returns: Database["public"]["Tables"]["logistics_tasks"]["Row"];
+      };
       "accept_pickup_request": {
         Args: {
           "p_request_id": string;

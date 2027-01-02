@@ -7,6 +7,8 @@ import {
   courierMarkPickupArrivedRemote,
   courierStartPickupRemote,
   mergeRemoteLogisticsTask,
+  cancelPickupTaskRemote,
+  reschedulePickupTaskRemote,
 } from '../../lib/supabaseLogisticsActions';
 import type {
   ActionResult,
@@ -90,7 +92,7 @@ export interface LogisticsActionsDeps {
 
 export interface LogisticsActions {
   createPickupTask: (data: PickupTaskFormData) => ActionResult & { task?: LogisticsTask };
-  updateLogisticsTask: (taskId: string, data: LogisticsTaskScheduleFormData) => ActionResult;
+  updateLogisticsTask: (taskId: string, data: LogisticsTaskScheduleFormData) => ActionResult | Promise<ActionResult>;
   assignLogisticsTask: (taskId: string, employeeId: string) => ActionResult | Promise<ActionResult>;
   startLogisticsTask: (taskId: string) => ActionResult | Promise<ActionResult>;
   completePickupTask: (taskId: string, collectedBags?: number) => ActionResult | Promise<ActionResult>;
@@ -103,7 +105,7 @@ export interface LogisticsActions {
   setLogisticsTaskDestination: (taskId: string, point: GeoPoint | null) => ActionResult;
   recordCourierPosition: (taskId: string, point: GeoPoint) => ActionResult;
   failLogisticsTask: (taskId: string, reason: LogisticsIssueReason, notes?: string) => ActionResult | Promise<ActionResult>;
-  cancelLogisticsTask: (taskId: string, reason: LogisticsIssueReason, notes?: string) => ActionResult;
+  cancelLogisticsTask: (taskId: string, reason: LogisticsIssueReason, notes?: string) => ActionResult | Promise<ActionResult>;
   startOrderFromPickupTask: (taskId: string) => boolean;
   cancelPendingPickupConversion: () => void;
   focusLogisticsTask: (taskId: string) => void;
@@ -270,11 +272,26 @@ export const createLogisticsActions = (deps: LogisticsActionsDeps): LogisticsAct
   const updateLogisticsTask = (
     taskId: string,
     data: LogisticsTaskScheduleFormData
-  ): ActionResult => {
+  ): ActionResult | Promise<ActionResult> => {
     const task = logisticsTasks.find((t) => t.id === taskId);
     if (!task) return { ok: false, error: 'Cette tournée est introuvable.' };
     if (isServerPickupTask(task)) {
-      return { ok: false, error: 'La reprogrammation d’une tournée serveur n’est pas encore disponible.' };
+      if (!data.assignedEmployeeId && task.assignedEmployeeId) {
+        return { ok: false, error: 'Le retrait d’un coursier n’est pas encore disponible pour une tournée serveur.' };
+      }
+      if (!data.address.trim()) return { ok: false, error: 'L’adresse est obligatoire.' };
+      return runRemotePickupAction(
+        () => reschedulePickupTaskRemote(task.id, {
+          address: data.address,
+          addressDetails: data.addressDetails,
+          scheduledDate: data.scheduledDate,
+          timeSlot: data.timeSlot,
+          estimatedBags: sanitizeBags(data.estimatedBags),
+          instructions: data.instructions,
+          employeeId: data.assignedEmployeeId || undefined,
+        }),
+        () => '✓ Tournée reprogrammée.'
+      );
     }
     if (task.status === 'completed' || task.status === 'en_route') {
       return { ok: false, error: 'Une tournée en route ou terminée ne peut plus être modifiée.' };
@@ -604,11 +621,14 @@ export const createLogisticsActions = (deps: LogisticsActionsDeps): LogisticsAct
     taskId: string,
     reason: LogisticsIssueReason,
     notes?: string
-  ): ActionResult => {
+  ): ActionResult | Promise<ActionResult> => {
     const task = logisticsTasks.find((t) => t.id === taskId);
     if (!task) return { ok: false, error: 'Cette tournée est introuvable.' };
     if (isServerPickupTask(task)) {
-      return { ok: false, error: 'L’annulation d’une tournée serveur n’est pas encore disponible.' };
+      return runRemotePickupAction(
+        () => cancelPickupTaskRemote(task.id, reason, notes),
+        () => 'Tournée annulée. Elle pourra être reprogrammée depuis l’historique si besoin.'
+      );
     }
     if (task.status !== 'scheduled' && task.status !== 'failed') {
       return { ok: false, error: 'Seule une tournée programmée ou en échec peut être annulée.' };

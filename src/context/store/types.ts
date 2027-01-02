@@ -214,7 +214,7 @@ export interface AppContextType {
   // --- Ramassage & livraison ---
   logisticsTasks: LogisticsTask[];
   createPickupTask: (data: PickupTaskFormData) => ActionResult & { task?: LogisticsTask };
-  updateLogisticsTask: (taskId: string, data: LogisticsTaskScheduleFormData) => ActionResult;
+  updateLogisticsTask: (taskId: string, data: LogisticsTaskScheduleFormData) => ActionResult | Promise<ActionResult>;
   assignLogisticsTask: (taskId: string, employeeId: string) => ActionResult | Promise<ActionResult>;
   startLogisticsTask: (taskId: string) => ActionResult | Promise<ActionResult>;
   completePickupTask: (taskId: string, collectedBags?: number) => ActionResult | Promise<ActionResult>;
@@ -231,7 +231,7 @@ export interface AppContextType {
   courierPositions: CourierPositions;
   recordCourierPosition: (taskId: string, point: GeoPoint) => ActionResult;
   failLogisticsTask: (taskId: string, reason: LogisticsIssueReason, notes?: string) => ActionResult | Promise<ActionResult>;
-  cancelLogisticsTask: (taskId: string, reason: LogisticsIssueReason, notes?: string) => ActionResult;
+  cancelLogisticsTask: (taskId: string, reason: LogisticsIssueReason, notes?: string) => ActionResult | Promise<ActionResult>;
   startOrderFromPickupTask: (taskId: string) => boolean;
   cancelPendingPickupConversion: () => void;
   focusedLogisticsTaskId: string | null;

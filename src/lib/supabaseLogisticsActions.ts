@@ -157,3 +157,44 @@ export async function listRemotePickupTasks(
   if (error) throw new Error(error.message);
   return (data ?? []).map(remoteRowToLogisticsTask);
 }
+
+export interface RemotePickupScheduleInput {
+  address: string;
+  addressDetails?: string;
+  scheduledDate: string;
+  timeSlot: LogisticsTimeSlot;
+  estimatedBags?: number;
+  instructions?: string;
+  /** Coursier choisi ; absent = conserver l'affectation actuelle. */
+  employeeId?: string;
+}
+
+/** Reprogrammation par le personnel (adresse, date, créneau, sacs, consignes, coursier). */
+export const reschedulePickupTaskRemote = (
+  taskId: string,
+  data: RemotePickupScheduleInput,
+  client?: Client | null
+) =>
+  rpcTask(requireClient(client), 'reschedule_pickup_task', {
+    p_task_id: taskId,
+    p_address: data.address,
+    p_address_details: data.addressDetails?.trim() || null,
+    p_scheduled_date: data.scheduledDate,
+    p_time_slot: data.timeSlot,
+    p_estimated_bags: data.estimatedBags ?? null,
+    p_instructions: data.instructions?.trim() || null,
+    p_employee_id: data.employeeId ?? null,
+  });
+
+/** Annulation par le personnel (tournée programmée ou en échec uniquement). */
+export const cancelPickupTaskRemote = (
+  taskId: string,
+  reason: LogisticsIssueReason,
+  notes: string | undefined,
+  client?: Client | null
+) =>
+  rpcTask(requireClient(client), 'cancel_pickup_task', {
+    p_task_id: taskId,
+    p_reason: reason,
+    p_notes: notes?.trim() || null,
+  });

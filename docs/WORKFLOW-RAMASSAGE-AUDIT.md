@@ -164,7 +164,7 @@ enregistrées ; les 9 fonctions présentes ; aucune exécution par `anon` ; `emp
 ### Reste avant fusion
 
 - Test de bout en bout avec un vrai compte coursier et un vrai compte gérant sur une boutique réelle (non réalisé : aucun compte de test disponible dans l'environnement).
-- Annulation et reprogrammation d'un ramassage serveur : RPC à écrire.
+- Migration `20270102300000_pickup_staff_actions` (reprogrammation et annulation par le personnel) : **écrite et testée localement, NON appliquée en production**. Tests : `supabase/tests/pickup_staff_actions/pgtest_pickup_staff.py`. Elle doit être appliquée après `20270102100000` (production) avant de fusionner le frontend.
 - Envoi de l'e-mail d'invitation (décision ouverte).
 
 ### Ancienne prochaine étape (réalisée sur la branche)

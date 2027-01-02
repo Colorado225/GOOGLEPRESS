@@ -112,7 +112,7 @@ export const LogisticsTaskFormModal: React.FC<LogisticsTaskFormModalProps> = ({ 
     return !Object.values(next).some(Boolean);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting || !validate()) return;
     setIsSubmitting(true);
@@ -128,7 +128,7 @@ export const LogisticsTaskFormModal: React.FC<LogisticsTaskFormModalProps> = ({ 
     };
 
     const result = isEdit
-      ? updateLogisticsTask(task.id, schedule)
+      ? await updateLogisticsTask(task.id, schedule)
       : createPickupTask({
           ...schedule,
           customerMode: form.customerMode,
