@@ -91,12 +91,12 @@ organisation ; aucune action n'est possible entre organisations.
 | `20270102200000_employee_roster_sync` | synchronisation du personnel | appliquée (`20270102045346 staff_roster_sync`) |
 | `20270102210000_courier_invitation_accept` | invitations coursier | appliquée (`20270102045359`) |
 | `20270102100000_courier_pickup_transitions` | transitions coursier, `arrived_at` | appliquée (`20270102045415`) |
-| `20270102300000_pickup_staff_actions` | reprogrammation et annulation | **non appliquée** |
-| `20270102400000_pickup_intake` | réception et comptage au pressing (`pickup_intakes`) | **non appliquée** |
+| `20270102300000_pickup_staff_actions` | reprogrammation et annulation | appliquée (`20270102052929`) |
+| `20270102400000_pickup_intake` | réception et comptage au pressing (`pickup_intakes`) | appliquée (`20270102052941`) |
 
 Ordre de déploiement pour toute nouvelle migration : d'abord la base, ensuite le frontend.
-Le frontend coursier ne doit pas être fusionné avant que `20270102300000` soit appliquée
-(la reprogrammation et l'annulation des ramassages serveur l'appellent).
+Les cinq migrations du ramassage sont désormais appliquées en production ; le frontend
+coursier peut être fusionné après le test de bout en bout (§6, étape 5).
 
 ## 6. Procédure de déploiement
 
@@ -123,7 +123,7 @@ Pas de projet de préproduction disponible à ce jour : les tests se font en loc
 
 - Pas de projet de préproduction : les tests de bout en bout avec comptes réels ne sont pas réalisés.
 - Invitations coursier : l'envoi de l'e-mail n'est pas décidé (fonction Edge ou copie manuelle du lien).
-- Remise physique au pressing : **implémentée en base et testée localement** (`pickup_intakes`, `record_pickup_intake`, 9 cas). Interface : bouton « Réceptionner au pressing » sur les collectes serveur uniquement (`LogisticsTaskCard`). La réception est relue au chargement (`fetchPickupIntakeRemote`) ; si la lecture échoue, le bouton reste disponible et le serveur refuse un comptage incohérent. Cette relecture ne fonctionne en production qu'une fois la migration `20270102400000` appliquée. La commande n'est pas créée à partir de la réception ; le bouton « Compter & créer la commande » existant reste local.
+- Remise physique au pressing : **implémentée en base et testée localement** (`pickup_intakes`, `record_pickup_intake`, 9 cas). Interface : bouton « Réceptionner au pressing » sur les collectes serveur uniquement (`LogisticsTaskCard`). La réception est relue au chargement (`fetchPickupIntakeRemote`) ; si la lecture échoue, le bouton reste disponible et le serveur refuse un comptage incohérent. La migration `20270102400000` est appliquée en production : la relecture fonctionne. La commande n'est pas créée à partir de la réception ; le bouton « Compter & créer la commande » existant reste local.
 - Transition `confirmed → converted` côté serveur : non implémentée.
 - Retour du client sur une demande `needs_info` : non implémenté.
 - Temps réel : l'abonnement est écrit mais non vérifié contre la base réelle.

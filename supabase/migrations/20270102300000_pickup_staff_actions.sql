@@ -7,7 +7,7 @@
 --    être aujourd'hui ou plus tard ; la tournée repasse « programmée ».
 --  - annuler : seulement si la tournée est programmée ou en échec.
 -- Chaque action est verrouillée, validée, tracée (audit_log), dans une transaction.
--- NON APPLIQUÉE EN PRODUCTION : exige la validation explicite de l'exploitant.
+-- Appliquée en production le 2027-01-02 (version 20270102052929), après validation explicite.
 
 create or replace function public.reschedule_pickup_task(
   p_task_id uuid,

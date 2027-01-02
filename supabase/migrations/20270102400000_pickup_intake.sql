@@ -8,7 +8,7 @@
 -- Autorisation : propriétaire, gérant, caissier, atelier de la boutique.
 -- Le coursier ne réceptionne pas le linge qu'il a lui-même remis.
 -- Un écart entre sacs collectés et sacs comptés exige une note d'anomalie.
--- NON APPLIQUÉE EN PRODUCTION : exige la validation explicite de l'exploitant.
+-- Appliquée en production le 2027-01-02 (version 20270102052941), après validation explicite.
 
 create table if not exists public.pickup_intakes (
   id uuid primary key default gen_random_uuid(),
