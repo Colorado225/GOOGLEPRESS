@@ -3614,6 +3614,12 @@ export type Database = {
         };
         Returns: Json;
       };
+      "accept_staff_invitation": {
+        Args: {
+          "p_token_hash": string;
+        };
+        Returns: Json;
+      };
       "admin_add_support_note": {
         Args: {
           "p_organization_id": string;
@@ -3790,6 +3796,15 @@ export type Database = {
           "p_delivery_time_slot"?: string | null;
         };
         Returns: Database["public"]["Tables"]["orders"]["Row"];
+      };
+      "create_staff_invitation": {
+        Args: {
+          "p_shop_id": string;
+          "p_employee_id": string;
+          "p_email": string;
+          "p_token_hash": string;
+        };
+        Returns: string;
       };
       "get_my_support_snapshot": {
         Args: {
