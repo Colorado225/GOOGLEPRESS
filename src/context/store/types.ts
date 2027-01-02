@@ -221,8 +221,9 @@ export interface AppContextType {
   completeDeliveryTask: (
     taskId: string,
     paymentMethod: PaymentMethod,
-    proof?: DeliveryProofDraft | null
-  ) => ActionResult;
+    proof?: DeliveryProofDraft | null,
+    externalReference?: string
+  ) => ActionResult | Promise<ActionResult>;
   /** Jalon « arrivé chez le client », entre le départ et la confirmation. */
   markLogisticsTaskArrived: (taskId: string) => ActionResult | Promise<ActionResult>;
   /** Point de livraison choisi sur la carte (null = point retiré). */

@@ -117,8 +117,33 @@ export const getOrderEventNote = (payload: unknown): string | null => {
   return trimmed ? trimmed : null;
 };
 
+const ORDER_OPERATION_EVENT_LABELS: Record<string, string> = {
+  washing: 'Lavage',
+  dry_cleaning: 'Nettoyage à sec',
+  ironing: 'Repassage',
+  finishing: 'Finition',
+  quality_control: 'Contrôle qualité',
+};
+
 export const getOrderEventLabel = (event: OrderEventLike): string => {
   if (event.event_type === 'order.created') return 'Commande reçue';
+  if (event.event_type === 'order.ticket_issued') return 'Reçu officiel disponible';
+  if (event.event_type === 'order.line_operation_completed') {
+    const payload =
+      event.payload && typeof event.payload === 'object' && !Array.isArray(event.payload)
+        ? (event.payload as Record<string, unknown>)
+        : {};
+    const operation = payload.operation;
+    const label =
+      typeof operation === 'string'
+        ? (ORDER_OPERATION_EVENT_LABELS[operation] ?? operation)
+        : 'Étape de production';
+    return `Atelier : ${label} validé`;
+  }
+  if (event.event_type === 'order.counter_pickup_chosen') return 'Retrait au comptoir choisi';
+  if (event.event_type === 'order.delivery_requested') return 'Livraison demandée';
+  if (event.event_type === 'order.delivered_at_home') return 'Livraison à domicile confirmée';
+  if (event.event_type === 'payment.recorded') return 'Paiement enregistré';
   if (event.event_type === 'order.status_changed' && isOrderStatus(event.to_status)) {
     return `Statut : ${ORDER_STATUS_LABELS[event.to_status]}`;
   }

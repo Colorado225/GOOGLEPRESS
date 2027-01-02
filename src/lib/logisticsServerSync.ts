@@ -5,6 +5,10 @@ import { isServerLogisticsTaskId, mergeRemoteLogisticsTask } from './supabaseLog
 export const isServerPickupTask = (task: LogisticsTask): boolean =>
   task.kind === 'pickup' && isServerLogisticsTaskId(task.id);
 
+/** Une livraison issue d'une demande client est également pilotée par le serveur. */
+export const isServerDeliveryTask = (task: LogisticsTask): boolean =>
+  task.kind === 'delivery' && isServerLogisticsTaskId(task.id);
+
 /**
  * Remplace les ramassages serveur par la liste lue (RLS), en conservant les
  * champs locaux. Les missions purement locales sont gardées telles quelles.

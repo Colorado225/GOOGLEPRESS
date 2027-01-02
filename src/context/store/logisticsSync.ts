@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { supabase } from '../../lib/supabase';
 import { mergeServerPickupTasks } from '../../lib/logisticsServerSync';
-import { listRemotePickupTasks } from '../../lib/supabaseLogisticsActions';
+import { listRemoteLogisticsTasks } from '../../lib/supabaseLogisticsActions';
 import type { LogisticsTask } from '../../types';
 
 interface Options {
@@ -13,8 +13,9 @@ interface Options {
 }
 
 /**
- * Charge les ramassages serveur de la boutique (ou ceux assignés au coursier)
- * et se met à jour en temps réel. Ne fait rien hors espace de travail en ligne.
+ * Charge les missions serveur de la boutique (ramassages et livraisons, ou
+ * celles assignées au coursier) et se met à jour en temps réel. Ne fait rien
+ * hors espace de travail en ligne.
  */
 export function useServerPickupTasks({ shopId, enabled, setLogisticsTasks, onError }: Options): void {
   useEffect(() => {
@@ -23,7 +24,7 @@ export function useServerPickupTasks({ shopId, enabled, setLogisticsTasks, onErr
     let cancelled = false;
 
     const reload = () => {
-      listRemotePickupTasks(shopId, client)
+      listRemoteLogisticsTasks(shopId, client)
         .then((remote) => {
           if (!cancelled) setLogisticsTasks((prev) => mergeServerPickupTasks(prev, remote));
         })

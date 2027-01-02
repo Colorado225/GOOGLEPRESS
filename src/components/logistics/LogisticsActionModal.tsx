@@ -15,6 +15,7 @@ import {
 } from '../../lib/storage';
 import { DeliveryProofFields } from './DeliveryProofFields';
 import type { DeliveryProofDraft } from '../../lib/deliveryProof';
+import { isServerDeliveryTask } from '../../lib/logisticsServerSync';
 import type { ActionResult, LogisticsIssueReason, LogisticsTask, PaymentMethod } from '../../types';
 
 export type LogisticsActionRequest =
@@ -55,6 +56,7 @@ export const LogisticsActionModal: React.FC<LogisticsActionModalProps> = ({ acti
   );
   const [notes, setNotes] = useState('');
   const [proofDraft, setProofDraft] = useState<DeliveryProofDraft>({});
+  const [externalReference, setExternalReference] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -110,7 +112,7 @@ export const LogisticsActionModal: React.FC<LogisticsActionModalProps> = ({ acti
       result = await (action.type === 'complete_pickup'
         ? completePickupTask(task.id, collectedBags.trim() ? Number(collectedBags) : undefined)
         : action.type === 'complete_delivery'
-          ? completeDeliveryTask(task.id, paymentMethod, proofDraft)
+          ? completeDeliveryTask(task.id, paymentMethod, proofDraft, externalReference)
           : action.type === 'fail'
             ? failLogisticsTask(task.id, reason, notes || undefined)
             : cancelLogisticsTask(task.id, reason, notes || undefined));
@@ -226,22 +228,94 @@ export const LogisticsActionModal: React.FC<LogisticsActionModalProps> = ({ acti
                     <span>Commande déjà soldée : aucun montant n’est à encaisser par le coursier.</span>
                   </p>
                 )}
-                <DeliveryProofFields
-                  value={proofDraft}
-                  onChange={(next) => {
-                    setProofDraft(next);
-                    setError(null);
-                  }}
-                  settings={shopSettings.deliveryProof}
-                  expectedCode={task.deliveryCode}
-                  onError={setError}
-                />
+                {isServerDeliveryTask(task) && paymentMethod !== 'especes' && (
+                  <div>
+                    <label htmlFor="logistics-external-reference" className={labelClass}>
+                      Référence fournisseur ({PAYMENT_METHOD_LABELS[paymentMethod]}) *
+                    </label>
+                    <input
+                      id="logistics-external-reference"
+                      type="text"
+                      maxLength={120}
+                      value={externalReference}
+                      onChange={(e) => {
+                        setExternalReference(e.target.value);
+                        setError(null);
+                      }}
+                      placeholder="Référence de la transaction confirmée"
+                      className={inputClass}
+                    />
+                  </div>
+                )}
+              </>
+            ) : isServerDeliveryTask(task) ? (
+              <>
+                <p className="rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950 px-3 py-2.5 text-[12px] leading-relaxed text-blue-900 dark:text-blue-100">
+                  Commande vérifiée côté serveur lors de la confirmation : le solde à encaisser
+                  et le statut « Prête » sont contrôlés par la base avant toute remise.
+                </p>
+                <fieldset>
+                  <legend className={labelClass}>Mode de règlement du solde</legend>
+                  <div className="grid grid-cols-2 gap-2">
+                    {PAYMENT_METHODS.map((method) => (
+                      <button
+                        key={method}
+                        type="button"
+                        aria-pressed={paymentMethod === method}
+                        onClick={() => setPaymentMethod(method)}
+                        className={`rounded-lg border px-3 py-2.5 font-bold transition-all focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-100 ${
+                          paymentMethod === method
+                            ? 'border-zinc-900 dark:border-zinc-100 bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950 shadow-xs'
+                            : 'border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                        }`}
+                      >
+                        {PAYMENT_METHOD_LABELS[method]}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+                {paymentMethod !== 'especes' && (
+                  <div>
+                    <label htmlFor="logistics-external-reference" className={labelClass}>
+                      Référence fournisseur ({PAYMENT_METHOD_LABELS[paymentMethod]}) *
+                    </label>
+                    <input
+                      id="logistics-external-reference"
+                      type="text"
+                      maxLength={120}
+                      value={externalReference}
+                      onChange={(e) => {
+                        setExternalReference(e.target.value);
+                        setError(null);
+                      }}
+                      placeholder="Référence de la transaction confirmée"
+                      className={inputClass}
+                    />
+                  </div>
+                )}
               </>
             ) : (
               <p className="rounded-lg border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950 px-3 py-2.5 font-medium text-red-700 dark:text-red-300">
                 La commande liée est introuvable dans les données locales. La livraison ne peut pas être confirmée.
               </p>
             )}
+            {isServerDeliveryTask(task) && (
+              <p className="text-[11.5px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+                Le nom du réceptionnaire et le code de remise sont exigés par le serveur avant
+                tout encaissement et passage en « livrée ». Aucun double encaissement n’est
+                possible en cas de retry réseau.
+              </p>
+            )}
+            <DeliveryProofFields
+              value={proofDraft}
+              onChange={(next) => {
+                setProofDraft(next);
+                setError(null);
+              }}
+              settings={shopSettings.deliveryProof}
+              expectedCode={task.deliveryCode}
+              onError={setError}
+            />
           </>
         )}
 
@@ -301,7 +375,7 @@ export const LogisticsActionModal: React.FC<LogisticsActionModalProps> = ({ acti
           </button>
           <button
             type="submit"
-            disabled={isSubmitting || (action.type === 'complete_delivery' && !order)}
+            disabled={isSubmitting || (action.type === 'complete_delivery' && !order && !isServerDeliveryTask(task))}
             className={`font-bold px-5 py-2.5 rounded-xl text-[13px] text-white shadow disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-offset-1 ${
               action.type === 'fail'
                 ? 'bg-amber-600 hover:bg-amber-700 focus:ring-amber-600'

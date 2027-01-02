@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react';
-import { isServerPickupTask } from '../../lib/logisticsServerSync';
+import { isServerDeliveryTask, isServerPickupTask } from '../../lib/logisticsServerSync';
 import {
   assignPickupTaskRemote,
   courierCompletePickupRemote,
@@ -9,6 +9,10 @@ import {
   mergeRemoteLogisticsTask,
   cancelPickupTaskRemote,
   reschedulePickupTaskRemote,
+  assignDeliveryTaskRemote,
+  startOrderDeliveryRemote,
+  failOrderDeliveryRemote,
+  completeOrderDeliveryRemote,
 } from '../../lib/supabaseLogisticsActions';
 import type {
   ActionResult,
@@ -99,8 +103,9 @@ export interface LogisticsActions {
   completeDeliveryTask: (
     taskId: string,
     paymentMethod: PaymentMethod,
-    proof?: DeliveryProofDraft | null
-  ) => ActionResult;
+    proof?: DeliveryProofDraft | null,
+    externalReference?: string
+  ) => ActionResult | Promise<ActionResult>;
   markLogisticsTaskArrived: (taskId: string) => ActionResult | Promise<ActionResult>;
   setLogisticsTaskDestination: (taskId: string, point: GeoPoint | null) => ActionResult;
   recordCourierPosition: (taskId: string, point: GeoPoint) => ActionResult;
@@ -352,12 +357,14 @@ export const createLogisticsActions = (deps: LogisticsActionsDeps): LogisticsAct
   const assignLogisticsTask = (taskId: string, employeeId: string): ActionResult | Promise<ActionResult> => {
     const task = logisticsTasks.find((t) => t.id === taskId);
     if (!task) return { ok: false, error: 'Cette tournée est introuvable.' };
-    if (isServerPickupTask(task)) {
+    if (isServerPickupTask(task) || isServerDeliveryTask(task)) {
       if (!employeeId) {
         return { ok: false, error: 'Le retrait d’un coursier n’est pas encore disponible pour une tournée serveur.' };
       }
       return runRemotePickupAction(
-        () => assignPickupTaskRemote(task.id, employeeId),
+        () => isServerDeliveryTask(task)
+          ? assignDeliveryTaskRemote(task.id, employeeId)
+          : assignPickupTaskRemote(task.id, employeeId),
         (t) => `✓ Tournée assignée à ${t.assignedEmployeeName ?? 'le coursier'}.`
       );
     }
@@ -377,9 +384,11 @@ export const createLogisticsActions = (deps: LogisticsActionsDeps): LogisticsAct
   const startLogisticsTask = (taskId: string): ActionResult | Promise<ActionResult> => {
     const task = logisticsTasks.find((t) => t.id === taskId);
     if (!task) return { ok: false, error: 'Cette tournée est introuvable.' };
-    if (isServerPickupTask(task)) {
+    if (isServerPickupTask(task) || isServerDeliveryTask(task)) {
       return runRemotePickupAction(
-        () => courierStartPickupRemote(task.id),
+        () => isServerDeliveryTask(task)
+          ? startOrderDeliveryRemote(task.id)
+          : courierStartPickupRemote(task.id),
         (t) => `🚚 ${t.assignedEmployeeName ?? 'Le coursier'} est en route pour ${t.customerName}.`
       );
     }
@@ -497,8 +506,9 @@ export const createLogisticsActions = (deps: LogisticsActionsDeps): LogisticsAct
   const completeDeliveryTask = (
     taskId: string,
     paymentMethodForBalance: PaymentMethod,
-    proofDraft?: DeliveryProofDraft | null
-  ): ActionResult => {
+    proofDraft?: DeliveryProofDraft | null,
+    externalReference?: string
+  ): ActionResult | Promise<ActionResult> => {
     const task = logisticsTasks.find((t) => t.id === taskId);
     if (!task || task.kind !== 'delivery') return { ok: false, error: 'Cette livraison est introuvable.' };
     if (task.status !== 'en_route') {
@@ -519,6 +529,36 @@ export const createLogisticsActions = (deps: LogisticsActionsDeps): LogisticsAct
     });
     if (proofErrors.length > 0) {
       return { ok: false, error: proofErrors[0] };
+    }
+
+    if (isServerDeliveryTask(task)) {
+      const recipientName = (proofDraft?.receiverName ?? '').replace(/\s+/g, ' ').trim();
+      const deliveryCode = (proofDraft?.codeEntered ?? '').trim();
+      if (recipientName.length < 2) {
+        return { ok: false, error: 'Indiquez le nom de la personne ayant reçu les vêtements.' };
+      }
+      if (deliveryCode.length < 4) {
+        return { ok: false, error: 'Indiquez le code de remise communiqué au client (4 chiffres minimum).' };
+      }
+      if (order.remainingBalance > 0 && paymentMethodForBalance !== 'especes' && !externalReference?.trim()) {
+        return { ok: false, error: 'Une référence fournisseur est requise pour encaisser un solde non espèces.' };
+      }
+      const proofNotes = [
+        proofDraft?.photoDataUrl ? '[photo]' : null,
+        proofDraft?.signatureDataUrl ? '[signature]' : null,
+        proofDraft?.note?.trim() || null,
+      ].filter(Boolean).join(' ');
+      return runRemotePickupAction(
+        () => completeOrderDeliveryRemote({
+          taskId: task.id,
+          paymentMethod: paymentMethodForBalance,
+          externalReference,
+          recipientName,
+          deliveryCode,
+          proofNotes,
+        }),
+        () => `✓ ${order.ticketNumber} livrée et soldée côté serveur ; preuve de remise enregistrée.`
+      );
     }
 
     const proof = buildDeliveryProof(proofDraft, {
@@ -598,9 +638,11 @@ export const createLogisticsActions = (deps: LogisticsActionsDeps): LogisticsAct
   ): ActionResult | Promise<ActionResult> => {
     const task = logisticsTasks.find((t) => t.id === taskId);
     if (!task) return { ok: false, error: 'Cette tournée est introuvable.' };
-    if (isServerPickupTask(task)) {
+    if (isServerPickupTask(task) || isServerDeliveryTask(task)) {
       return runRemotePickupAction(
-        () => courierFailPickupRemote(task.id, reason, notes),
+        () => isServerDeliveryTask(task)
+          ? failOrderDeliveryRemote(task.id, reason, notes)
+          : courierFailPickupRemote(task.id, reason, notes),
         () => 'Tournée en échec : elle reste visible dans « À traiter » pour reprogrammation.'
       );
     }

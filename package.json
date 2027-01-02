@@ -15,7 +15,8 @@
     "test:supabase-rest": "node scripts/test-supabase-rest.mjs",
     "test:e2e": "playwright test",
     "test:unit": "vitest run tests/unit",
-    "test:coverage": "vitest run tests/unit --coverage"
+    "test:coverage": "vitest run tests/unit --coverage",
+    "test:pickup-intake": "node supabase/tests/pickup_intake_lines/run_pglite.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",
